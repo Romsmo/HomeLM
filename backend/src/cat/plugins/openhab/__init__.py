@@ -48,6 +48,15 @@ _NO_STATE = {"NULL", "UNDEF", ""}
 _DEFAULT_COMMANDS = {"on": "ON", "off": "OFF", "up": "UP", "down": "DOWN", "stop": "STOP"}
 _NEEDS_MAP = {"lock", "door", "garage"}
 SCENE_RESET_S = 1.5  # so lange darf die Regel den Auslöser selbst zurücksetzen
+# Player-Items (Radio, Mediaplayer) kennen PLAY/PAUSE; für Cat ist das an/aus.
+_PLAYER_STATES = {"PLAY": "ON", "PAUSE": "OFF"}
+# Änderungen an der Item-Liste selbst (neu, gelöscht, umbenannt): Geräte sofort neu erkennen.
+_CATALOG_EVENTS = {"ItemAddedEvent", "ItemRemovedEvent", "ItemUpdatedEvent"}
+_EVENT_TOPICS = (
+    "openhab/items/*/statechanged,openhab/items/*/added,"
+    "openhab/items/*/removed,openhab/items/*/updated"
+)
+CATALOG_DEBOUNCE_S = 3.0  # viele Änderungen auf einmal (Datei neu geladen) zusammenfassen
 
 
 def parse_state(value: object) -> RawState:
@@ -61,7 +70,7 @@ def parse_state(value: object) -> RawState:
     match = _QUANTITY.match(text)
     if match:
         return RawState(match.group(1), match.group(2))
-    return RawState(text)
+    return RawState(_PLAYER_STATES.get(text.upper(), text))
 
 
 def translate_command(spec: DeviceSpec, command: str) -> str:
@@ -338,13 +347,14 @@ class OpenHabPlugin(BasePlugin):
     async def listen_once(self, on_connected: Callable[[], None] | None = None) -> None:
         """Hält eine SSE-Verbindung, bis sie endet oder fehlschlägt."""
         assert self._client is not None
-        if not self._devices.specs_for("openhab"):
+        config = self._devices.discover_config("openhab")
+        if not self._devices.specs_for("openhab") and config is None:
             await asyncio.sleep(3600)  # keine Geräte freigegeben: nichts zu beobachten
             return
-        config = self._devices.discover_config("openhab")
         last_discovery = time.monotonic()
+        catalog_changed_at: float | None = None
         async with self._client.stream(
-            "GET", "/rest/events", params={"topics": "openhab/items/*/statechanged"}
+            "GET", "/rest/events", params={"topics": _EVENT_TOPICS}
         ) as resp:
             if resp.status_code != 200:
                 raise DeviceError(f"openHAB-Ereignisstrom: Fehler {resp.status_code}")
@@ -354,8 +364,17 @@ class OpenHabPlugin(BasePlugin):
                 change = state_change(event)
                 if change and self._devices.has_item("openhab", change[0]):
                     await self._devices.on_state_change("openhab", change[0], change[1])
-                # Neue oder entfernte Items in openHAB: Erkennung regelmäßig wiederholen (der
-                # "alive"-Takt des Ereignisstroms dient als Uhr).
-                if config and time.monotonic() - last_discovery > config.refresh_s:
-                    last_discovery = time.monotonic()
+                if event.get("type") in _CATALOG_EVENTS and config:
+                    catalog_changed_at = catalog_changed_at or time.monotonic()
+                # Neues, geändertes oder entferntes Item in openHAB: nach kurzer Pause alles neu
+                # erkennen, damit ein neues Gerät sofort geht. Zusätzlich regelmäßig als
+                # Sicherheitsnetz (der "alive"-Takt des Ereignisstroms dient als Uhr).
+                now = time.monotonic()
+                due = (
+                    catalog_changed_at is not None
+                    and now - catalog_changed_at >= CATALOG_DEBOUNCE_S
+                ) or (config is not None and now - last_discovery > config.refresh_s)
+                if config and due:
+                    last_discovery = now
+                    catalog_changed_at = None
                     await self.discover()

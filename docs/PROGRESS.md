@@ -619,3 +619,15 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Abnahme:** `tests/test_chatlog_1211.py` (echte Items), Backend alle Tests gruen, ruff sauber. Live-Pruefung siehe unten.
 
 **Grenzen:** Regeln startet Cat nicht direkt (Token darf `/rest/rules/<uid>` nicht, 401); es schaltet den Ausloeseschalter. Ob die Regel lief, ist nicht sichtbar. Das Wetter fuer andere Orte als das Haus gibt es nicht (`get_weather` hat keinen Ortsparameter). Rollback: Commit zurueckdrehen und neu deployen.
+
+## Phase 28: Alle openHAB-Items von Haus aus (2026-12-11)
+
+**Anlass:** "Alle Eventualitaeten aus openHAB sollen gefunden werden, und ein neues Geraet soll direkt gehen."
+
+**Pruefung (nur lesen, echte Daten):** 521 Items, 451 davon sind Geraete. Nicht erfasst waren nur 56 Gruppen (laufen als Sammelnamen), 13 Bilder und ein Player (Yamaha). Reine Lesegeraete sind absichtlich Schloesser, Waermepumpe, Lueftung, Heizung, Trigger. Neue Items kamen bisher erst nach bis zu 10 Minuten an (oder sofort, wenn ein Name unbekannt war).
+
+**Gebaut:** (1) Cat hoert zusaetzlich auf `added`/`removed`/`updated` von openHAB und erkennt nach 3 s neu (`plugins/openhab`, `CATALOG_DEBOUNCE_S`). (2) Der Ereignisstrom laeuft auch, wenn beim Start noch kein Geraet da war (vorher 1 Stunde Pause). (3) Solltemperatur (`Number` mit Tag `Setpoint` oder Name Soll-/Zieltemperatur) wird `thermostat` (5 bis 30 Grad), ausser Waermepumpe/Lueftung/Heizung (bleiben lesbar). (4) `Player` wird Schalter: an = PLAY, aus = PAUSE, Zustand PLAY/PAUSE als an/aus. Doku: `docs/devices.md`.
+
+**Abnahme:** Tests in `test_discovery.py` (Solltemperatur, Player, Item-Ereignis loest sofort neue Erkennung aus), alle Tests gruen, ruff sauber. Live: siehe Eintrag unten.
+
+**Grenzen:** Das Verhalten bei einem echten neuen Item ist nur mit simulierten Ereignissen getestet, ich habe in openHAB nichts angelegt (rote Linie). Nur-lesbare Technik bleibt es mit Absicht; wer sie doch steuern will, traegt sie mit `command_map` in `devices.yaml` ein. Rollback: Commit zurueckdrehen und neu deployen.

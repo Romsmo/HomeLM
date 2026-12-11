@@ -233,7 +233,9 @@ async def test_openhab_listen_once_updates_only_allowlisted_items(tmp_path: Path
     assert connected == [True]
     assert states["temp"] == "23" and states["licht"] == "ON"
     request = server.requests[-1]
-    assert request.url.params["topics"] == "openhab/items/*/statechanged"
+    topics = request.url.params["topics"].split(",")
+    assert "openhab/items/*/statechanged" in topics
+    assert {"openhab/items/*/added", "openhab/items/*/removed"} <= set(topics)
 
 
 async def test_openhab_plugin_marks_offline_and_recovers(tmp_path: Path) -> None:

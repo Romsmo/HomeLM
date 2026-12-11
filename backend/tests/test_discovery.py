@@ -17,7 +17,7 @@ from cat.devices.models import DeviceSpec
 from cat.devices.service import DeviceService, RawState
 from cat.devices.tools import build_device_tools
 from cat.plugins.base import PluginContext
-from cat.plugins.openhab import OpenHabPlugin
+from cat.plugins.openhab import OpenHabPlugin, parse_state
 from cat.stage.store import StageStore
 from cat.ws.protocol import DeviceStateEvent, ServerEvent
 
@@ -469,4 +469,62 @@ async def test_search_shows_only_the_nice_name_of_a_twin_pair(tmp_path: Path) ->
     await OpenHabPlugin(h.service, client=client).discover()
     names = [i.name for i in h.service.search("Rollo Roman")]
     assert "Romans Rollo" in names and "Rollo Roman Control" not in names
+    await client.aclose()
+
+
+# --- Neue Geräte gehen sofort: Solltemperatur, Player, Item-Ereignisse ---
+
+NEW_ITEMS = [
+    item("Wohn", "Group", "Wohnzimmer", [], ["Location"]),
+    item("Wohn_Soll", "Number:Temperature", "Solltemperatur", ["Wohn"], ["Setpoint", "Temperature"], "21 °C"),
+    item("Wohn_Ziel", "Number:Temperature", "Zieltemperatur Sofa", ["Wohn"], [], "20 °C"),
+    item("Wohn_Ist", "Number:Temperature", "Temperatur", ["Wohn"], ["Measurement", "Temperature"], "22 °C"),
+    item("Warmepumpe_Soll", "Number:Temperature", "Warmwasser Soll-Temp.", ["Wohn"], ["Setpoint"], "55 °C"),
+    item("Radio_Wiedergabe", "Player", "Yamaha Player", ["Wohn"], [], "PAUSE"),
+]  # fmt: skip
+
+
+def test_setpoints_become_thermostats_and_technology_stays_read_only() -> None:
+    found = {d.spec.item: d.spec for d in discover_openhab(NEW_ITEMS, DiscoverConfig(enabled=True))}
+    assert found["Wohn_Soll"].type == "thermostat"
+    assert found["Wohn_Ziel"].type == "thermostat"  # nur am Namen erkannt
+    assert found["Wohn_Ist"].type == "sensor"  # gemessene Temperatur wird nie gestellt
+    assert found["Warmepumpe_Soll"].type == "sensor"  # Wärmepumpe: bewusst nur lesbar
+
+
+def test_player_is_a_switch_with_play_pause() -> None:
+    found = {d.spec.item: d.spec for d in discover_openhab(NEW_ITEMS, DiscoverConfig(enabled=True))}
+    spec = found["Radio_Wiedergabe"]
+    assert spec.type == "switch" and spec.command_map == {"on": "PLAY", "off": "PAUSE"}
+    assert parse_state("PLAY").state == "ON" and parse_state("PAUSE").state == "OFF"
+
+
+async def test_new_item_event_rediscovers_without_waiting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("cat.plugins.openhab.CATALOG_DEBOUNCE_S", 0.0)
+    items = list(ITEMS)
+    gets: list[httpx.Request] = []
+    topics: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/items":
+            gets.append(request)
+            return httpx.Response(200, json=items)
+        if request.url.path == "/rest/events":
+            topics.append(request.url.params["topics"])
+            added = {"type": "ItemAddedEvent", "topic": "openhab/items/Neu/added", "payload": "{}"}
+            body = f"data: {json.dumps(added)}\n\n"
+            return httpx.Response(200, content=body.encode())
+        return httpx.Response(200, json={"state": "OFF"})
+
+    h = Harness(tmp_path, "discover:\n  openhab: {enabled: true}\ndevices: []\n")
+    client = httpx.AsyncClient(base_url="http://oh", transport=httpx.MockTransport(handler))
+    plugin = OpenHabPlugin(h.service, client=client)
+    await plugin.discover()
+    assert not any(s.item == "Neu_Lampe" for s in h.service.specs)
+    items.append(item("Neu_Lampe", "Switch", "Neue Lampe", ["room_child1"], ["Light"], "OFF"))
+    await plugin.listen_once()
+    assert any(s.item == "Neu_Lampe" for s in h.service.specs)  # gleich da, ohne 10 Minuten
+    assert len(gets) == 2 and "openhab/items/*/added" in topics[0]
     await client.aclose()

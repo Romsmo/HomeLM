@@ -20,15 +20,17 @@ discover:
 devices: []                 # von Hand eingetragene Geräte gelten vor den erkannten
 ```
 
-So wird erkannt (alles aus der Item-Liste von openHAB, mit **einer** Abfrage, danach kommen Änderungen per Ereignisstrom; alle 10 Minuten wird neu erkannt):
+So wird erkannt (alles aus der Item-Liste von openHAB, mit **einer** Abfrage, danach kommen Änderungen per Ereignisstrom). **Neue, geänderte und gelöschte Items erkennt Cat sofort** (siehe unten):
 
 | openHAB-Item | Cat-Gerät | Raum |
 |---|---|---|
 | `Switch` (mit Tag `Light`) | `light` / `switch`, steuerbar | der nächste `Location`-Gruppen-Vorfahre des semantischen Modells (z. B. "Romans Zimmer"), sonst "Haus" |
 | `Dimmer`, `Color` | `dimmer` (Helligkeit), steuerbar | wie oben |
 | `Rollershutter` | `shutter`, steuerbar (0 = offen, 100 = zu) | wie oben |
-| `Number`, `String`, `DateTime` | `sensor`, nur lesbar | wie oben |
-| `Group`, `Image`, `Player` | übersprungen | |
+| `Number` mit Tag `Setpoint` (oder Name wie Solltemperatur/Zieltemperatur) und Temperatur | `thermostat`, steuerbar (5 bis 30 °C) | wie oben |
+| `Player` (Radio, Mediaplayer) | `switch`: an = PLAY, aus = PAUSE | wie oben |
+| sonstige `Number`, `String`, `DateTime`, `Contact` | `sensor`, nur lesbar | wie oben |
+| `Group` (als Sammelname, siehe unten), `Image` | kein einzelnes Gerät | |
 
 Name ist das Etikett des Items (bei gleichen Namen im Raum der lesbare Item-Name), der Item-Name ist als Synonym ansprechbar.
 
@@ -39,6 +41,16 @@ Name ist das Etikett des Items (bei gleichen Namen im Raum der lesbare Item-Name
 **Nichts an openHAB wird verändert:** Cat liest (GET) und sendet Befehle an Items (POST mit einem Befehl wie ON, OFF, UP, 50). Es legt keine Items, Things oder Regeln an, ändert oder löscht keine (im Test geprüft: nie PUT oder DELETE).
 
 **Doppelte Items:** In openHAB gibt es für manche Rollläden zwei Items (eines mit schön benanntem Etikett ohne Wert, eines technisch benannten mit Wert). Hat ein Gerät keinen Wert, nennt Cat ähnliche Geräte mit Wert, ohne zu raten, ob es dasselbe ist. Wer das dauerhaft lösen will, blendet das falsche mit `exclude_patterns` aus oder trägt das richtige von Hand ein.
+
+### Neue Geräte gehen sofort (seit 2026-12-11)
+
+Wer in openHAB ein Item anlegt, ändert oder löscht, muss in Cat nichts tun:
+
+1. Cat hört auf die Item-Ereignisse von openHAB (`added`, `removed`, `updated`) und liest nach 3 Sekunden die ganze Liste neu (viele Änderungen auf einmal werden zusammengefasst). Meist ist das Gerät nach wenigen Sekunden da.
+2. Kennt Cat einen genannten Namen nicht, liest es die Liste sofort neu und versucht es nochmal (höchstens alle 15 Sekunden).
+3. Als Sicherheitsnetz wird alle 10 Minuten und nach jedem Neuverbinden neu gelesen.
+
+Damit ein neues Gerät auch **steuerbar** und gut auffindbar ist, genügt in openHAB ein sauberes Etikett und der richtige Item-Typ (`Switch`, `Dimmer`, `Color`, `Rollershutter`, `Player`, Solltemperatur als `Number:Temperature` mit Tag `Setpoint`). Den Raum liefert die `Location`-Gruppe, in der das Item liegt. Bewusst nur lesbar bleiben Schlösser, Türen, Garagen, Alarm, Wärmepumpe, Lüftung, Heizung und Trigger (siehe Vorsichtsregeln).
 
 ### Zwillings-Items (Rollläden, Markisen)
 

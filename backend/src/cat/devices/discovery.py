@@ -37,7 +37,12 @@ DEFAULT_UNLISTED = [
 ]
 # Messwerte, die in Listen und im Dashboard erscheinen (Rest ist nur auf Nachfrage da).
 LISTED_PROPERTIES = {"Temperature", "Humidity", "Pressure", "Power", "Energy", "Co2", "Rain"}
-SKIPPED_TYPES = {"Group", "Image", "Player", "Location"}
+SKIPPED_TYPES = {"Group", "Image", "Location"}
+# Mediaplayer (openHAB Player-Item): "an" = PLAY, "aus" = PAUSE.
+PLAYER_COMMANDS = {"on": "PLAY", "off": "PAUSE"}
+_SETPOINT_NAME = re.compile(
+    r"soll[-_ ]?temp|ziel[-_ ]?temp|setpoint|wunsch[-_ ]?temp", re.IGNORECASE
+)
 _ROOM_FALLBACK = "Haus"
 _NULL_STATES = {"NULL", "UNDEF", ""}
 _TWINNABLE: set[DeviceType] = {"shutter", "dimmer", "switch", "light"}
@@ -127,12 +132,31 @@ def _matches(patterns: list[re.Pattern[str]], texts: Iterable[str]) -> bool:
     return any(p.search(t) for p in patterns for t in texts if t)
 
 
+def _is_temperature_setpoint(item: dict[str, Any], tags: set[str]) -> bool:
+    """Ein Solltemperatur-Item: Tag `Setpoint` mit Temperatur (Tag oder Einheit) oder ein
+    Temperatur-Item, dessen Name nach Soll-/Zieltemperatur klingt. Technik (Wärmepumpe, Lüftung)
+    ist schon über `readonly` ausgenommen und kommt hier gar nicht an."""
+    is_temp = (
+        "Temperature" in tags
+        or str(item.get("type", "")).endswith(":Temperature")
+        or "°C" in str(item.get("state") or "")
+    )
+    if not is_temp:
+        return False
+    named = _SETPOINT_NAME.search(f"{item.get('name', '')} {item.get('label') or ''}")
+    return "Setpoint" in tags or bool(named)
+
+
 def _device_type(item: dict[str, Any], readonly: bool) -> DeviceType | None:
     kind = str(item.get("type", "")).split(":")[0]
     tags = set(item.get("tags") or [])
     if kind in SKIPPED_TYPES:
         return None
-    if readonly or kind in {"Number", "String", "DateTime", "Contact"}:
+    if kind == "Player" and not readonly:
+        return "switch"
+    if kind == "Number" and not readonly and _is_temperature_setpoint(item, tags):
+        return "thermostat"
+    if readonly or kind in {"Number", "String", "DateTime", "Contact", "Player"}:
         return "sensor"
     if kind == "Switch":
         return "light" if "Light" in tags else "switch"
@@ -221,6 +245,9 @@ def discover_openhab(
                     type=dtype,
                     synonyms=synonyms[:20],
                     listed=listed,
+                    command_map=dict(PLAYER_COMMANDS)
+                    if str(item.get("type", "")).startswith("Player") and dtype == "switch"
+                    else {},
                 ),
                 state=None if item.get("state") is None else str(item["state"]),
             )
