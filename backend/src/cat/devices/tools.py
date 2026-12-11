@@ -1,11 +1,12 @@
 """Werkzeuge für das Modell: list_devices, get_state, set_state, show_devices."""
 
+import time
 from typing import Any
 
 from cat.agent.tools import Tool, ToolContext, ToolError
 from cat.devices.commands import DeviceError, UnknownDevice, is_controllable
 from cat.devices.models import DeviceInfo, DeviceSpec
-from cat.devices.service import SHUTTER_STEMS, DeviceService
+from cat.devices.service import SHUTTER_STEMS, DeviceService, Suggestion
 from cat.intents.replies import confirm_many, join_names, state_line
 from cat.intents.text import fold, shutter_conflict, shutter_intent, tokenize
 from cat.ws.protocol import StageShow
@@ -100,9 +101,15 @@ def _state_word(info: DeviceInfo) -> str:
     return _short_state(info)
 
 
-def _unknown_text(exc: UnknownDevice) -> str:
-    """Statt zu raten: sagen, dass der Begriff unbekannt ist, und anbieten, ihn zu erklären."""
+def _unknown_text(
+    exc: UnknownDevice, service: DeviceService | None = None, command: str | None = None
+) -> str:
+    """Statt zu raten: sagen, dass der Begriff unbekannt ist, und anbieten, ihn zu erklären.
+    Der Vorschlag wird gemerkt: Ein "ja, das meine ich" lernt den Begriff (und führt den
+    ursprünglichen Befehl aus)."""
     near = exc.near[:2]
+    if service is not None and near and exc.ref:
+        service.suggestion = Suggestion(exc.ref, list(near), command, time.monotonic())
     example = (
         f"Mit {exc.ref} meine ich {' und '.join(near)}" if near else f"Mit {exc.ref} meine ich ..."
     )
@@ -122,6 +129,18 @@ async def _first(refs: list[str], call: Any) -> Any:
             error = exc
     assert error is not None
     raise error
+
+
+async def _group_state(service: DeviceService, group: list[DeviceSpec], ctx: ToolContext) -> str:
+    """Zustand mehrerer Geräte in einem Satz: "A, B und C sind alle zu." oder je Gerät."""
+    infos = [await service.refresh_one(s, notify=False) for s in group]
+    words = {_state_word(i) for i in infos}
+    if len(words) == 1 and words <= set(_STATE_TITLE):
+        text = f"{join_names([i.name for i in infos])} sind alle {words.pop()}."
+    else:
+        text = "; ".join(f"{i.name}: {_state_word(i)}" for i in infos) + "."
+    ctx.final_replies.append(text)
+    return text
 
 
 def _resolve_personal(service: DeviceService, ref: str, speaker: str) -> list[DeviceSpec]:
@@ -167,9 +186,16 @@ def build_device_tools(service: DeviceService) -> list[Tool]:
         else:
             infos = service.snapshot(room or None)
         if wanted:
+            before = infos
             infos = [i for i in infos if _has_state(i, wanted)]
             if not infos:
                 text = f"Kein passendes Gerät ist {wanted}."
+                if query and before:  # "Sind alle Rollos offen?": sagen, wie sie wirklich stehen
+                    states = {_state_word(i) for i in before}
+                    if len(states) == 1 and states <= set(_STATE_TITLE):
+                        text = f"{join_names([i.name for i in before])} sind alle {states.pop()}."
+                    else:
+                        text += " " + "; ".join(f"{i.name}: {_state_word(i)}" for i in before) + "."
                 ctx.final_replies.append(text)
                 return text
             names = [f"{i.name} ({i.room})" for i in infos[:LIST_LIMIT]]
@@ -220,16 +246,9 @@ def build_device_tools(service: DeviceService) -> list[Tool]:
         ref = args.get("device")
         if not isinstance(ref, str) or not ref:
             raise ToolError("Parameter 'device' fehlt.")
-        group = service.shutter_group(ref)
-        if group:  # "Wie sind die Markisen?": alle Geräte dieses Namens, nicht ein Sensor
-            infos = [await service.refresh_one(s, notify=False) for s in group]
-            words = {_state_word(i) for i in infos}
-            if len(words) == 1 and words <= set(_STATE_TITLE):
-                text = f"{join_names([i.name for i in infos])} sind alle {words.pop()}."
-            else:
-                text = "; ".join(f"{i.name}: {_state_word(i)}" for i in infos) + "."
-            ctx.final_replies.append(text)
-            return text
+        group = service.named_group(ref)
+        if group:  # "Wie sind die Markisen?", "Alle Rollos": alle Geräte dieses Namens
+            return await _group_state(service, group, ctx)
         try:
             try:
                 info = await _first(personal_refs(ref, ctx.speaker), lambda r: service.get_state(r))
@@ -250,7 +269,7 @@ def build_device_tools(service: DeviceService) -> list[Tool]:
                     )
                 ctx.final_replies.append(text + ".")
                 return text + "."
-            ctx.clarify = _unknown_text(exc)
+            ctx.clarify = _unknown_text(exc, service)
             raise ToolError(str(exc)) from exc
         except DeviceError as exc:
             raise ToolError(str(exc)) from exc
@@ -287,7 +306,7 @@ def build_device_tools(service: DeviceService) -> list[Tool]:
                     refreshed = True
                     if await service.refresh_catalog():
                         continue
-                ctx.clarify = _unknown_text(exc)
+                ctx.clarify = _unknown_text(exc, service, command.strip().lower())
                 raise ToolError(str(exc)) from exc
             except DeviceError as exc:
                 raise ToolError(str(exc)) from exc

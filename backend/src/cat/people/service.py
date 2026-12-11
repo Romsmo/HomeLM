@@ -109,6 +109,7 @@ class PeopleService:
         self._now = clock
         self._channels: dict[str, Channel] = {}
         self._last_voice: tuple[str, float] | None = None
+        self._last_intro: tuple[str, float] | None = None
 
     def channel(self, key: str) -> Channel:
         return self._channels.setdefault(key, Channel())
@@ -132,6 +133,13 @@ class PeopleService:
             person_id, when = self._last_voice
             if self._now() - when < RECENT_VOICE_S and (person := self.store.get(person_id)):
                 return person  # der Chat übernimmt, wer eben per Stimme erkannt wurde
+        if self._last_intro and (not key.startswith("voice:") or self.encoder is None):
+            # Wer sich vorgestellt hat (Sprache oder Chat), gilt auch auf den anderen Wegen
+            # (Handy-Chat, neue Sprachsitzung), solange der Name gilt. Ohne Stimmerkennung am
+            # Mikrofon gibt es sonst bei jeder neuen Verbindung dieselbe Frage.
+            person_id, when = self._last_intro
+            if self._now() - when < self._ttl and (person := self.store.get(person_id)):
+                return person
         return None
 
     async def identify_voice(self, key: str, pcm: bytes) -> Identity:
@@ -280,6 +288,7 @@ class PeopleService:
             if self._on_new:
                 await self._on_new(person)
         self._set(ch, person, "intro")
+        self._last_intro = (person.id, self._now())
         self.store.touch(person)
         if key.startswith("voice:") and ch.unknown and not person.consent_voice:
             ch.pending = Pending("consent", person.id)

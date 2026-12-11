@@ -63,6 +63,14 @@ class Discovered:
     )  # Zustand aus der Item-Liste (Rohtext), damit nicht 500 Einzelabfragen nötig sind
 
 
+@dataclass(frozen=True)
+class GroupTerm:
+    """Eine openHAB-Gruppe mit ihren steuerbaren Items (Name = Etikett der Gruppe)."""
+
+    label: str
+    items: list[str]
+
+
 @dataclass
 class _Patterns:
     readonly: list[re.Pattern[str]] = field(default_factory=list)
@@ -218,6 +226,57 @@ def discover_openhab(
             )
         )
     return _link_twins(out)
+
+
+MAX_GROUP_ITEMS = 8
+_GROUP_SKIP = re.compile(
+    r"zeitschalt|timer|schedule|automat|szenario|scenario|status", re.IGNORECASE
+)
+_GROUP_KINDS = {"Switch", "Dimmer", "Color", "Rollershutter"}
+
+
+def discover_groups(items: list[dict[str, Any]], found: list[Discovered]) -> list[GroupTerm]:
+    """openHAB-Gruppen als Sammelnamen ("Weihnachtsbeleuchtung" = alle Lichterketten und Steckdosen
+    darunter). Nur kleine Gruppen (höchstens `MAX_GROUP_ITEMS` steuerbare Items) und nur Items,
+    die Cat steuern darf: so wird aus "Haus" oder "Erdgeschoss" nie ein Befehl für alles.
+    Zeitschaltungen, Status und Szenarien zählen nicht mit."""
+    by_name = {str(i["name"]): i for i in items if "name" in i}
+    kids: dict[str, list[str]] = {}
+    for item in by_name.values():
+        for parent in item.get("groupNames") or []:
+            kids.setdefault(str(parent), []).append(str(item["name"]))
+    controllable = {
+        d.spec.item for d in found if d.spec.type in {"light", "switch", "dimmer", "shutter"}
+    }
+
+    def leaves(name: str, seen: set[str]) -> list[str]:
+        out: list[str] = []
+        for child in kids.get(name, []):
+            if child in seen:
+                continue
+            seen.add(child)
+            item = by_name[child]
+            if str(item.get("type", "")).startswith("Group"):
+                out += leaves(child, seen)
+            elif (
+                str(item.get("type", "")).split(":")[0] in _GROUP_KINDS
+                and child in controllable
+                and not _GROUP_SKIP.search(f"{child} {item.get('label') or ''}")
+            ):
+                out.append(child)
+        return out
+
+    groups: list[GroupTerm] = []
+    for item in by_name.values():
+        label = str(item.get("label") or "").strip()
+        if not label or not str(item.get("type", "")).startswith("Group"):
+            continue
+        if _GROUP_SKIP.search(f"{item['name']} {label}"):
+            continue
+        members = leaves(str(item["name"]), {str(item["name"])})
+        if 1 <= len(members) <= MAX_GROUP_ITEMS:
+            groups.append(GroupTerm(label=label, items=members))
+    return groups
 
 
 def _tokens(item: str) -> list[str]:

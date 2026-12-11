@@ -20,8 +20,9 @@ from cat.devices.commands import (
     normalize_command,
 )
 from cat.devices.confirm import ConfirmManager
-from cat.devices.discovery import DiscoverConfig
+from cat.devices.discovery import DiscoverConfig, GroupTerm
 from cat.devices.models import Control, DeviceInfo, DeviceSpec
+from cat.devices.scenes import Scene, SceneBook
 from cat.intents.lexicon import Lexicon
 from cat.intents.text import fold, tokenize
 from cat.ws.protocol import DeviceList, DeviceStateEvent, ServerEvent
@@ -43,6 +44,16 @@ class CommandResult:
 class RawState:
     state: str | None
     unit: str | None = None
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    """Cat hat einen unbekannten Namen mit nahen Geräten beantwortet und wartet auf "ja"."""
+
+    term: str
+    names: list[str]
+    command: str | None  # der ursprüngliche Befehl ("off"), None bei einer Frage
+    at: float
 
 
 class DeviceBackend(Protocol):
@@ -77,6 +88,13 @@ class DeviceService:
         self._all: list[DeviceSpec] = []
         self._by_item: dict[tuple[str, str], list[DeviceSpec]] = {}
         self._stems: set[str] = set()
+        self._groups: list[GroupTerm] = []
+        # Szenarien (devices/scenes.py) und der Weg, sie zu starten (vom openHAB-Plugin gesetzt).
+        # Letzter Vorschlag nach einem unbekannten Namen ("Mit X meine ich A und B"): Antwortet der
+        # Nutzer gleich mit "ja, das meine ich", lernt Cat den Begriff (intents/teach.py).
+        self.suggestion: Suggestion | None = None
+        self.scenes = SceneBook()
+        self.trigger_scene: Callable[[Scene], Awaitable[None]] | None = None
         self.lexicon: Lexicon | None = None  # vom Nutzer erklärte Begriffe (intents/lexicon.py)
         # (id, Befehl, Zeit, Zustand davor) der zuletzt ausgeführten Befehle
         self.recent: list[tuple[str, str, float, str | None]] = []
@@ -187,13 +205,34 @@ class DeviceService:
             try:
                 return [self.resolve(ref, only_controllable=True)]
             except UnknownDevice:
-                pass  # vielleicht nur ein Sensor: unten die übliche Antwort
+                pass  # vielleicht nur ein Sensor oder eine Gruppe: unten weiter
+            if group := self.group_for(ref):
+                return group  # "Weihnachtsbeleuchtung außen": die Items der openHAB-Gruppe
         return [self.resolve(ref)]
 
+    def named_group(self, ref: str) -> list[DeviceSpec]:
+        """Mehrere Geräte unter einem Namen (zum Lesen und Schalten): ein erklärter Begriff, ein
+        Sammelwort für Rollläden oder eine openHAB-Gruppe. Leer, wenn der Name keine Gruppe ist."""
+        term = self.lexicon.lookup(ref) if self.lexicon is not None else None
+        if term is not None:
+            known = {s.id: s for s in self._all}
+            specs = [known[i] for i in term.ids if i in known]
+            if len(specs) > 1:
+                return specs
+        if group := self.shutter_group(ref):
+            return group
+        try:
+            self.resolve(ref)
+        except UnknownDevice:
+            return self.group_for(ref)  # nur wenn kein einzelnes Gerät so heißt
+        except DeviceError:
+            return []
+        return []
+
     def shutter_group(self, ref: str) -> list[DeviceSpec]:
-        """ "Markisen", "Terrassenmarkisen", "Rollos Wohnzimmer": alle steuerbaren Rollläden, die
-        so heißen, wenn es mehrere sind und sie im selben Raum stehen. Über mehrere Räume
-        ("Rollos") wird nicht geraten (das bleibt eine Rückfrage)."""
+        """ "Markisen", "Terrassenmarkisen", "Alle Rollos": alle steuerbaren Rollläden, die so
+        heißen, wenn es mehrere sind und sie im selben Raum stehen oder der Nutzer "alle" sagt.
+        Über mehrere Räume ohne "alle" ("Rollos") wird nicht geraten (das bleibt eine Rückfrage)."""
         words = [t for t in tokenize(ref) if len(t) >= 4 and t not in _GROUP_FILLER]
         # Auch Zusammensetzungen ("Terrassenmarkisen"): das Stammwort darf irgendwo vorkommen.
         if not words or not all(any(s in t for s in SHUTTER_STEMS) for t in words):
@@ -208,9 +247,43 @@ class DeviceService:
             and s.listed
             and ("marki" in fold(f"{s.name} {s.room}")) == awning
         ]
-        if len(found) >= 2 and len({s.room for s in found}) == 1:
+        if len(found) < 2:
+            return []
+        # "Alle Rollos" meint alle, auch über mehrere Räume. Ohne "alle" bleibt es bei einem Raum.
+        everywhere = any(t in _ALL_WORDS for t in tokenize(ref))
+        if everywhere or len({s.room for s in found}) == 1:
             return found
         return []
+
+    def set_groups(self, groups: list[GroupTerm]) -> None:
+        """Gruppen aus openHAB ("Weihnachtsbeleuchtung"): Namen, die kein einzelnes Gerät sind."""
+        self._groups = list(groups)
+
+    def group_for(self, ref: str) -> list[DeviceSpec]:
+        """Die steuerbaren Geräte einer openHAB-Gruppe, wenn der Name nur zu ihr passt
+        ("Weihnachtsbeleuchtung außen"). Nur als Ausweg, wenn kein Gerät so heißt."""
+        words = [
+            fold(t)[:5]
+            for t in tokenize(ref)
+            if len(t) >= 4 and fold(t) not in _GROUP_FILLER and fold(t) not in _AREA_WORDS
+        ]
+        if not words:
+            return []
+        best: tuple[int, GroupTerm] | None = None
+        for group in self._groups:
+            have = {fold(t)[:5] for t in tokenize(group.label) if len(t) >= 4}
+            if have and all(w in have for w in words):
+                extra = len(have) - len(words)
+                if best is None or extra < best[0]:
+                    best = (extra, group)
+        if best is None:
+            return []
+        out: list[DeviceSpec] = []
+        for item in best[1].items:
+            for spec in self._by_item.get(("openhab", item), []):
+                if spec not in out and is_controllable(spec.type):
+                    out.append(spec)
+        return out
 
     @property
     def last_device(self) -> str | None:
@@ -459,6 +532,14 @@ class DeviceService:
             ordered = [spec for spec, names in folded if any(_stems(n) == wanted for n in names)]
             if ordered:
                 return ordered
+            # Alle Wörter kommen in genau einem Gerät vor ("Rollo Treppenhaus" in "Rollo
+            # Treppenhaus Treppenhaus Control", dem Namen des Items): das ist es. Der
+            # Technik-Zwilling zählt nicht mit (der schöne Name gilt).
+            contained = [spec for spec, names in folded if any(wanted <= _stems(n) for n in names)]
+            hidden = {t for s in self._all for t in s.twins}
+            primary = [s for s in contained if s.item not in hidden] or contained
+            if len(primary) == 1:
+                return primary
         scored = sorted(
             ((max(fuzz.WRatio(key, n) for n in names), spec) for spec, names in folded),
             key=lambda x: -x[0],
@@ -596,6 +677,12 @@ _GENERIC_STEMS = frozenset({"zimme", "haus", "gerae", "licht", "schal"})
 # Wortanfänge für Rollläden, Rollos, Jalousien und Markisen (Markisen heißen nicht "Rollo").
 SHUTTER_STEMS = frozenset({"rollo", "rolla", "rolll", "jalou", "marki"})
 _GROUP_FILLER = frozenset("oder sowie auch alle alles ganzen ganze samt".split())
+_ALL_WORDS = frozenset("alle alles saemtliche samtliche sämtliche jede jeden".split())
+# Ortsangaben, die einen Gruppennamen nicht ändern ("Weihnachtsbeleuchtung außen").
+_AREA_WORDS = frozenset(
+    "aussen außen draussen draußen aussenbereich außenbereich drinnen innen haus im der die das "
+    "den bei auf in am".split()
+)
 
 
 def _stems(text: str) -> set[str]:

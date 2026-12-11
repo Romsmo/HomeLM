@@ -51,10 +51,25 @@ _ALIAS_PATTERNS = (
         re.IGNORECASE,
     ),
     re.compile(
-        r"^(?P<term>.+?)\s+(?:meine\s+ich|ist|sind|bedeutet|bedeuten|heißt|heißen|steht\s+für)\s+"
+        r"^(?P<term>.+?)\s+(?:ist|sind)\s+(?:die\s+|eine\s+|ein\s+|das\s+)?(?:kurzform|abk(?:ü|ue)rzung|"
+        r"synonym|anderer\s+name|anderes\s+wort|andere\s+bezeichnung)\s+(?:f(?:ü|ue)r|von)\s+"
         r"(?P<tgt>.+)$",
         re.IGNORECASE,
     ),
+    re.compile(
+        r"^(?P<term>.+?)\s+(?:meine\s+ich|ist|sind|bedeutet|bedeuten|heißt|heißen|steht\s+für)\s+"
+        r"(?:das\s+gleiche\s+wie\s+|dasselbe\s+wie\s+|gleich\s+)?(?P<tgt>.+)$",
+        re.IGNORECASE,
+    ),
+)
+_SYNONYM_PATTERN = 2  # Index von "X ist die Kurzform für Y" in _ALIAS_PATTERNS
+_QUOTES = "„“”\"'‚‘’«»` "
+_GROUP_LEAD = re.compile(r"^(?:alle|alles|sämtliche|saemtliche)\s+", re.IGNORECASE)
+_YES_MEANING = re.compile(
+    r"^(?:ja|jap|jo|genau|stimmt|richtig|korrekt|jawohl|ok|okay)?[\s,.!]*"
+    r"(?:(?:das|so|die|diese|beide)\s+(?:meine|meinte)\s+ich|das\s+stimmt|das\s+ist\s+richtig)"
+    r"[\s.!]*$",
+    re.IGNORECASE,
 )
 _FILLER = re.compile(r"füllsatz|fuellsatz", re.IGNORECASE)
 _FILLER_VERB = re.compile(
@@ -68,12 +83,12 @@ _FILLER_CATEGORY = (
     ("think", ("nachdenk", "überleg", "ueberleg", "denk")),
 )
 _REMEMBER_LEAD = re.compile(
-    r"^(?:bitte\s+)?(?:merk(?:e)?\s+dir|notier(?:e)?(?:\s+dir)?|schreib(?:e)?\s+(?:dir\s+)?auf|"
+    r"^(?:bitte\s+)?(?:merk(?:e)?(?:\s+dir)?|notier(?:e)?(?:\s+dir)?|schreib(?:e)?\s+(?:dir\s+)?auf|"
     r"speicher(?:e)?(?:\s+dir)?)\s*[,:]?\s*(?:bitte\s+)?(?:dass\s+|folgendes[:,]?\s*)?(?P<fact>.+)$",
     re.IGNORECASE,
 )
 _REMEMBER_TAIL = re.compile(
-    r"^(?P<fact>.+?)[,.;]?\s*(?:bitte\s+)?merk(?:e)?\s+dir\s+(?:das|es)(?:\s+bitte)?[.!]?$",
+    r"^(?P<fact>.+?)[,.;]?\s*(?:bitte\s+)?merk(?:e)?\s+(?:dir\s+)?(?:das|es)(?:\s+bitte)?[.!]?$",
     re.IGNORECASE,
 )
 _CORRECTION = re.compile(
@@ -107,6 +122,7 @@ _COMPLAINT = re.compile(
 _CLOSE = ("schliess", "runter", "herunter", "zumach")
 _OPEN = ("oeffn", "hoch", "rauf", "aufmach")
 MAX_TARGETS = 8
+SUGGESTION_TTL_S = 180  # so lange gilt "ja, das meine ich" nach einem Vorschlag
 
 
 @dataclass(frozen=True)
@@ -151,6 +167,7 @@ class TeachService:
             if answer is False:
                 return "Okay, ich lasse es so."
         for handler in (
+            self._suggestion,
             self._undo_request,
             self._complaint,
             self._filler,
@@ -166,6 +183,54 @@ class TeachService:
             if reply is not None:
                 return reply
         return None
+
+    # --- Antwort auf einen Vorschlag ("Mit X meine ich A und B") ---
+
+    async def _suggestion(self, text: str) -> str | None:
+        """Cat hat bei einem unbekannten Namen vorgeschlagen, was gemeint sein könnte. "Ja, das
+        meine ich" lernt den Begriff und führt den ursprünglichen Befehl aus."""
+        offer = self._devices.suggestion
+        if offer is None:
+            return None
+        if time.monotonic() - offer.at > SUGGESTION_TTL_S:
+            self._devices.suggestion = None
+            return None
+        short = len(tokenize(text)) <= 4
+        answer = parse_yes_no(text)
+        if answer is False and short:
+            self._devices.suggestion = None
+            return f"Okay, dann erkläre es mir bitte: „Mit {offer.term} meine ich ...“."
+        if not (_YES_MEANING.match(text) or (answer is True and short)):
+            return None
+        self._devices.suggestion = None
+        specs = self._targets(" und ".join(offer.names))
+        if not specs:
+            return None
+        try:
+            self._lexicon.add(offer.term, [s.id for s in specs])
+        except ValueError as exc:
+            return str(exc)
+        reply = f"Okay, ab jetzt verstehe ich „{offer.term}“ als {_join([s.name for s in specs])}."
+        done: list[tuple[DeviceSpec, str]] = []
+        errors: list[str] = []
+        for spec in specs if offer.command else []:
+            command = _carry(spec, offer.command or "")
+            if command is None or spec.effective_risk == "high":
+                continue
+            try:
+                result = await self._devices.command_detailed(spec.id, command, source="teach")
+            except DeviceError as exc:
+                errors.append(str(exc))
+                continue
+            done.append((result.spec, result.command))
+        if self._audit is not None:
+            await self._audit.record(
+                "alias_learned",
+                {"term": offer.term, "devices": [s.id for s in specs], "command": offer.command},
+                reply,
+                source="teach",
+            )
+        return "\n".join([reply, *confirm_many(done), *errors])
 
     # --- Rückgängig und Entschuldigung ---
 
@@ -244,6 +309,10 @@ class TeachService:
         fact = match.group("fact").strip().rstrip(".!")
         if len(fact) < 6:
             return None
+        # "Merk dir: Alle Rollos sind A, B und C" ist eine Begriffserklärung: wirklich lernen
+        # (wie "Mit X meine ich ..."), nicht nur als Notiz ablegen, die beim Schalten nichts nützt.
+        if (learned := self._alias(fact)) is not None:
+            return learned
         definition = bool(
             re.search(r"entspricht|bedeutet|heißt|ist gleich|meine ich|=", fact, re.I)
         )
@@ -278,7 +347,10 @@ class TeachService:
         for part in parts:
             name = _ARTICLE.sub("", part.strip())
             try:
-                spec = self._devices.resolve(name)
+                try:
+                    spec = self._devices.resolve(name, only_controllable=True)
+                except DeviceError:
+                    spec = self._devices.resolve(name)  # vielleicht nur ein Sensor
             except DeviceError:
                 return None  # nur wenn ALLE Geräte eindeutig gefunden werden
             if not _covers(spec, name):
@@ -288,19 +360,25 @@ class TeachService:
         return specs
 
     def _alias(self, text: str) -> str | None:
-        for pattern in _ALIAS_PATTERNS:
+        for index, pattern in enumerate(_ALIAS_PATTERNS):
             match = pattern.match(text.rstrip(".! "))
             if match is None:
                 continue
-            term = _ARTICLE.sub("", match.group("term").strip())
+            raw = match.group("term").strip(_QUOTES)
+            # "Alle Rollos" (Sammelbezeichnung) und "X ist die Kurzform für Y" (ausdrücklich ein
+            # anderes Wort) sind Erklärungen, auch wenn X einem Gerätenamen ähnelt.
+            group_word = bool(_GROUP_LEAD.match(raw)) or index == _SYNONYM_PATTERN
+            term = _ARTICLE.sub("", raw).strip(_QUOTES)
             if not term or len(term.split()) > 4 or term.lower().split()[0] in _QUESTION_WORDS:
                 continue
-            try:
-                self._devices.resolve(term)
-                continue  # der Begriff ist selbst ein Gerät: keine Erklärung
-            except DeviceError:
-                pass
-            specs = self._targets(match.group("tgt"))
+            if not group_word:
+                try:
+                    spec = self._devices.resolve(term)
+                    if _covers(spec, term):
+                        continue  # der Begriff ist selbst ein Gerät: keine Erklärung
+                except DeviceError:
+                    pass
+            specs = self._targets(match.group("tgt").strip(_QUOTES))
             if not specs:
                 continue
             try:

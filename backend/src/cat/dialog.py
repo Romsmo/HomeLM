@@ -129,6 +129,10 @@ async def handle_user_text(
         if taught is not None:  # Erklärung, Korrektur oder "merk dir": nie an das Modell
             user.tooled = True
             return await _say_directly(state, taught, on_delta, started, manage_voice_state)
+        scene = await state.scenes.intercept(text)
+        if scene is not None:  # Szenario starten oder erklären: nie an das Modell
+            user.tooled = True
+            return await _say_directly(state, scene, on_delta, started, manage_voice_state)
 
         if state.learner.enabled:
             fast = await _try_learned(state, text, room)

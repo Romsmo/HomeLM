@@ -287,6 +287,7 @@ class Agent:
 
 
 _CALL_TEXT = re.compile(r"^\s*(\w+)\((.*)\)\s*$", re.DOTALL)
+_BARE_CALL = re.compile(r"^\s*`?(\w+)`?\s*(?P<json>\{.*\})?\s*$", re.DOTALL)
 _COMPACT_START = re.compile(r"^\s*[SGLA]\|")
 _COMPACT_LINE = re.compile(r"^\s*([SGLA])\|(.*)$")
 _COMPACT_LETTERS = frozenset("SGLA")
@@ -334,6 +335,18 @@ def _typed_calls(text: str, registry: ToolRegistry) -> list[ToolCall]:
     `name(arg="...")`."""
     if compact := _compact_calls(text, registry):
         return compact
+    bare = _BARE_CALL.match(text)
+    if bare is not None and registry.get(bare.group(1)) is not None:
+        # "get_weather" oder `ask_claude{"question": "..."}` als Antwort: Das Modell hat den Aufruf
+        # nur hingeschrieben. Statt den Namen zu zeigen, wird das Werkzeug ausgeführt.
+        raw = (bare.group("json") or "").strip()
+        if not raw:
+            return [ToolCall("text-call", bare.group(1), {})]
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return []
+        return [ToolCall("text-call", bare.group(1), data)] if isinstance(data, dict) else []
     match = _CALL_TEXT.match(text)
     if match is None or registry.get(match.group(1)) is None:
         return []

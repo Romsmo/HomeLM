@@ -25,8 +25,9 @@ import httpx
 
 from cat.agent.tools import Tool, ToolContext, ToolError
 from cat.devices.commands import DeviceError
-from cat.devices.discovery import discover_openhab
+from cat.devices.discovery import discover_groups, discover_openhab
 from cat.devices.models import DeviceSpec
+from cat.devices.scenes import Scene, discover_scenes
 from cat.devices.service import DeviceService, RawState
 from cat.plugins.base import BasePlugin, PluginContext
 from cat.plugins.openhab.automations import (
@@ -46,6 +47,7 @@ _NO_STATE = {"NULL", "UNDEF", ""}
 # keine Vorgabe: Die Allowlist muss sie über command_map ausdrücklich festlegen.
 _DEFAULT_COMMANDS = {"on": "ON", "off": "OFF", "up": "UP", "down": "DOWN", "stop": "STOP"}
 _NEEDS_MAP = {"lock", "door", "garage"}
+SCENE_RESET_S = 1.5  # so lange darf die Regel den Auslöser selbst zurücksetzen
 
 
 def parse_state(value: object) -> RawState:
@@ -119,6 +121,7 @@ class OpenHabPlugin(BasePlugin):
         self._task: asyncio.Task[None] | None = None
         devices.register_backend("openhab", self)
         devices.rediscover = self.discover
+        devices.trigger_scene = self.trigger_scene
 
     async def start(self, ctx: PluginContext) -> None:
         if self._client is None:
@@ -188,6 +191,23 @@ class OpenHabPlugin(BasePlugin):
                 failure = exc
         if sent == 0 and failure is not None:
             raise failure
+
+    async def trigger_scene(self, scene: Scene) -> None:
+        """Startet ein Szenario: schaltet den Auslöse-Schalter der openHAB-Regel ein (wie ein
+        Fingertipp in der App) und nach kurzer Zeit zurück, falls die Regel ihn nicht selbst
+        zurücksetzt. Die Regel selbst wird nicht angefasst."""
+        await self._post(scene.trigger, "ON")
+        await asyncio.sleep(SCENE_RESET_S)
+        assert self._client is not None
+        try:
+            resp = await self._client.get(
+                f"/rest/items/{quote(scene.trigger, safe='')}", params={"metadata": "none"}
+            )
+            still_on = resp.status_code == 200 and str(resp.json().get("state")).upper() == "ON"
+        except (httpx.HTTPError, ValueError, AttributeError):
+            still_on = False
+        if still_on:
+            await self._post(scene.trigger, "OFF")
 
     async def _post(self, item: str, payload: str) -> None:
         assert self._client is not None
@@ -282,6 +302,8 @@ class OpenHabPlugin(BasePlugin):
             raise DeviceError("Unerwartete Antwort von openHAB.")
         found = discover_openhab(items, config, self._devices.explicit_items("openhab"))
         self._devices.set_discovered([d.spec for d in found])
+        self._devices.set_groups(discover_groups(items, found))
+        self._devices.scenes.set(discover_scenes(items))
         self._devices.seed_states(
             "openhab",
             {str(i["name"]): parse_state(i.get("state")) for i in items if "name" in i},

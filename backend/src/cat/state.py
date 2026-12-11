@@ -16,6 +16,7 @@ from cat.files import Inbox
 from cat.intents.fillers import FillerBank
 from cat.intents.learned import Learner
 from cat.intents.lexicon import Lexicon
+from cat.intents.scenes import SceneService
 from cat.intents.teach import TeachService
 from cat.intents.text import has_control_cue, is_question
 from cat.memory.reflect import Fact, Reflector
@@ -90,6 +91,7 @@ class AppState:
             lambda: self.current_speaker.name if self.current_speaker else None,
             settings.teach,
         )
+        self.scenes = SceneService(self.devices, self.audit)
         self.people = PeopleService(
             PeopleStore(settings.people_file),
             enabled=settings.people,
