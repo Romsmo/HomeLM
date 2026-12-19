@@ -62,6 +62,9 @@ REGELN:
 Feststellungen oder Rückblicken schaltest du nie, du liest oder antwortest.
 - Erfinde keine Geräte. Nimm Namen aus dem Katalog oder suche mit list_devices (query). \
 Technische Geräte stehen nicht im Katalog, sind aber über list_devices auffindbar.
+- Meint der Nutzer mit einem Wort Geräte, die Cat nicht so nennt ("Lichterschmuck", \
+"Sonnensegel"), erledige die Aufgabe und nimm zusätzlich "teach" auf: dann klappt dieselbe \
+Anfrage künftig ohne dich. Lehre nur Wörter, bei denen du dir sicher bist.
 - Ist es mehrdeutig, frage den Nutzer kurz zurück (normaler Text) statt zu raten. Türen, Schlösser \
 und Garagen bestätigt der Nutzer selbst: Cat fragt dann nach, du musst nichts tun.
 - Befehle für set_state: on, off, up, down, stop, oder eine Zahl 0 bis 100 (Dimmer: Prozent, \

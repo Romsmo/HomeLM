@@ -291,3 +291,15 @@ async def test_supervisor_prompt_replaces_the_old_cannot_control_rule(make) -> N
     system = claude.systems[0]
     assert "nichts steuern" not in system and "Aufseher" in system
     assert "Rundenprotokoll" not in system  # nur, was wir wirklich schicken
+
+
+async def test_catalog_shows_readable_shutter_states(make) -> None:  # type: ignore[no-untyped-def]
+    claude = FakeClaude(ok("Hallo."))
+    env, _ = make(ASK, claude=claude)
+    env.state.devices.seed_states(
+        "openhab", {"Markise_Nord": RawState("0"), "Markise_Ost": RawState("40")}
+    )
+    await env.ask("Hallo Cat, erkläre mir etwas Schwieriges")
+    assert "Markise Nord | Terrasse | shutter | offen" in claude.prompts[0]
+    assert "40 Prozent zu" in claude.prompts[0]
+    assert "teach" in claude.systems[0]

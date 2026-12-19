@@ -34,6 +34,7 @@ from cat.claude.plan import (
 )
 from cat.claude.text import CLAUDE_SYSTEM, build_prompt
 from cat.devices.commands import DeviceError
+from cat.devices.models import DeviceInfo
 from cat.devices.service import DeviceService
 from cat.intents.lexicon import Lexicon
 from cat.intents.text import intent_kind, power_conflict
@@ -82,6 +83,21 @@ _READ_TOOLS = frozenset({"list_devices", "get_state", "list_automations", "memor
 class _Result:
     text: str
     ok: bool
+
+
+def _state_text(info: DeviceInfo) -> str:
+    """Zustand für den Katalog, Rollläden und Markisen verständlich (0 = offen, 100 = zu)."""
+    if info.state is None:
+        return ""
+    if info.type == "shutter":
+        try:
+            level = float(info.state)
+        except ValueError:
+            return info.state
+        if level <= 0:
+            return "offen"
+        return "zu" if level >= 100 else f"{level:g} Prozent zu"
+    return f"{info.state}{(' ' + info.unit) if info.unit else ''}"
 
 
 def may_switch(history: list[ChatMessage]) -> bool:
@@ -140,15 +156,7 @@ class Supervisor:
         )
 
     def context_text(self) -> str:
-        rows = [
-            (
-                i.name,
-                i.room,
-                i.type,
-                f"{i.state}{(' ' + i.unit) if i.unit else ''}" if i.state else "",
-            )
-            for i in self._devices.snapshot()
-        ]
+        rows = [(i.name, i.room, i.type, _state_text(i)) for i in self._devices.snapshot()]
         terms = [t["term"] for t in self._lexicon.listing()] if self._lexicon else []
         catalog = catalog_text(rows, self._devices.scenes.listing(), terms)
         return f"{catalog}\n\n{tools_text(self._registry.schemas())}"
