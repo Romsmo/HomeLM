@@ -59,6 +59,21 @@ docker compose exec -T backend python - "Wie spät ist es?" < scripts/local_eval
 
 Ist `CAT_LOCAL_MODEL` leer und `CAT_FALLBACK_MODEL` gesetzt (z. B. `ollama_chat/qwen3:4b-instruct-2507-q4_K_M`, **nicht** `ollama/...` und nicht `qwen3:4b`), versucht Cat zuerst das Cloud-Modell (Wartezeit `CAT_LLM_TIMEOUT_S`, Standard 20 s). Ist es **nicht erreichbar** (Internet weg, Ausfall, Limit), antwortet das lokale Modell, und der Kopf zeigt in Gelb **"Offline-Modell"**. Danach geht es 60 Sekunden direkt zum lokalen Modell, dann wird die Cloud wieder versucht. Nicht umgeschaltet wird bei Konfigurationsfehlern (falscher Schlüssel oder Modellname) und nie mitten in einer Antwort. Dieser Modus braucht einen bezahlten API-Schlüssel und ist für diese Installation nicht vorgesehen.
 
+## Modellvergleich Dezember 2026: kein Wechsel (2026-12-19)
+
+Neue kleine Modelle gibt es inzwischen einige (Recherche: Qwen3.5 Small seit März 2026, Granite 4.2, Ministral 3, MiniCPM5, Gemma 4, Liquid LFM; die meisten Zahlen sind Herstellerangaben). Gemessen wurde wieder mit `scripts/model_bench.py` auf dem Server (Cats echter Prompt, 12 Aufgaben je zweimal = 24 Versuche, Werkzeugwahl wird bewertet, Ollama 0.40.5, 4096 Kontext). Zeit = Durchschnitt der **ersten** Anfrage je Frage ohne Kaltstart (so verhält sich der Alltag: jede Frage ist neu).
+
+| Modell (Ollama) | Größe | Treffer | erste Anfrage | Bemerkung |
+|---|---|---|---|---|
+| `qwen3:4b-instruct-2507-q4_K_M` (bleibt) | 2,5 GB | **22/24** | **2,5 s** | zwei Fehler: sendet bei "Deckenlicht aus" einmal `on` (das fängt `power_conflict` im Backend ab) |
+| `qwen3.5:4b` | 3,3 GB | 22/24 | **15,8 s** | gleich genau, aber ca. 6 x langsamer: Ollama verarbeitet den Prompt bei jeder neuen Frage neu (Prompt-Cache greift bei der neuen Bauart kaum), "Welche Lichter sind an?" wird zu `get_state` |
+| `granite4.2:3b` | 2,2 GB | 18/24 | 2,2 s | "Rollo auf 30 Prozent" wird `up`, "Merk dir" wird nicht gespeichert |
+| `ministral-3:3b` | 3,0 GB | 18/24 | 1,7 s | schreibt `S|Gerät` ohne Befehl, Filter `offen, L`, falsche Sammelfragen |
+| `qwen3.5:2b` | 1,9 GB | 8/24 | 9,1 s | ruft `run_python` statt der Gerätewerkzeuge: unbrauchbar |
+| `gemma4:e4b` | 6,6 GB | nicht gemessen | | passt nicht neben Nextcloud und Co. in 7,5 GB RAM (CLAUDE.md, Abschnitt 5) |
+
+**Ergebnis: kein Wechsel.** `qwen3:4b-instruct-2507` bleibt bei Genauigkeit und Geschwindigkeit vorn; jedes schnellere Modell ist deutlich ungenauer, das einzige gleich genaue (Qwen3.5 4B) ist auf dieser CPU ca. 6 x langsamer. Ein größeres Modell (Qwen3.5 9B, Gemma 4) passt nicht in den RAM. Der Hebel bleibt Hardware (RAM-Kanäle, 16 GB RAM, siehe Plan oben). Die Testmodelle liegen noch im Ollama-Volume (zusammen ca. 17 GB, `docker exec homelm-ollama ollama rm <name>` zum Löschen). Die schweren Fälle fängt jetzt Claude als Aufseher ab (`docs/claude.md`).
+
 ## Modellvergleich und Plan für schnellere Antworten (2026-10-19)
 
 Gemessen auf dem Server (i5-8500T, 6 Kerne mit AVX2, 7,5 GB RAM) mit `scripts/model_bench.py`: Cats echter Systemprompt und echte Werkzeuge, 11 deutsche Aufgaben je zweimal (Schalten, Rollo prozentual, Dimmen, Zustandsfrage, Sammelfragen mit Zustandsfilter, Automationen, Wetter, Merken, Wissensfrage). Nur die erste Werkzeugwahl wird bewertet, nichts wird ausgeführt.

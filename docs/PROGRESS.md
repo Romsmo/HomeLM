@@ -631,3 +631,18 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Abnahme:** Tests in `test_discovery.py` (Solltemperatur, Player, Item-Ereignis loest sofort neue Erkennung aus), alle Tests gruen, ruff sauber. Live: siehe Eintrag unten.
 
 **Grenzen:** Das Verhalten bei einem echten neuen Item ist nur mit simulierten Ereignissen getestet, ich habe in openHAB nichts angelegt (rote Linie). Nur-lesbare Technik bleibt es mit Absicht; wer sie doch steuern will, traegt sie mit `command_map` in `devices.yaml` ein. Rollback: Commit zurueckdrehen und neu deployen.
+
+
+## Phase 29: Claude als Aufseher und Modellvergleich (2026-12-19)
+
+**Anlass:** "Wenn die HomeKI nicht weiter weiß, soll Claude sie im Hintergrund selbst prompten und übersteuern können, damit möglichst jede Anfrage funktioniert. Außerdem: gibt es bessere, effizientere Modelle? Wenn ja, migrieren."
+
+**Gebaut (Claude):** `claude/plan.py` (Protokoll: Text = Antwort, oder JSON-Plan mit `actions`, `ask_local`, `teach`, `say`; Parser, Katalog, Werkzeugliste), `claude/supervisor.py` (bis zu 4 Runden: Claude fragen, Aktionen mit Cats eigenen Werkzeugen ausführen, Ergebnisse zurückgeben; Lexikon beibringen; lokales Modell anweisen), Router `_supervise` und `run_local` (Szenarien oder lokaler Agent), neuer Escalation-Grund `stuck` in `agent/loop.py` (unbekanntes Gerät nach Neulesen, unbelegte Erfolgsmeldung), Einstellungen `CAT_CLAUDE_SUPERVISE` und `CAT_CLAUDE_MAX_ROUNDS`, Fußzeile "Claude hat dabei geholfen". Sicherungen im Backend: nur Cats Werkzeuge, `set_state` nur auf Verlangen (Befehl oder kurzes "ja"), Gegenteil-Prüfung, Allowlist und Bestätigung bei `high` unverändert, Audit `source: claude`, eine Anfrage = eine Frage im Tageslimit. Konzept und Grenzen: `docs/claude.md`.
+
+**Nebenbei gefundener Fehler:** "Markise Ost" wurde als "alle Markisen" gelesen ("Ost" hat nur drei Buchstaben und fiel aus der Gruppenprüfung): `DeviceService.shutter_group` zählt jetzt kurze Wörter mit. Regressionstest in `tests/test_supervisor.py`.
+
+**Modell:** Messung mit `scripts/model_bench.py` (Tabelle in `docs/offline.md`): `qwen3.5:4b` 22/24 aber 15,8 s statt 2,5 s je neuer Frage, `granite4.2:3b` 18/24, `ministral-3:3b` 18/24, `qwen3.5:2b` 8/24, `gemma4:e4b` (6,6 GB) passt nicht in den RAM. **Kein Wechsel**, `qwen3:4b-instruct-2507` bleibt.
+
+**Abnahme:** 797 Tests grün (20 neue in `tests/test_supervisor.py`), ruff sauber. Live gegen die echte Brücke und openHAB: "Welche Markisen gibt es und wie stehen sie?" beantwortet (3 s), "Mach den Lichterschmuck draussen an" von Claude auf "Lichterketten Betrieb" abgebildet und geschaltet (3 s, danach von mir wieder ausgeschaltet).
+
+**Grenzen:** Claude hat bei dem Live-Test nichts beigebracht (das Lehr-Feld ist seither im Prompt ausdrücklich erwähnt, live nicht erneut geprüft). Das Zusammenspiel in der Weboberfläche und per Sprache ist nicht von Hand geprüft. Jede Anfrage im Aufseher-Modus verbraucht Abo-Limit (Tageslimit 25 Fragen); der Gerätekatalog geht dabei an Anthropic (abschaltbar mit `CAT_CLAUDE_SUPERVISE=false`). Die Testmodelle (ca. 17 GB) liegen noch im Ollama-Volume. Rollback: Commits zurückdrehen und neu deployen, oder `CAT_CLAUDE_SUPERVISE=false`.
