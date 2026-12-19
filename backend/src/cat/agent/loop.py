@@ -175,6 +175,9 @@ class Agent:
                         messages.append({"role": "user", "content": CORRECTION})
                         continue
                     if claims_action(joined):
+                        if self._escalate_tool:
+                            ctx.escalation = Escalation("stuck", UNVERIFIED)
+                            return
                         yield ("\n\n" if wrote_text else "") + UNVERIFIED
                         return
                     # nur Gerätebezug vermutet (z. B. ein Name wie "Roman"): Antwort gilt
@@ -202,6 +205,11 @@ class Agent:
                 ok_count += ctx.trace[-1].ok
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
             if ctx.clarify:
+                if self._escalate_tool:
+                    # Unbekanntes Gerät: Claude kennt den Katalog und kann es oft selbst lösen.
+                    # Geht das nicht, zeigt der Router diese Rückfrage (Escalation.question).
+                    ctx.escalation = Escalation("stuck", ctx.clarify)
+                    return
                 yield ("\n\n" if wrote_text else "") + ctx.clarify
                 return
             if ctx.blocked:

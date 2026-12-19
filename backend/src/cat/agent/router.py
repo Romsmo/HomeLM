@@ -24,8 +24,10 @@ from cat.agent.prompt import build_context
 from cat.agent.tools import Escalation, Tool, ToolContext, ToolError
 from cat.claude.bridge import ClaudeBridge, ClaudeResult
 from cat.claude.budget import ClaudeBudget
+from cat.claude.supervisor import LocalOutcome, Outcome, Supervisor
 from cat.claude.text import (
     CLAUDE_SYSTEM,
+    FOOTER_ASSIST,
     FOOTER_PREFIX,
     build_prompt,
     chunk,
@@ -124,6 +126,8 @@ class RoutedResponder:
         self._claude = claude
         self._budget = budget
         self._last_use = 0.0
+        # Aufseher-Modus (claude/supervisor.py): wird nach dem Bau gesetzt (er braucht den Router).
+        self.supervisor: Supervisor | None = None
 
     async def warm(self, idle_s: float = 240.0) -> None:
         """Modell vorladen, wenn es länger ruhte (z. B. beim Öffnen der Oberfläche)."""
@@ -144,11 +148,11 @@ class RoutedResponder:
         previous = self._state.devices.last_device
         context = [(m.role, m.text) for m in history[:-1]][-4:]
         if self._claude and is_explicit_request(question):
-            async for part in self._escalate(history, Escalation("explicit"), spoken):
+            async for part in self._escalate(history, Escalation("explicit"), spoken, room):
                 yield part
             return
         if self._available() and needs_claude(question):
-            async for part in self._escalate(history, Escalation("task"), spoken):
+            async for part in self._escalate(history, Escalation("task"), spoken, room):
                 yield part
             return
 
@@ -222,7 +226,9 @@ class RoutedResponder:
         except LLMError as exc:
             if self._claude and not shown:
                 log.warning("Lokales Modell ausgefallen, Claude übernimmt: %s", exc)
-                async for part in self._escalate(history, Escalation("failed", str(exc)), spoken):
+                async for part in self._escalate(
+                    history, Escalation("failed", str(exc)), spoken, room
+                ):
                     yield part
                 return
             yield f"Das hat leider nicht geklappt: {exc}"
@@ -248,11 +254,15 @@ class RoutedResponder:
         if self._claude is None:
             yield "Dazu fällt mir lokal keine verlässliche Antwort ein."
             return
-        async for part in self._escalate(history, escalation, spoken):
+        async for part in self._escalate(history, escalation, spoken, room):
             yield part
 
     async def _escalate(
-        self, history: list[ChatMessage], escalation: Escalation, spoken: bool
+        self,
+        history: list[ChatMessage],
+        escalation: Escalation,
+        spoken: bool,
+        room: str | None = None,
     ) -> AsyncIterator[str]:
         assert self._claude is not None and self._budget is not None
         if reason := self._budget.blocked():
@@ -275,6 +285,12 @@ class RoutedResponder:
         # Das lokale Modell darf die Frage präzisieren; bei Ausfall steht dort nur der Fehlertext.
         note = escalation.question if escalation.reason == "model" else ""
         files = await asyncio.to_thread(self._file_note)
+        if self.supervisor is not None:
+            async for part in self._supervise(
+                history, escalation, question, note, memory, files, spoken, room
+            ):
+                yield part
+            return
         prompt = build_prompt(history, note, memory, spoken, files)
         self._budget.record()
         await self._state.set_provider(f"claude/{self._claude.model}", False)
@@ -301,6 +317,104 @@ class RoutedResponder:
             yield part
         if not spoken:
             yield FOOTER_PREFIX
+
+    async def _supervise(
+        self,
+        history: list[ChatMessage],
+        escalation: Escalation,
+        question: str,
+        note: str,
+        memory: str,
+        files: str,
+        spoken: bool,
+        room: str | None,
+    ) -> AsyncIterator[str]:
+        """Claude als Aufseher: kann Werkzeuge ausführen lassen und das lokale Modell anweisen."""
+        assert self._claude is not None and self._budget is not None and self.supervisor
+        previous = self._state.devices.last_device
+        context = [(m.role, m.text) for m in history[:-1]][-4:]
+        ctx = ToolContext(emit=self._state.emit, stage=self._state.stage)
+        ctx.device_related = self._state.devices.mentions_device(question)
+        speaker = self._state.current_speaker
+        ctx.speaker = speaker.name if speaker else ""
+        self._budget.record()
+        await self._state.set_provider(f"claude/{self._claude.model}", False)
+        try:
+            outcome = await self.supervisor.run(history, note, memory, files, spoken, ctx)
+        finally:
+            await self._state.set_provider(self._local_name, False)
+        await self._audit_supervised(escalation, question, outcome)
+
+        if not outcome.ok:
+            self._block_after_kind(outcome.kind, outcome.message)
+            done = "\n".join(dict.fromkeys(ctx.final_replies)) if outcome.acted else ""
+            text = self._refusal(escalation, outcome.message)
+            yield "\n\n".join(p for p in (done, text) if p)
+            return
+        text, pages = split_html(outcome.text)
+        if not outcome.acted and self._state.settings.knowledge_cache and text:
+            await asyncio.to_thread(self._state.memory.remember_answer, question, text, bool(pages))
+        for title, html in pages:
+            try:
+                await show_html({"title": title, "html": html}, ctx)
+            except ToolError as exc:
+                text += f"\n\n(Die Grafik konnte nicht angezeigt werden: {exc})"
+        if outcome.taught and not spoken:
+            text += "\n\nGemerkt: " + "; ".join(outcome.taught) + "."
+        if outcome.acted:
+            await self._state.learn_from(question, outcome.trace, room, previous, context)
+        for part in chunk(text or "Das habe ich auf der Stage angezeigt."):
+            yield part
+        if not spoken:
+            yield FOOTER_ASSIST if outcome.acted else FOOTER_PREFIX
+
+    async def run_local(self, instruction: str) -> LocalOutcome:
+        """Claude weist das lokale Modell an (Aufseher-Modus): Szenarien, sonst der Agent."""
+        scene = await self._state.scenes.intercept(instruction)
+        if scene is not None:
+            return LocalOutcome(f"Szenarien: {scene}", [], [scene])
+        ctx = ToolContext(emit=self._state.emit, stage=self._state.stage)
+        ctx.device_related = self._state.devices.mentions_device(instruction)
+        speaker = self._state.current_speaker
+        ctx.speaker = speaker.name if speaker else ""
+        parts: list[str] = []
+        try:
+            async for delta in self._agent.run(to_llm_messages([("user", instruction)]), ctx):
+                parts.append(delta)
+        except LLMError as exc:
+            return LocalOutcome(
+                f"Das lokale Modell hat nicht geantwortet: {exc}", ctx.trace, [], True
+            )
+        text = "".join(parts).strip()
+        stuck = ctx.escalation is not None
+        if stuck:
+            text = text or (ctx.escalation.question if ctx.escalation else "")
+            text = text or "Das lokale Modell kam auch damit nicht weiter."
+        used = ", ".join(f"{t.tool}{'' if t.ok else ' (fehlgeschlagen)'}" for t in ctx.trace)
+        summary = f"Lokales Modell: {text or '(keine Antwort)'}"
+        if used:
+            summary += f" [Werkzeuge: {used}]"
+        return LocalOutcome(summary, list(ctx.trace), list(ctx.final_replies), stuck)
+
+    async def _audit_supervised(self, escalation: Escalation, question: str, out: Outcome) -> None:
+        assert self._claude is not None
+        await self._state.audit.record(
+            "claude_escalation",
+            {
+                "reason": escalation.reason,
+                "model": self._claude.model,
+                "question": question,
+                "supervised": True,
+                "rounds": out.rounds,
+                "actions": [t.tool for t in out.trace],
+                "taught": out.taught,
+            },
+            f"{len(out.text)} Zeichen, {out.duration_s:.1f} s"
+            if out.ok
+            else f"{out.kind}: {out.message}",
+            ok=out.ok,
+            source="router",
+        )
 
     async def _from_memory(self, question: str, spoken: bool) -> AsyncIterator[str]:
         """Hat Claude diese zeitlose Frage schon einmal beantwortet? Dann sofort daraus antworten
@@ -331,13 +445,16 @@ class RoutedResponder:
         return "Zuletzt vom Nutzer abgelegte Dateien (neueste zuerst):\n" + "\n".join(lines)
 
     def _block_after(self, result: ClaudeResult) -> None:
+        self._block_after_kind(result.kind, result.message)
+
+    def _block_after_kind(self, kind: str, message: str) -> None:
         assert self._budget is not None
-        if result.kind == "limit":
+        if kind == "limit":
             self._budget.block(BLOCK_LIMIT_S, "Das Abo-Limit von Claude ist gerade erreicht.")
-        elif result.kind == "auth":
+        elif kind == "auth":
             self._budget.block(BLOCK_AUTH_S, "Claude ist nicht angemeldet (Token prüfen).")
-        elif result.kind == "unreachable":
-            self._budget.block(BLOCK_DOWN_S, result.message)
+        elif kind == "unreachable":
+            self._budget.block(BLOCK_DOWN_S, message)
 
     async def _audit(
         self, escalation: Escalation, question: str, prompt: str, result: ClaudeResult
@@ -360,6 +477,10 @@ class RoutedResponder:
 
     @staticmethod
     def _refusal(escalation: Escalation, reason: str) -> str:
+        if escalation.reason == "stuck" and escalation.question:
+            return (
+                escalation.question
+            )  # die ursprüngliche Rückfrage ("Das Gerät kenne ich nicht ...")
         if escalation.reason == "failed":
             return (
                 f"Das lokale Modell hat nicht geantwortet, und Claude geht gerade nicht: {reason}"

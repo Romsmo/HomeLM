@@ -7,6 +7,8 @@ from cat.ws.protocol import ChatMessage
 
 # Wird an Antworten von Claude gehängt (nur im Chat). Beim Zusammenbauen neuer Prompts entfernt.
 FOOTER_PREFIX = "\n\n*Antwort von Claude*"
+# Claude hat Werkzeuge ausführen lassen oder das lokale Modell angewiesen (Aufseher-Modus).
+FOOTER_ASSIST = "\n\n*Claude hat dabei geholfen*"
 
 CLAUDE_SYSTEM = """\
 Du antwortest im Auftrag von Cat, dem Heimassistenten eines Haushalts. Cat läuft lokal; du wirst \
@@ -76,7 +78,7 @@ def looks_like_refusal(answer: str) -> bool:
 
 
 def strip_footer(text: str) -> str:
-    return text.removesuffix(FOOTER_PREFIX).rstrip()
+    return text.removesuffix(FOOTER_PREFIX).removesuffix(FOOTER_ASSIST).rstrip()
 
 
 def build_prompt(

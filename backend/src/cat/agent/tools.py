@@ -17,7 +17,7 @@ class ToolError(Exception):
 class Escalation:
     """Das lokale Modell kommt nicht weiter und reicht die Frage an Claude weiter."""
 
-    reason: str  # "model" (ask_claude), "limit" (zu viele Schritte), "empty", "failed"
+    reason: str  # "model" (ask_claude), "limit" (zu viele Schritte), "empty", "failed", "stuck"
     question: str = ""
 
 

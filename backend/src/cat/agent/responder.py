@@ -22,6 +22,7 @@ from cat.agent.tools import Tool, ToolContext, ToolRegistry
 from cat.agent.tools import _strip_descriptions as _strip
 from cat.claude.bridge import ClaudeBridge
 from cat.claude.budget import ClaudeBudget
+from cat.claude.supervisor import Supervisor
 from cat.devices.service import DeviceService
 from cat.devices.tools import build_device_tools
 from cat.files import Inbox, build_file_tools
@@ -180,7 +181,18 @@ def _build_routed(
         hidden_tools=COMPACT_HIDDEN if settings.local_compact else frozenset(),
     )
     bridge, budget = claude if claude else (None, None)
-    return RoutedResponder(state, agent, settings.local_model, bridge, budget)
+    responder = RoutedResponder(state, agent, settings.local_model, bridge, budget)
+    if bridge is not None and settings.claude_supervise:
+        responder.supervisor = Supervisor(
+            bridge,
+            registry,
+            state.devices,
+            state.devices.lexicon,
+            state.audit,
+            responder.run_local,
+            max_rounds=settings.claude_max_rounds,
+        )
+    return responder
 
 
 def _build_provider(state: AppState) -> LLMProvider:

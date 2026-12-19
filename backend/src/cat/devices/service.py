@@ -233,7 +233,16 @@ class DeviceService:
         """ "Markisen", "Terrassenmarkisen", "Alle Rollos": alle steuerbaren Rollläden, die so
         heißen, wenn es mehrere sind und sie im selben Raum stehen oder der Nutzer "alle" sagt.
         Über mehrere Räume ohne "alle" ("Rollos") wird nicht geraten (das bleibt eine Rückfrage)."""
-        words = [t for t in tokenize(ref) if len(t) >= 4 and t not in _GROUP_FILLER]
+        # Kurze Wörter zählen mit ("Markise Ost" ist EINE Markise, nicht "die Markisen"), außer
+        # Artikeln und Füllwörtern.
+        words = [
+            t
+            for t in tokenize(ref)
+            if len(t) >= 3
+            and t not in _GROUP_FILLER
+            and t not in _ALL_WORDS
+            and t not in _SHORT_FILLER
+        ]
         # Auch Zusammensetzungen ("Terrassenmarkisen"): das Stammwort darf irgendwo vorkommen.
         if not words or not all(any(s in t for s in SHUTTER_STEMS) for t in words):
             return []
@@ -677,6 +686,7 @@ _GENERIC_STEMS = frozenset({"zimme", "haus", "gerae", "licht", "schal"})
 # Wortanfänge für Rollläden, Rollos, Jalousien und Markisen (Markisen heißen nicht "Rollo").
 SHUTTER_STEMS = frozenset({"rollo", "rolla", "rolll", "jalou", "marki"})
 _GROUP_FILLER = frozenset("oder sowie auch alle alles ganzen ganze samt".split())
+_SHORT_FILLER = frozenset("die der das den dem des und ein bei auf mal mir uns".split())
 _ALL_WORDS = frozenset("alle alles saemtliche samtliche sämtliche jede jeden".split())
 # Ortsangaben, die einen Gruppennamen nicht ändern ("Weihnachtsbeleuchtung außen").
 _AREA_WORDS = frozenset(

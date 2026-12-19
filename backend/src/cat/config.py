@@ -83,6 +83,11 @@ class Settings(BaseSettings):
     claude_daily_limit: int = 25
     # Darf Claude die Notizen des Gedächtnisses lesen (Second Brain, nur lesend)?
     claude_memory: bool = True
+    # Aufseher-Modus: Claude darf Cat Werkzeuge ausführen lassen, das lokale Modell im
+    # Hintergrund anweisen und Begriffe beibringen (docs/claude.md, "Claude als Aufseher").
+    claude_supervise: bool = True
+    # Höchstens so viele Antwortrunden mit Claude je Anfrage (zählt als eine Frage im Tageslimit).
+    claude_max_rounds: int = 4
     # Wartezeit auf den Cloud-Anbieter, wenn ein Fallback konfiguriert ist (schnell umschalten).
     llm_timeout_s: float = 20.0
     fallback_cooldown_s: float = 60.0
