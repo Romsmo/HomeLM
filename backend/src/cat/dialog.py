@@ -148,6 +148,7 @@ async def handle_user_text(
         state.turn_tooled = False
         assistant_id = uuid.uuid4().hex
         assistant = ChatMessage(id=assistant_id, role="assistant", text="", ts=_now())
+        state.live, state.live_joined = assistant, False
         # Leere Nachricht anlegen, damit das Frontend die Blase sofort zeigt.
         await state.emit(assistant)
         parts: list[str] = []
@@ -211,6 +212,9 @@ async def handle_user_text(
             if assistant.text:
                 state.chat.append(assistant)
                 state.memory.sessions.append("assistant", assistant.text)
+            state.live = None
+            if state.live_joined and assistant.text:
+                await state.emit(assistant)  # ganzer Text für alle, die mittendrin dazukamen
             await state.emit(ChatDone(id=assistant_id))
             if manage_voice_state:
                 await state.emit(VoiceState(state="idle"))
