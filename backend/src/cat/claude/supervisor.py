@@ -14,6 +14,7 @@ Aktion steht im Audit-Log (`source: claude`), und mehr als `max_rounds` Runden g
 """
 
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -32,12 +33,19 @@ from cat.claude.plan import (
     render_round,
     tools_text,
 )
-from cat.claude.text import CLAUDE_SYSTEM, build_prompt
+from cat.claude.text import CLAUDE_SYSTEM, build_prompt, strip_footer
 from cat.devices.commands import DeviceError
 from cat.devices.models import DeviceInfo
 from cat.devices.service import DeviceService
 from cat.intents.lexicon import Lexicon
-from cat.intents.text import intent_kind, power_conflict
+from cat.intents.text import (
+    intent_kind,
+    negated_or_reported,
+    power_conflict,
+    shutter_conflict,
+    shutter_intent,
+)
+from cat.people.parse import parse_yes_no
 from cat.ws.protocol import ChatMessage
 
 log = logging.getLogger("cat.claude")
@@ -83,6 +91,7 @@ _READ_TOOLS = frozenset({"list_devices", "get_state", "list_automations", "memor
 class _Result:
     text: str
     ok: bool
+    problem: str = ""  # Fehler einer Aktion in Worten für den Nutzer (nicht bei "teach")
 
 
 def _state_text(info: DeviceInfo) -> str:
@@ -102,7 +111,7 @@ def _state_text(info: DeviceInfo) -> str:
 
 def may_switch(history: list[ChatMessage]) -> bool:
     """Hat der Nutzer zuletzt etwas verlangt, das Cat schalten darf? Ein Befehl zählt, ebenso ein
-    kurzes "ja" auf eine Rückfrage von Cat. Fragen, Feststellungen und Rückblicke nie."""
+    kurzes "ja" auf eine Rückfrage von Cat. Fragen, Feststellungen, Rückblicke und "nein" nie."""
     turns = [m for m in history if m.role in ("user", "assistant") and m.text.strip()]
     if not turns or turns[-1].role != "user":
         return False
@@ -116,9 +125,27 @@ def may_switch(history: list[ChatMessage]) -> bool:
     return (
         earlier is not None
         and earlier.role == "assistant"
-        and earlier.text.rstrip().endswith("?")
+        # Im Chat steht hinter Claudes Rückfrage noch die Fußzeile ("Antwort von Claude").
+        and strip_footer(earlier.text).endswith("?")
         and len(text.split()) <= 5
+        and parse_yes_no(text) is not False
+        and not negated_or_reported(text)
     )
+
+
+_PLACE = re.compile(r"\bauf\s+(?=(?:der|dem|den|die|das)\b)", re.IGNORECASE)
+
+
+def instruction_conflict(user_text: str, instruction: str) -> str | None:
+    """Verlangt Claudes Anweisung an das lokale Modell das Gegenteil dessen, was der Nutzer gesagt
+    hat? Dann das Wort des Nutzers, sonst None. ("auf der Terrasse" heißt nicht "öffnen".)"""
+    said, told = _PLACE.sub("", user_text), _PLACE.sub("", instruction)
+    for command, opposite in (("on", "off"), ("off", "on")):
+        # Die Anweisung widerspricht `opposite`: Sie verlangt also eindeutig `command`.
+        if power_conflict(told, opposite) and (word := power_conflict(said, command)):
+            return word
+    wanted = shutter_intent(told)
+    return shutter_conflict(said, wanted) if wanted else None
 
 
 class Supervisor:
@@ -200,8 +227,16 @@ class Supervisor:
             executed = await self._execute(step, ctx, user_text, switch_ok, outcome)
             last_replies = ctx.final_replies[mark:]
             failures = [r.text for r in executed if not r.ok]
-            last_failure = failures[0] if failures else ""
-            if step.say or not step.acts or index == self._max_rounds:
+            problems = list(dict.fromkeys(r.problem for r in executed if r.problem))
+            last_failure = " ".join(problems) or (failures[0] if failures else "")
+            if index == self._max_rounds and problems:
+                # Keine Runde mehr zum Prüfen: nie Claudes vorab geschriebene Erfolgsmeldung zeigen.
+                trouble = f"Das hat leider nicht geklappt: {last_failure}"
+                outcome.text = "\n".join(dict.fromkeys([*last_replies, trouble]))
+                break
+            # "say" hat Claude vor der Ausführung geschrieben: Ging etwas schief, stimmt es nicht
+            # mehr, und Claude bekommt die Ergebnisse, bevor der Nutzer eine Antwort sieht.
+            if (step.say and not problems) or not step.acts or index == self._max_rounds:
                 outcome.text = step.say
                 break
             reads = any(a.tool in _READ_TOOLS for a in step.actions)
@@ -248,11 +283,13 @@ class Supervisor:
         results: list[_Result] = []
         for action in step.actions:
             text, ok = await self._act(action, ctx, user_text, switch_ok)
-            results.append(_Result(f"{action.tool}: {text}", ok))
+            problem = "" if ok else re.sub(r"^(?:Fehler|Abgelehnt): ", "", text)
+            results.append(_Result(f"{action.tool}: {text}", ok, problem))
             outcome.trace.append(ToolTrace(action.tool, action.args, ok, text))
         if step.ask_local:
-            local = await self._ask_local(step.ask_local, ctx, switch_ok)
-            results.append(_Result(f"ask_local: {local.text}", not local.stuck))
+            local = await self._ask_local(step.ask_local, ctx, user_text, switch_ok)
+            problem = local.text if local.stuck else ""
+            results.append(_Result(f"ask_local: {local.text}", not local.stuck, problem))
             outcome.trace.extend(local.trace)
         for teach in step.teach:
             line = self._teach(teach)
@@ -299,10 +336,17 @@ class Supervisor:
             await self._audit.record(action.tool, action.args, result, ok=ok, source="claude")
         return result, ok
 
-    async def _ask_local(self, instruction: str, ctx: ToolContext, switch_ok: bool) -> LocalOutcome:
+    async def _ask_local(
+        self, instruction: str, ctx: ToolContext, user_text: str, switch_ok: bool
+    ) -> LocalOutcome:
         if not switch_ok and intent_kind(instruction) == "act":
             return LocalOutcome(
                 "Abgelehnt: Der Nutzer hat nichts verlangt, das geschaltet werden dürfte.",
+                stuck=True,
+            )
+        if word := instruction_conflict(user_text, instruction):
+            return LocalOutcome(
+                f'Abgelehnt: Der Nutzer hat "{word}" gesagt, du verlangst das Gegenteil.',
                 stuck=True,
             )
         local = await self._run_local(instruction)

@@ -213,6 +213,9 @@ class Agent:
                 yield ("\n\n" if wrote_text else "") + ctx.clarify
                 return
             if ctx.blocked:
+                if ctx.confirming and self._escalate_tool:
+                    ctx.escalation = Escalation("stuck", NOT_A_COMMAND)
+                    return
                 yield ("\n\n" if wrote_text else "") + NOT_A_COMMAND
                 return
             fresh = ctx.final_replies[ready:]
@@ -263,7 +266,7 @@ class Agent:
                 # Feststellung ("Das Rollo ist zu"). Geschaltet wird nie. Beim ersten Mal darf das
                 # Modell nachsehen und ehrlich antworten, danach endet der Zug mit NOT_A_COMMAND.
                 ctx.other_tries += 1
-                if ctx.other_tries > 1:
+                if ctx.other_tries > 1 or (ctx.confirming and self._escalate_tool):
                     ctx.blocked = True
                 return OTHER_HINT, False
             if kind == "read" and (reader := self._registry.get("get_state")) is not None:

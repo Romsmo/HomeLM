@@ -51,6 +51,8 @@ def cacheable(question: str, answer: str, has_pages: bool = False) -> bool:
         return False
     if not MIN_ANSWER_CHARS <= len(answer.strip()) <= MAX_ANSWER_CHARS:
         return False
+    if answer.rstrip().endswith("?"):
+        return False  # eine Rückfrage, keine Antwort
     if tokens & _CHANGING or tokens & _PERSONAL:
         return False
     return not any(t.startswith("aktuell") for t in tokens)

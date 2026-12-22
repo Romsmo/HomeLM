@@ -52,6 +52,9 @@ class ToolContext:
     # Wie oft set_state bei "Sonstiges" (weder Befehl noch Frage) abgewiesen wurde: beim ersten
     # Mal darf das Modell nachsehen und ehrlich antworten, beim zweiten Mal endet der Zug.
     other_tries: int = 0
+    # Der Text ist ein kurzes "ja" auf eine Rückfrage: Allein sagt er nicht, was zu tun ist. Will
+    # das lokale Modell daraufhin schalten, übernimmt Claude (es sieht das ganze Gespräch).
+    confirming: bool = False
     # Fester Antworttext statt eines weiteren Modellschritts (z. B. unbekannter Begriff).
     clarify: str = ""
     # Alle Werkzeugaufrufe dieses Zuges in der Reihenfolge der Ausführung.
