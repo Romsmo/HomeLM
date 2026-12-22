@@ -646,3 +646,25 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Abnahme:** 797 Tests grün (20 neue in `tests/test_supervisor.py`), ruff sauber. Live gegen die echte Brücke und openHAB: "Welche Markisen gibt es und wie stehen sie?" beantwortet (3 s), "Mach den Lichterschmuck draussen an" von Claude auf "Lichterketten Betrieb" abgebildet und geschaltet (3 s, danach von mir wieder ausgeschaltet).
 
 **Grenzen:** Claude hat bei dem Live-Test nichts beigebracht (das Lehr-Feld ist seither im Prompt ausdrücklich erwähnt, live nicht erneut geprüft). Das Zusammenspiel in der Weboberfläche und per Sprache ist nicht von Hand geprüft. Jede Anfrage im Aufseher-Modus verbraucht Abo-Limit (Tageslimit 25 Fragen); der Gerätekatalog geht dabei an Anthropic (abschaltbar mit `CAT_CLAUDE_SUPERVISE=false`). Die Testmodelle (ca. 17 GB) liegen noch im Ollama-Volume. Rollback: Commits zurückdrehen und neu deployen, oder `CAT_CLAUDE_SUPERVISE=false`.
+
+## Phase 30: Aufseher-Modus über Weboberfläche und Sprache geprüft (2026-12-22)
+
+**Anlass:** Der Aufseher-Modus (Phase 29) war nur über den Cat-Code geprüft, nicht über Weboberfläche oder Sprache.
+
+**Geprüft (nur Simulation, nichts Echtes geschaltet):** ganzer Weg über `/ws` und `/ws/voice` mit simuliertem openHAB, lokalem Modell, Claude und simulierter Sprach-Ein- und -Ausgabe, dazu die Weboberfläche im Browser. Fälle: Übersteuern, "Gemerkt", Rückfrage mit "ja", Claude nicht erreichbar.
+
+**Behoben:**
+
+1. "ja" auf eine Rückfrage von Claude wurde im Chat abgelehnt (die Fußzeile verdeckte das Fragezeichen).
+2. Wollte das lokale Modell nach "ja" selbst schalten, endete der Zug mit "nicht als Schaltbefehl verstanden". Jetzt übernimmt Claude.
+3. "ja" konnte einen älteren Vorschlag von Cat ausführen statt Claudes Frage zu beantworten.
+4. Cat meldete Claudes vorab geschriebenen Erfolg (`say`), obwohl die Aktion fehlgeschlagen oder abgelehnt war.
+5. Eine Anweisung an das lokale Modell (`ask_local`) konnte das Gegenteil des Gesagten schalten.
+6. "nein" zählte als Erlaubnis zum Schalten.
+7. Fiel Claude nach einer Schaltung aus, widersprach sich die Antwort und nannte den Grund nicht.
+8. Antworten zu Gerätezuständen kamen aus dem Wissens-Cache und waren veraltet.
+9. Wurde die Seite während einer Antwort neu geladen, fehlte die Antwort.
+
+**Abnahme:** Tests in `tests/test_supervisor_ws.py` und die ganze Testreihe grün, ruff sauber. **Nicht geprüft:** echte Spracherkennung, Satelliten, Handy-Ansicht, echtes Claude, der Server (nicht ausgerollt).
+
+**Offen:** Per Sprache sagt Cat "Gemerkt" nicht an (Absicht im Code), und der Bestätigungsdialog für Türen erscheint nur im Browser. Früher gespeicherte Antworten zu Geräten können noch unter `data/memory/wissen` liegen. Rollback: Commit zurückdrehen und neu deployen.

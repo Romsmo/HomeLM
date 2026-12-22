@@ -50,6 +50,10 @@ class AppState:
         self.auth = Auth(settings)
         self.hub = Hub()
         self.chat: list[ChatMessage] = []
+        # Laufende Antwort (noch nicht in `chat`): Wer jetzt neu verbindet, bekommt die leere Blase
+        # und am Ende den ganzen Text (`live_joined`), sonst fehlte ihm die Antwort.
+        self.live: ChatMessage | None = None
+        self.live_joined = False
         self.turn_tooled = False  # hat die laufende Runde Werkzeuge benutzt?
         self.stage = StageStore()
         self.widgets: dict[str, WidgetUpdate] = {}

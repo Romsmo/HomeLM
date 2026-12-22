@@ -39,6 +39,9 @@ def _origin_ok(ws: WebSocket) -> bool:
 async def _replay(state: AppState, conn: Connection) -> None:
     for message in state.chat:
         await conn.send(message)
+    if state.live is not None:
+        state.live_joined = True
+        await conn.send(state.live)
     for item in state.stage.items:
         await conn.send(StageShow(item=item))
     for widget in state.widgets.values():

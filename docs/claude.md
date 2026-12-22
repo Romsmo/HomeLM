@@ -53,7 +53,10 @@ Cat schickt die Ergebnisse zurück (bis zu 4 Runden), Claude prüft, repariert o
 Gesichert ist das **im Backend**, nicht im Prompt:
 
 - Claude führt nie selbst etwas aus. Cat ruft nur diese Werkzeuge auf: `list_devices`, `get_state`, `set_state`, `list_automations`, `memory_search`, `memory_write`, `get_weather`, `run_python`, `list_files`, `read_file`. Alles andere (auch `ask_claude`) wird abgelehnt.
-- `set_state` nur, wenn der Nutzer etwas verlangt hat: ein Befehl, oder ein kurzes "ja" auf eine Rückfrage von Cat. Bei Fragen, Feststellungen und Rückblicken lehnt das Backend das Schalten ab (Claude bekommt "Abgelehnt" und antwortet mit Text). Ebenso, wenn Claude das Gegenteil des Gesagten sendet ("aus" statt "an").
+- `set_state` nur, wenn der Nutzer etwas verlangt hat: ein Befehl, oder ein kurzes "ja" auf eine Rückfrage von Cat oder Claude ("nein" nie). Bei Fragen, Feststellungen und Rückblicken lehnt das Backend das Schalten ab (Claude bekommt "Abgelehnt" und antwortet mit Text). Ebenso, wenn Claude das Gegenteil des Gesagten sendet ("aus" statt "an"), auch über eine Anweisung an das lokale Modell.
+- Ein "ja", nach dem das lokale Modell schalten will, geht an Claude (es sieht das ganze Gespräch). Hat Claude geantwortet, gilt ein "ja" Claudes Frage und nicht mehr einem älteren Vorschlag von Cat.
+- `say` gilt nur, wenn alle Aktionen gelungen sind. Sonst bekommt Claude die Ergebnisse und antwortet neu; in der letzten Runde meldet Cat den Fehler selbst.
+- Antworten zu Geräten und Rückfragen von Claude kommen nicht in den Wissens-Cache.
 - Allowlist, Steuerungsmodus, Risikostufen und die Bestätigung für Türen, Schlösser und Garagen gelten unverändert (Cat fragt den Nutzer selbst).
 - Jede Aktion steht im Audit-Log mit `source: claude`, ebenso jede Runde (`claude_supervisor_round`) und jede Anweisung an das lokale Modell (`claude_prompts_local`).
 - Eine Anfrage zählt als **eine** Frage im Tageslimit, egal wie viele Runden. Höchstens `CAT_CLAUDE_MAX_ROUNDS` (4) Runden und 7 Minuten insgesamt.

@@ -24,7 +24,7 @@ from cat.agent.prompt import build_context
 from cat.agent.tools import Escalation, Tool, ToolContext, ToolError
 from cat.claude.bridge import ClaudeBridge, ClaudeResult
 from cat.claude.budget import ClaudeBudget
-from cat.claude.supervisor import LocalOutcome, Outcome, Supervisor
+from cat.claude.supervisor import LocalOutcome, Outcome, Supervisor, may_switch
 from cat.claude.text import (
     CLAUDE_SYSTEM,
     FOOTER_ASSIST,
@@ -36,7 +36,7 @@ from cat.claude.text import (
     needs_claude,
     split_html,
 )
-from cat.intents.text import tokenize
+from cat.intents.text import intent_kind, tokenize
 from cat.llm.base import LLMError
 from cat.stage.tools import show_html
 from cat.state import AppState
@@ -165,6 +165,7 @@ class RoutedResponder:
 
         ctx = ToolContext(emit=self._state.emit, stage=self._state.stage)
         ctx.device_related = self._state.devices.mentions_device(question)
+        ctx.confirming = may_switch(history) and intent_kind(question) == "none"
         speaker = self._state.current_speaker
         ctx.speaker = speaker.name if speaker else ""
         hint = self._state.devices.last_device_hint()
@@ -270,7 +271,9 @@ class RoutedResponder:
             return
         question = next((m.text for m in reversed(history) if m.role == "user"), "")
         settings = self._state.settings
-        if escalation.reason != "explicit":
+        # Zustände ändern sich, und Rückfragen zu Geräten sind kein Wissen: nie aus dem Cache.
+        about_devices = escalation.reason == "stuck" or ctx_device_related(self._state, question)
+        if escalation.reason != "explicit" and not about_devices:
             parts = [p async for p in self._from_memory(question, spoken)]
             if parts:
                 for part in parts:
@@ -304,9 +307,10 @@ class RoutedResponder:
             self._block_after(result)
             yield self._refusal(escalation, result.message)
             return
+        self._state.devices.suggestion = None  # ein "ja" gilt ab jetzt Claudes Antwort
         text, pages = split_html(result.text)
         ctx = ToolContext(emit=self._state.emit, stage=self._state.stage)
-        if settings.knowledge_cache:
+        if settings.knowledge_cache and not about_devices:
             await asyncio.to_thread(self._state.memory.remember_answer, question, text, bool(pages))
         for title, html in pages:
             try:
@@ -347,12 +351,26 @@ class RoutedResponder:
 
         if not outcome.ok:
             self._block_after_kind(outcome.kind, outcome.message)
-            done = "\n".join(dict.fromkeys(ctx.final_replies)) if outcome.acted else ""
-            text = self._refusal(escalation, outcome.message)
-            yield "\n\n".join(p for p in (done, text) if p)
+            self._state.turn_tooled = bool(outcome.trace)
+            done = list(dict.fromkeys(ctx.final_replies))
+            if outcome.taught:
+                done.append("Gemerkt: " + "; ".join(outcome.taught) + ".")
+            if done:  # schon etwas erledigt: das sagen, und warum es nicht weiterging
+                done.append(f"Weiter kam ich nicht, Claude geht gerade nicht: {outcome.message}")
+                yield "\n\n".join(done)
+            else:
+                yield self._refusal(escalation, outcome.message)
             return
+        # Cats eigener Vorschlag ist überholt: Ein "ja" gilt ab jetzt Claudes Antwort.
+        self._state.devices.suggestion = None
         text, pages = split_html(outcome.text)
-        if not outcome.acted and self._state.settings.knowledge_cache and text:
+        about_devices = escalation.reason == "stuck" or ctx.device_related
+        if (
+            not outcome.acted
+            and not about_devices
+            and self._state.settings.knowledge_cache
+            and text
+        ):
             await asyncio.to_thread(self._state.memory.remember_answer, question, text, bool(pages))
         for title, html in pages:
             try:
