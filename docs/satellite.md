@@ -1,5 +1,7 @@
 # Satellit einrichten (Raspberry Pi)
 
+Für einen Echo Dot der 5. Generation gilt eine eigene Anleitung: `docs/echo-dot.md`.
+
 Ein Satellit ist ein kleines Gerät pro Raum mit Mikrofon und Lautsprecher. Es wartet lokal auf das Wake-Word und schickt erst danach Sprache an Cat. Bis dahin verlässt kein Audio das Gerät.
 
 ```
