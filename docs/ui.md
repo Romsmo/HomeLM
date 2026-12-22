@@ -1,5 +1,7 @@
 # Oberfläche: Arbeitsraum, Anpassen und Dateien
 
+Geräte, Räume, Satelliten und Einstellungen: `docs/admin.md`.
+
 ## Aufbau
 
 Ein Vollbild-Arbeitsraum: in der Mitte der Cat-Kern (zeigt wartet, hört, denkt, spricht), ringsum Widgets (Datum, Uhr, System, Uptime, Wetter, Geräte, Dateien). Die Kopfzeile bleibt. Ein **Klick auf den Kern** (oder auf die letzten Worte darunter) öffnet den Chat als Fläche über dem Arbeitsraum (Esc schließt). Das **Mikrofon** hört von selbst zu, sobald die Sprache auf dem Server bereit ist (`https://`-Adresse nötig, siehe `docs/https.md`); der Knopf unter dem Kern schaltet es aus, der Browser merkt sich das. Zeigt Cat etwas auf der **Stage** (Grafik, Diagramm, Text, Bild, Geräte-Panel), liegt sie über dem Kern: "Ausblenden" bringt den Kern zurück, "Leeren" löscht den Inhalt.

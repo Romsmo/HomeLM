@@ -345,6 +345,12 @@ export function EntityControl({ entity: e, onSet }: { entity: EspEntity; onSet: 
   }
 }
 
+/** Mindestens eines bleibt aktiv. Ist das Gerät voll, ersetzt das neue Wort das älteste. */
+export function nextWakeWords(device: EspDevice, id: string, on: boolean): string[] {
+  if (!on) return device.active_wake_words.filter((w) => w !== id);
+  return [...device.active_wake_words, id].slice(-Math.max(device.max_wake_words, 1));
+}
+
 function DetailDialog({
   device,
   onClose,
@@ -367,10 +373,10 @@ function DetailDialog({
     await after();
   };
   const toggleWord = (id: string, on: boolean) => {
-    const active = on ? [...device.active_wake_words, id] : device.active_wake_words.filter((w) => w !== id);
+    const active = nextWakeWords(device, id, on);
     return run(() => espApi.wakeWords(device.id, active), onChanged);
   };
-  const full = device.active_wake_words.length >= device.max_wake_words;
+  const last = device.active_wake_words.length === 1;
 
   return (
     <Dialog title={`${device.name} einstellen`} onClose={onClose}>
@@ -386,7 +392,7 @@ function DetailDialog({
               const on = device.active_wake_words.includes(w.id);
               return (
                 <Row key={w.id} title={w.phrase}>
-                  <Switch on={on} label={w.phrase} disabled={!on && full} onChange={(v) => void toggleWord(w.id, v)} />
+                  <Switch on={on} label={w.phrase} disabled={on && last} onChange={(v) => void toggleWord(w.id, v)} />
                 </Row>
               );
             })}

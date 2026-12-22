@@ -260,6 +260,7 @@ describe("Verwaltung", () => {
           ],
         },
       }),
+      "PUT /api/esphome/bad/wake-words": () => ({ body: {} }),
       "POST /api/esphome/bad/entities/0-1": () => ({ body: {} }),
       "POST /api/esphome/bad/entities/0-2": () => ({ body: {} }),
     });
@@ -268,7 +269,12 @@ describe("Verwaltung", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Stummschalten" }));
     await waitFor(() => expect(calls.at(-1)?.url).toBe("/api/esphome/bad/entities"));
     expect(calls).toContainEqual({ method: "POST", url: "/api/esphome/bad/entities/0-1", body: { value: { muted: true } } });
-    expect(screen.getByRole("switch", { name: "Okay Nabu" })).toBeDisabled();
+    // Das letzte aktive Wort geht nicht aus, ein anderes löst es ab.
+    expect(screen.getByRole("switch", { name: "Alexa" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("switch", { name: "Okay Nabu" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({ method: "PUT", url: "/api/esphome/bad/wake-words", body: { active: ["b"] } }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Firmware: Installieren" }));
     expect(calls.some((c) => c.url.endsWith("0-2"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Firmware: Wirklich installieren" }));

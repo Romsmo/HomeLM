@@ -114,6 +114,7 @@ docs/            # cat-plan.md, phase-prompts.md, PROGRESS.md, server-inventory.
 
 ## 9. Sicherheitsregeln für Cat selbst (verbindlich)
 
+- **Verwaltung** (`docs/admin.md`): Änderungen aus der Oberfläche liegen in `data/config/overrides.json` und `settings.json` (gilt vor `.env`). Sie dürfen Cat nur vorsichtiger machen, Lockern der Gerätesteuerung verlangt das Passwort, Geheimnisse und Netzwerk bleiben in der `.env`.
 - **Keine Secrets im Code oder Repo.** Nur `.env` (gitignored) plus `.env.example` ohne echte Werte. Secrets nie loggen.
 - **Gerätesteuerung** nur über Allowlist. Risikostufen `low`, `medium`, `high`. Bei `high` (Türen, Schlösser, Garage) ist eine ausdrückliche Bestätigung Pflicht (UI oder Sprache), **im Backend erzwungen**, nicht nur im Prompt.
 - **Audit-Log** für jeden Tool-Aufruf (Zeit, Tool, Parameter, Ergebnis).

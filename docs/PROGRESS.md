@@ -646,3 +646,26 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Abnahme:** 797 Tests grün (20 neue in `tests/test_supervisor.py`), ruff sauber. Live gegen die echte Brücke und openHAB: "Welche Markisen gibt es und wie stehen sie?" beantwortet (3 s), "Mach den Lichterschmuck draussen an" von Claude auf "Lichterketten Betrieb" abgebildet und geschaltet (3 s, danach von mir wieder ausgeschaltet).
 
 **Grenzen:** Claude hat bei dem Live-Test nichts beigebracht (das Lehr-Feld ist seither im Prompt ausdrücklich erwähnt, live nicht erneut geprüft). Das Zusammenspiel in der Weboberfläche und per Sprache ist nicht von Hand geprüft. Jede Anfrage im Aufseher-Modus verbraucht Abo-Limit (Tageslimit 25 Fragen); der Gerätekatalog geht dabei an Anthropic (abschaltbar mit `CAT_CLAUDE_SUPERVISE=false`). Die Testmodelle (ca. 17 GB) liegen noch im Ollama-Volume. Rollback: Commits zurückdrehen und neu deployen, oder `CAT_CLAUDE_SUPERVISE=false`.
+
+## Phase 31: Verwaltung im Browser (2026-12-22)
+
+**Auftrag:** "bau mir eine verwaltungs webanwendung, mit der ich alles verwalten und konfigurieren kann. orientiere dich an Home Assistant." Gelesen als: Satelliten und Cat selbst (Geräte, Räume, Szenarien, Einstellungen), als Teil der vorhandenen Oberfläche. Die Echo-Dot-Anbindung ist Phase 30.
+
+**Gebaut:** zehn Seiten unter `#/verwaltung/...` (`frontend/src/admin/`), Schnittstelle `api_admin.py`, Änderungen an Geräten (`devices/overrides.py`), Einstellungen (`settings_store.py`), Satelliten anlegen, umziehen, Durchsage und Zugang erneuern (`satellites.py`, `ws/voice.py`), Neustart. Bedienung und Grenzen: `docs/admin.md`.
+
+**Entscheidungen**
+- Änderungen liegen neben `devices.yaml` und `.env`, nicht darin: Beide bleiben von Hand gepflegt, und Zurücksetzen ist einfach.
+- Die Verwaltung wird erst beim Öffnen geladen, der Chat startet so schnell wie vorher.
+- Neue Abhängigkeit `@mdi/js` (Apache-2.0): die Symbole, die auch Home Assistant nutzt. Nur die verwendeten landen im Paket.
+- openHAB bleibt unverändert, darum sind Automationen nur lesbar und Szenarien nur startbar.
+
+**Abnahme**
+- Automatische Tests für Backend und Oberfläche grün, ruff und TypeScript sauber.
+- Alle Seiten im Browser gegen ein nachgestelltes openHAB durchgespielt, am PC und in Handybreite.
+- Zusammen mit dem Stand von Phase 30 geprüft: nachgestellten Echo Dot angelegt, verbunden und eingestellt.
+- Neustart geprüft: Der Prozess beendet sich, wird von einer Schleife statt Docker neu gestartet, und die Seite verbindet sich wieder.
+- **Nicht geprüft:** der echte Server, das echte openHAB, Neustart durch Docker, echte Satelliten.
+
+**Offen:** Wird ein Raum umbenannt, ziehen Echo Dots noch nicht mit. Sobald beide Phasen zusammengeführt sind, gehört das an `state.on_room_renamed`.
+
+**Rollback:** Commits zurückdrehen und neu deployen. `overrides.json` und `settings.json` stören eine ältere Version nicht, sie werden dann ignoriert.

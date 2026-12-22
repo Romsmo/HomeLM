@@ -247,7 +247,7 @@ export default function AdminApp({
           </div>
         </main>
         {toastText && (
-          <div className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-xl bg-[#0c1218] shadow-2xl">
+          <div className="fixed inset-x-4 bottom-20 z-50 mx-auto max-w-md rounded-xl bg-[#0c1218] shadow-2xl">
             <Notice tone={toastText.tone}>{toastText.text}</Notice>
           </div>
         )}

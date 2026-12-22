@@ -719,7 +719,7 @@ class DeviceService:
         ]
         await asyncio.sleep(self.settle_delay)
         info = await self.refresh_one(spec)
-        shown = f"{info.state} {info.unit}".strip() if info.state is not None else "unbekannt"
+        shown = f"{info.state} {info.unit or ''}".strip() if info.state is not None else "unbekannt"
         text = f"Befehl gesendet: {what}. Zustand jetzt: {shown}."
         return CommandResult(spec, command, text, info)
 
