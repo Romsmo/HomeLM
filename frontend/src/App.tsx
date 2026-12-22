@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { fetchMe, logout } from "./api";
 import Dashboard from "./components/Dashboard";
 import Login from "./components/Login";
 import MobileChat from "./components/mobile/MobileChat";
+import { useAdminRoute } from "./admin/route";
 import { useUiMode } from "./hooks/useUiMode";
+
+// Eigenes Paket: Chat und Arbeitsraum laden dadurch nicht langsamer.
+const AdminApp = lazy(() => import("./admin/AdminApp"));
 
 type AuthState = "checking" | "anonymous" | "authenticated";
 
 export default function App() {
   const [auth, setAuth] = useState<AuthState>("checking");
   const [ui, setUi] = useUiMode();
+  const admin = useAdminRoute();
 
   useEffect(() => {
     let cancelled = false;
@@ -38,6 +43,13 @@ export default function App() {
   }
   if (auth === "anonymous") {
     return <Login onSuccess={() => setAuth("authenticated")} />;
+  }
+  if (admin) {
+    return (
+      <Suspense fallback={<main className="min-h-dvh" aria-busy="true" aria-label="Verwaltung" />}>
+        <AdminApp route={admin} onUnreachable={recheck} />
+      </Suspense>
+    );
   }
   if (ui === "mobile") {
     return <MobileChat onUnreachable={recheck} onLogout={doLogout} onDesktop={() => setUi("desktop")} />;
