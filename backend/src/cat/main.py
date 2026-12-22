@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from cat import (
     __version__,
+    api_admin,
     api_files,
     api_fillers,
     api_learned,
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     logging.basicConfig(level=settings.log_level.upper())
 
     state = AppState(settings)
+    settings = state.settings  # mit den Werten aus der Verwaltung
     if settings.voice:
         state.voice = build_engine(settings, state.devices)
 
@@ -158,6 +160,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         build_plugins(settings, PluginServices(devices=state.devices)), settings, publish
     )
     state.widget_refresher = plugins.refresh
+    state.plugins = plugins
     if settings.responder == "agent":
         state.responder = build_responder(state, extra_tools=plugins.tools())
 
@@ -222,6 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_people.router)
     app.include_router(api_tls.router)
     app.include_router(api_lexicon.router)
+    app.include_router(api_admin.router)
     app.include_router(endpoint.router)
     app.include_router(voice_ws.router)
 

@@ -174,6 +174,14 @@ class Settings(BaseSettings):
     weather_ttl_s: float = 600.0
 
     @property
+    def overrides_file(self) -> Path:
+        return self.data_dir / "config" / "overrides.json"
+
+    @property
+    def ui_settings_file(self) -> Path:
+        return self.data_dir / "config" / "settings.json"
+
+    @property
     def satellites_file(self) -> Path:
         return self.data_dir / "config" / "satellites.yaml"
 

@@ -173,6 +173,20 @@ class Learner:
                 return True
         return False
 
+    def rename_room(self, old: str, new: str) -> None:
+        """Kurzbefehle eines Raums ("kueche|mach das licht an") ziehen mit um."""
+        before, after = _scoped(old, ""), _scoped(new, "")
+        moved: dict[str, Shortcut] = {}
+        for key, entry in self._entries.items():
+            if key.startswith(before):
+                key = after + key.removeprefix(before)
+                if key in self._entries:
+                    continue  # im Zielraum schon gelernt: das gilt weiter
+                entry.key = key
+            moved[key] = entry
+        self._entries = moved
+        self._save()
+
     def clear(self) -> None:
         self._entries.clear()
         self._save()

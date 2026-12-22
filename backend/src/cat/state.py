@@ -11,6 +11,7 @@ from cat.auth import Auth
 from cat.config import Settings
 from cat.devices.allowlist import load_allowlist
 from cat.devices.confirm import ConfirmManager
+from cat.devices.overrides import DeviceOverrides
 from cat.devices.service import DeviceService
 from cat.files import Inbox
 from cat.intents.fillers import FillerBank
@@ -23,9 +24,11 @@ from cat.memory.reflect import Fact, Reflector
 from cat.memory.service import MemoryService
 from cat.people.service import PeopleService
 from cat.people.store import PeopleStore, Person
+from cat.plugins.manager import PluginManager
 from cat.plugins.pending import PendingPlugins
 from cat.sandbox.client import SandboxClient
 from cat.satellites import SatelliteRegistry
+from cat.settings_store import SettingsStore
 from cat.stage.store import StageStore
 from cat.voice.pipeline import VoiceEngine
 from cat.ws.hub import Hub
@@ -46,7 +49,14 @@ class AppState:
     """Prozessweiter Zustand (ein Nutzer, ein Haushalt)."""
 
     def __init__(self, settings: Settings) -> None:
+        # Werte aus der Verwaltung gelten vor der .env (settings_store.py).
+        self.settings_store = SettingsStore(settings)
+        settings = self.settings_store.running
         self.settings = settings
+        self.started_at = time.time()
+        self.plugins: PluginManager | None = None  # von main.create_app gesetzt
+        # Wer sich Räume merkt, zieht beim Umbenennen in der Verwaltung mit: (alt, neu)
+        self.on_room_renamed: list[Callable[[str, str], None]] = []
         self.auth = Auth(settings)
         self.hub = Hub()
         self.chat: list[ChatMessage] = []
@@ -64,6 +74,7 @@ class AppState:
             self.emit,
             self.audit,
             self.confirm,
+            DeviceOverrides(settings.overrides_file),
         )
         self.provider_state = ProviderState(
             name=settings.local_model or settings.llm_model, offline=False

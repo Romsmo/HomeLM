@@ -125,6 +125,7 @@ class RoutedResponder:
         self._local_name = local_name
         self._claude = claude
         self._budget = budget
+        self.budget = budget  # für die Verwaltung: Verbrauch und Tageslimit
         self._last_use = 0.0
         # Aufseher-Modus (claude/supervisor.py): wird nach dem Bau gesetzt (er braucht den Router).
         self.supervisor: Supervisor | None = None

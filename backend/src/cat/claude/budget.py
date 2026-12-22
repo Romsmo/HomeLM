@@ -29,7 +29,7 @@ class ClaudeBudget:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._path = path
-        self._limit = daily_limit
+        self.limit = daily_limit
         self._today = today
         self._clock = clock
         self._blocked_until = 0.0
@@ -50,10 +50,10 @@ class ClaudeBudget:
         """Grund, warum jetzt nicht an Claude gefragt werden darf, sonst None."""
         if self._clock() < self._blocked_until:
             return self._blocked_reason
-        if self._limit <= 0:
+        if self.limit <= 0:
             return "Claude ist abgeschaltet (Tageslimit 0)."
-        if self._count() >= self._limit:
-            return f"Das Tageslimit für Claude ist erreicht ({self._limit} Fragen)."
+        if self._count() >= self.limit:
+            return f"Das Tageslimit für Claude ist erreicht ({self.limit} Fragen)."
         return None
 
     def record(self) -> None:

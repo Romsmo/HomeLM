@@ -192,6 +192,20 @@ class VoiceSession:
             self._busy = False
             await self._state("idle")
 
+    async def announce(self, text: str) -> bool:
+        """Eine Durchsage ohne vorherige Frage (Verwaltung). False, wenn gerade gesprochen wird."""
+        if self._busy or not self._engine.ready:
+            return False
+        self._busy = True
+        try:
+            async with self._engine.lock:
+                await self._say(text, Latency(), lambda: 0, expects_reply=False)
+            return True
+        finally:
+            self._segmenter.reset()
+            self._busy = False
+            await self._state("idle")
+
     async def say_filler(self, text: str) -> None:
         """Füllsatz sprechen, während Cat noch nachdenkt (nicht Teil der Antwort)."""
         if self._sentences is not None:
@@ -203,7 +217,13 @@ class VoiceSession:
             self._window.open()
             await self._send_json({"type": "voice.window", "seconds": self._window._seconds})
 
-    async def _say(self, text: str, latency: Latency, since: Callable[[], int]) -> None:
+    async def _say(
+        self,
+        text: str,
+        latency: Latency,
+        since: Callable[[], int],
+        expects_reply: bool = True,
+    ) -> None:
         """Einen kurzen Satz sprechen (Rückmeldung), ohne Dialog."""
         started = False
         async for chunk in self._engine.tts.synthesize(text):
@@ -221,7 +241,7 @@ class VoiceSession:
                 )
             await self._send_audio(chunk)
         if started:
-            await self._send_json({"type": "tts.end", "expects_reply": True})
+            await self._send_json({"type": "tts.end", "expects_reply": expects_reply})
 
     async def _answer(self, text: str, latency: Latency, since: Callable[[], int]) -> None:
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
