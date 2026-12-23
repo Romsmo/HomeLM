@@ -108,8 +108,12 @@ class SkillService:
         self.speak: Callable[[str, str | None], Awaitable[None]] | None = None
         devices.state_listeners.append(self._on_state)
 
-    def use_assistant(self, command: Callable[[str, str | None], Awaitable[str | None]]) -> None:
-        self._runner.assistant = command
+    def use_assistant(
+        self,
+        command: Callable[[str, str | None], Awaitable[str | None]],
+        check: Callable[[str], Awaitable[str | None]],
+    ) -> None:
+        self._runner.assistant, self._runner.check_assistant = command, check
 
     def attach(
         self, generate: Generate | None, claude: tuple[ClaudeBridge, ClaudeBudget] | None

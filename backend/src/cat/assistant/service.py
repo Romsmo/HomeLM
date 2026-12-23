@@ -20,11 +20,11 @@ from cat.assistant import timeparse as tp
 from cat.assistant.clock import SNOOZE_S, Clock, Entry
 from cat.assistant.house_talk import HouseTalk
 from cat.assistant.later_talk import LaterTalk
-from cat.assistant.lists import TASKS, Lists
+from cat.assistant.lists import SHOPPING, TASKS, Lists
 from cat.assistant.news import News, asks_news
 from cat.assistant.radio import Radio
-from cat.assistant.speakers import Speakers
-from cat.assistant.store import JsonStore
+from cat.assistant.speakers import NoSpeakers, Speakers
+from cat.assistant.store import JsonStore, NullStore
 from cat.assistant.time_talk import TimeTalk
 from cat.assistant.turn import Done, Turn
 from cat.assistant.words import count, flat, join, strip_lead
@@ -233,6 +233,52 @@ class AssistantService:
             return None
         done = await self._answer(Turn(strip_lead(text), "skill", room))
         return None if done is None or done.ask else await self._finish(text, done)
+
+    async def check(self, text: str) -> str | None:
+        """Probe ohne Wirkung für einen Skill: was gegen den Befehl spricht, sonst None. Dieselben
+        Muster laufen auf leeren Speichern und ohne Lautsprecher, nichts geht ins Internet."""
+        unclear = (
+            f"„{text}“ ist kein vollständiger Befehl, den ich verstehe. So geht es: {EXAMPLES}."
+        )
+        if not self.enabled:
+            return "Die Alltagsfunktionen sind ausgeschaltet."
+
+        async def nothing(*_: object) -> None: ...
+
+        state, turn = self._state, Turn(strip_lead(text), "probe", None)
+        speakers = NoSpeakers(state)
+        zone = state.settings.timezone
+        clock = Clock(NullStore(), speakers, zone, nothing, nothing, nothing)
+        radio = self.house.radio
+        is_device = self.house.is_device
+        house = HouseTalk(speakers, clock, NullStore(), radio, is_device, state.spawn)
+        # Gefüllt, damit "Leere die Einkaufsliste" auffällt: Das braucht ein Ja, das ein Skill
+        # nicht geben kann.
+        lists = Lists(NullStore())
+        lists.lists = {n: ["Probe"] for n in (SHOPPING, TASKS, *self.lists.lists)}
+        named = self._names_device(turn.text)
+        done = await house.handle(turn)
+        if done is None and not named:
+            done = await TimeTalk(clock).handle(turn)
+        done = done or await LaterTalk(clock, state.devices).handle(turn)
+        if done:
+            return done.text if done.action == "rejected" else unclear if done.ask else None
+        if listed := await lists.handle(turn.text):
+            return unclear if listed[1] else None
+        now = clock.now()
+        if event := caldav.wants_event(turn.text, now):
+            title, when = event
+            timed = tp.resolve(when, now, guess_evening=True) is not None and not when.repeat
+            return None if title and timed else unclear
+        known = (
+            _REPEAT.match(turn.plain)
+            or _BRIEFING.match(turn.plain)
+            or caldav.asks_calendar(turn.text, now)
+            or weather_talk.asks_weather(turn.text, now)
+            or asks_news(turn.text)
+            or quick.answer(turn.text, now)
+        )
+        return None if known else unclear
 
     async def rename_room(self, old: str, new: str) -> None:
         await self.clock.rename_room(old, new)

@@ -121,7 +121,7 @@ class AppState:
         )
         self.esphome: EsphomeHub | None = None  # von main.create_app gesetzt
         self.assistant = AssistantService(self)
-        self.skills.use_assistant(self.assistant.command)
+        self.skills.use_assistant(self.assistant.command, self.assistant.check)
         self.people = PeopleService(
             PeopleStore(settings.people_file),
             enabled=settings.people,

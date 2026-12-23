@@ -44,3 +44,16 @@ class JsonStore:
                 await asyncio.to_thread(write_atomic, self.path, text)
             except OSError:
                 log.exception("%s konnte nicht gespeichert werden", self.path.name)
+
+
+class NullStore(JsonStore):
+    """Vergisst alles: für Proben, die nichts verändern dürfen."""
+
+    def __init__(self) -> None:
+        super().__init__(Path())
+
+    def load(self) -> dict[str, Any]:
+        return {}
+
+    async def save(self, data: dict[str, Any]) -> None:
+        return

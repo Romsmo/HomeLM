@@ -98,7 +98,7 @@ class LaterTalk:
             return Done(
                 "Türen, Schlösser und Garagen schalte ich nicht zeitversetzt, weil du sie jedes Mal "
                 "bestätigen musst.",
-                "switch_set",
+                "rejected",
             )
         command = fit_command(specs[0], word)
         try:

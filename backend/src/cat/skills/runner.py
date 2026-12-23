@@ -60,6 +60,8 @@ class Runner:
     write: Callable[[str], Awaitable[str]]
     # Alltagsfunktionen (Befehl, Raum), von AppState gesetzt. None = nicht verstanden.
     assistant: Callable[[str, str | None], Awaitable[str | None]] | None = None
+    # Probe desselben Befehls ohne Wirkung: was dagegen spricht, sonst None.
+    check_assistant: Callable[[str], Awaitable[str | None]] | None = None
     now: Callable[[], datetime] = lambda: datetime.now().astimezone()
 
     async def run(self, steps: list[Step], run: Run) -> None:
@@ -89,7 +91,7 @@ class Runner:
                     raise SkillError("Die Wetterdaten fehlen gerade.")
                 run.values.update(weather_vars(data))
             case AssistantStep():
-                await self._assist(fill(step.command, run.values), run)
+                await self._assist(step, run)
             case PythonStep():
                 run.values[step.into] = await self._python(step, run)
             case WriteStep():
@@ -161,8 +163,13 @@ class Runner:
             except DeviceError as exc:
                 run.problems.append(str(exc))
 
-    async def _assist(self, command: str, run: Run) -> None:
+    async def _assist(self, step: AssistantStep, run: Run) -> None:
+        command = fill(step.command, run.values)
         if run.dry:
+            # Mit Platzhalter ist der Wert bei der Probe nur ein Beispiel (wie bei _set).
+            if command == step.command and self.check_assistant:
+                if problem := await self.check_assistant(command):
+                    raise SkillError(problem)
             return
         reply = await self.assistant(command, run.room) if self.assistant else None
         if reply is None:

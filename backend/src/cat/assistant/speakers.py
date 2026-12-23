@@ -81,3 +81,13 @@ class Speakers:
         message = ChatMessage(id=uuid.uuid4().hex, role="system", text=text, ts=time.time())
         self._state.chat.append(message)
         await self._state.emit(message)
+
+
+class NoSpeakers(Speakers):
+    """Kein Lautsprecher verbunden, kein Hinweis im Chat: für Proben."""
+
+    def all(self) -> list[Speaker]:
+        return []
+
+    async def note(self, text: str) -> None:
+        return

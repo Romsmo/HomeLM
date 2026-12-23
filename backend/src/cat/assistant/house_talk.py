@@ -132,7 +132,7 @@ class HouseTalk:
         self.clock = clock
         self.radio = radio
         self._store = store
-        self._is_device = is_device
+        self.is_device = is_device
         self._spawn = spawn
         self._playing: set[str] = set()  # Geräte, auf denen Cat etwas gestartet hat
         # Raum -> bis wann (None = bis auf Weiteres)
@@ -332,7 +332,7 @@ class HouseTalk:
                 return None  # "Stopp" kann auch einem Rollladen gelten
             self._stop(self._device(turn))
             return Done("Okay.", "media_stop")
-        if self._is_device(turn.text):
+        if self.is_device(turn.text):
             return None  # Es gibt ein Gerät dieses Namens: Smart Home geht vor
         if _GO_ON.match(plain):
             self._device(turn).media("play")

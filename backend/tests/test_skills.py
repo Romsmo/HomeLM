@@ -334,6 +334,17 @@ async def test_complex_wish_skips_the_local_model_and_claude_repairs_its_plan(ma
     assert await env.say("Trinkgeld für 45 Euro") == "4,5 Euro."
 
 
+async def test_unknown_assistant_command_is_repaired_before_saving(make) -> None:  # type: ignore[no-untyped-def]
+    bad = plan({"do": "assistant", "command": "Starte einen Timer"})
+    good = plan({"do": "assistant", "command": "Stell einen Timer auf 4 Minuten"})
+    claude = FakeClaude(ok(json.dumps(bad)), ok(json.dumps(good)))
+    env = make(claude=claude)
+    answer = await env.say("Bau einen Skill, der den Tee überwacht, falls es spät ist")
+    assert "Stell einen Timer auf 4 Minuten" in answer
+    assert "kein vollständiger Befehl" in claude.prompts[1]
+    assert not env.state.assistant.clock.entries
+
+
 async def test_claude_may_ask_back(make) -> None:  # type: ignore[no-untyped-def]
     claude = FakeClaude(ok('{"frage": "Welche Lampe meinst du"}'), ok(json.dumps(plan(OFF))))
     env = make(claude=claude)

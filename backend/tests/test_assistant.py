@@ -790,6 +790,35 @@ async def test_failure_is_not_passed_to_the_model(
     assert "nicht geklappt" in str(await house.say("Stell einen Timer auf 3 Minuten"))
 
 
+@pytest.mark.parametrize(
+    ("text", "fine"),
+    [
+        ("Stell einen Timer auf 10 Minuten", True),
+        ("Lösch alle Timer", True),
+        ("Setz Milch auf die Einkaufsliste", True),
+        ("Sag in der Küche, dass das Essen fertig ist", True),
+        ("Lautstärke 3", True),
+        ("Radio an", True),
+        ("Mach das Flurlicht in 10 Minuten aus", True),
+        ("Trag morgen um 15 Uhr Friseur in den Kalender ein", True),
+        ("Lies die Nachrichten vor", True),
+        ("Tagesüberblick", True),
+        ("Starte einen Timer", False),
+        ("Leere die Einkaufsliste", False),
+        ("Trag Friseur in den Kalender ein", False),
+        ("Mach die Haustür in 10 Minuten auf", False),
+        ("Bestell eine Pizza", False),
+    ],
+)
+async def test_check_has_no_effect(house: House, items: Items, text: str, fine: bool) -> None:
+    echo = house.echo("Küche")
+    problem = await house.cat.check(text)
+    await asyncio.gather(*house.state.tasks)
+    assert (problem is None) == fine, problem
+    assert not (house.clock.entries or house.cat.lists.lists or house.state.chat)
+    assert not (echo.calls or echo.said or items.sent or house.state.widgets)
+
+
 async def test_tool(house: House) -> None:
     async def emit(_: Any) -> None: ...
 
