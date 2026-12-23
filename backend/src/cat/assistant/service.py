@@ -158,7 +158,7 @@ class AssistantService:
 
     async def publish(self) -> None:
         rows = {
-            "clock": ("Timer und Wecker", self.clock.listing()),
+            "timers": ("Timer und Wecker", self.clock.listing()),
             "lists": ("Listen", {"lists": self.lists.listing()}),
         }
         for kind, (title, data) in rows.items():

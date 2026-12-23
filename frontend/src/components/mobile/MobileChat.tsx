@@ -7,6 +7,7 @@ import type { ConnectionStatus } from "../../lib/socket";
 import { micStatusText } from "../../lib/micText";
 import { Bubble } from "../ChatPanel";
 import MicButton from "../MicButton";
+import RingBanner from "../RingBanner";
 import Stage from "../Stage";
 import ConfirmDialog from "../devices/ConfirmDialog";
 import MobileMenu from "./MobileMenu";
@@ -122,6 +123,8 @@ export default function MobileChat({
           onLogout={onLogout}
         />
       </header>
+
+      <RingBanner widget={state.widgets.timers} />
 
       {state.notice && (
         <div role="alert" className="flex items-center justify-between gap-3 bg-rose-950/80 px-3 py-2 text-sm text-rose-200">

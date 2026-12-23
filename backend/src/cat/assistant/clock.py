@@ -401,7 +401,11 @@ class Clock:
                 if e.kind != "sleep"
             ],
             "ringing": [
-                {"id": r.entry.id, "kind": r.entry.kind, "text": self.call(r.entry)}
+                {
+                    "id": r.entry.id,
+                    "text": self.call(r.entry),
+                    "browser": r.browser_only,  # kein Lautsprecher da: Der Browser klingelt
+                }
                 for r in self.rings
                 if self.is_sounding(r)
             ],
