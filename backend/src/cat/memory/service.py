@@ -23,6 +23,9 @@ _SECRET = re.compile(
 CONTEXT_HITS = 3
 _NOT_FOR_MODEL = frozenset({"gelerntes"})  # Kurzbefehle: nur für Menschen und Claude
 CONTEXT_CHARS = 500
+# Gesprochene Fragen: Jedes Token kostet das lokale Modell Zeit, in der niemand etwas hört.
+BRIEF_HITS = 2
+BRIEF_CHARS = 160
 
 
 class MemoryService:
@@ -36,9 +39,10 @@ class MemoryService:
     def search(self, query: str, limit: int = 5, topic: str | None = None) -> list[Hit]:
         return self.index.search(query, limit, topic)
 
-    def context_for(self, user_text: str, person: str | None = None) -> str:
+    def context_for(self, user_text: str, person: str | None = None, *, brief: bool = False) -> str:
         """Relevante Erinnerungen als Text für den Systemprompt (leer, wenn nichts passt).
-        Mit `person` kommen deren Notizen zuerst (Profil und mit ihrem Namen markierte Fakten)."""
+        Mit `person` kommen deren Notizen zuerst (Profil und mit ihrem Namen markierte Fakten).
+        `brief`: wenige, kurze Auszüge für gesprochene Fragen."""
         try:
             hits = [
                 h
@@ -48,16 +52,18 @@ class MemoryService:
             if person:
                 own = [h for h in self.index.search(person, 3) if person in h.note.tags]
                 seen = {h.note.path for h in own}
-                hits = [*own[:2], *[h for h in hits if h.note.path not in seen]][: CONTEXT_HITS + 1]
+                hits = [*own[: 1 if brief else 2], *[h for h in hits if h.note.path not in seen]][
+                    : CONTEXT_HITS + 1
+                ]
         except Exception:
             log.exception("Gedächtnissuche fehlgeschlagen")
             return ""
         if not hits:
             return ""
-        lines = [
-            f"- [{h.note.topic}] {h.note.title}: {_shorten(h.note.body, CONTEXT_CHARS)}"
-            for h in hits
-        ]
+        if brief:
+            hits = hits[:BRIEF_HITS]
+        chars = BRIEF_CHARS if brief else CONTEXT_CHARS
+        lines = [f"- [{h.note.topic}] {h.note.title}: {_shorten(h.note.body, chars)}" for h in hits]
         return (
             "Erinnerungen aus dem Gedächtnis (können veraltet sein; nutze sie nur, wenn sie zur "
             "Frage passen, und erfinde nichts dazu):\n" + "\n".join(lines)

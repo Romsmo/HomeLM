@@ -672,7 +672,9 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Gefunden beim ersten Gespräch**
 - **Uhrzeit eine Stunde zurück:** Der Container lief in Weltzeit. Compose setzt jetzt `TZ` aus `CAT_TIMEZONE` (Standard `Europe/Berlin`).
-- **Lange Denkpause (30 s) mit drei Füllsätzen:** Nach einer Hintergrundaufgabe sollte Cats Prompt neu vorgewärmt werden. Lag die letzte Anfrage unter 4 Minuten zurück, wurde das übersprungen, und die nächste Frage musste den ganzen Prompt (1.800 Token, 29 s) neu einlesen. Jetzt wird immer vorgewärmt.
+- **Lange Denkpause (30 s) mit drei Füllsätzen:** An der Frage "Wie spät ist es?" hingen vier Notizen aus dem Gedächtnis (1.749 Zeichen, auf dem Server nachgemessen, meist Zusammenfassungen früherer Gespräche). Das Modell brauchte 29 s dafür. Reine Uhrzeit- und Datumsfragen gehen jetzt ohne Notizen und Verlauf an das Modell, andere gesprochene Fragen mit höchstens zwei kurzen Auszügen (`only_asks_time`, `BRIEF_CHARS`).
+- **Vorwärmen nach Hintergrundaufgaben** wurde übersprungen, wenn die letzte Anfrage unter 4 Minuten zurücklag. Jetzt läuft es immer. Das war ein echter Fehler, aber nicht die Ursache der 30 s.
+- **Offen: RAM ist knapp.** Rund 840 MiB des Modells lagen im Swap; das kann Antworten zusätzlich bremsen.
 - "22:44 Uhr" wird vor der Sprachausgabe zu "22 Uhr 44".
 
 **Rollback:** Commit zurückdrehen und Backend neu bauen. Freigabe im Tunnel: Sicherung zurückkopieren und den Dienst `ohtunnel-nft` neu laden (sudo, nur der Nutzer).

@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from cat.agent.responder import build_responder
-from cat.agent.router import RoutedResponder
+from cat.agent.router import RoutedResponder, only_asks_time
 from cat.claude.bridge import ClaudeResult
 from cat.claude.budget import ClaudeBudget
 from cat.claude.text import FOOTER_PREFIX
@@ -293,3 +293,27 @@ async def test_warm_up_runs_once_while_the_model_is_hot(tmp_path: Path) -> None:
     assert "Du bist Cat" in system and "ask_claude" in names
     await env.responder.warm(idle_s=0.0)  # type: ignore[union-attr]
     assert len(provider.warmed) == 2
+
+
+async def test_a_plain_time_question_stays_short_for_the_model(tmp_path: Path) -> None:
+    """Am Echo Dot kosteten Notizen und Verlauf bei "Wie spät ist es?" 29 s Wartezeit."""
+    provider = FakeProvider([TextDelta("Es ist 22 Uhr 44.")])
+    env = Env(tmp_path, provider, None, 10)
+    env.state.memory.remember("Uhr", "Die spät gekaufte Uhr steht im Flur.", "allgemein")
+    history = [
+        ChatMessage(id="1", role="user", text="Erzähl mir etwas", ts=0.0),
+        ChatMessage(id="2", role="assistant", text="Eine lange Geschichte.", ts=0.0),
+        ChatMessage(id="3", role="user", text="Wie spät ist es?", ts=0.0),
+    ]
+    reply = [d async for d in env.responder.reply(history, spoken=True, room="Wohnzimmer")]
+    assert "".join(reply) == "Es ist 22 Uhr 44."
+    seen = provider.calls[0]["messages"]
+    assert len(seen) == 1 and "Aktuelle Zeit" in seen[0]["content"]
+    assert "Erinnerungen" not in seen[0]["content"]
+
+
+def test_only_pure_time_questions_count_as_such() -> None:
+    for text in ("Wie spät ist es?", "Welcher Tag ist heute?", "Cat, sag mir bitte die Uhrzeit"):
+        assert only_asks_time(text), text
+    for text in ("Welche Termine habe ich heute?", "Wann kommt Oma?", "Was ist das?"):
+        assert not only_asks_time(text), text
