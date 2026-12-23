@@ -69,6 +69,21 @@ def asks_time(question: str) -> bool:
     return bool(set(tokenize(question)) & _TIME_WORDS)
 
 
+# Wörter, die in einer reinen Uhrzeit- oder Datumsfrage sonst noch vorkommen.
+_TIME_FILLERS = frozenset(
+    "wie viel wieviel welche welcher welches welchen was ist es sind haben wir der die das den "
+    "dem ein im in fuer jetzt gerade eigentlich denn bitte cat hey sag sage mir mal aktuell "
+    "aktuelle genaue und".split()
+)
+
+
+def only_asks_time(question: str) -> bool:
+    """Geht es um nichts als Uhrzeit oder Datum ("Wie spät ist es?")? Dann braucht das Modell
+    weder Erinnerungen noch Verlauf: 600 Token davon kosteten am Echo Dot 29 s Wartezeit."""
+    words = set(tokenize(question))
+    return bool(words & _TIME_WORDS) and words <= _TIME_WORDS | _TIME_FILLERS
+
+
 def room_hint(room: str) -> str:
     """Ein Satellit oder Raumgerät spricht: "das Licht" ohne Raumangabe meint diesen Raum."""
     return (
@@ -174,9 +189,15 @@ class RoutedResponder:
             # auf der CPU Prompt-Zeit (ca. 130 bis 500 Token je Sekunde), und die Uhrzeit am
             # Anfang der Nutzernachricht verhindert, dass Ollama deren Anfang wiederverwendet.
             extra = "\n\n".join(p for p in (room_hint(room) if room else "", hint) if p)
+        elif only_asks_time(question):
+            history = history[-1:]
+            extra = "\n\n".join(p for p in (build_context(), SPOKEN_HINT if spoken else "") if p)
         else:
             memory = await asyncio.to_thread(
-                self._state.memory.context_for, question, speaker.name if speaker else None
+                self._state.memory.context_for,
+                question,
+                speaker.name if speaker else None,
+                brief=spoken,
             )
             extra = "\n\n".join(
                 p
