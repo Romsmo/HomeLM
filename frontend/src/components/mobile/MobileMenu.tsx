@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { hrefFor } from "../../admin/route";
 
 function Item({
   onClick,
@@ -109,6 +110,7 @@ export default function MobileMenu({
                 <span className={`block h-5 w-5 rounded-full bg-white transition ${keepAwake ? "translate-x-4" : ""}`} />
               </span>
             </Item>
+            <Item onClick={run(() => window.location.assign(hrefFor("uebersicht")))}>Verwaltung</Item>
             <Item onClick={run(onDesktop)}>Desktop-Ansicht</Item>
             <Item onClick={run(onLogout)}>Abmelden</Item>
           </div>

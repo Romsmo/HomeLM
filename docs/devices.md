@@ -4,6 +4,8 @@
 
 Cat sieht und steuert nur Geräte aus der **Allowlist** `data/config/devices.yaml` (auf dem Server `/srv/homelm/data/config/devices.yaml`) und, wenn eingeschaltet, die automatisch erkannten openHAB-Items (nächster Abschnitt). openHAB hat auf diesem Server rund 500 Items. Die Datei wird beim Start gelesen: nach einer Änderung `docker compose restart` im Ordner `/srv/homelm`.
 
+Namen, Räume und Sperren lassen sich auch in der Verwaltung ändern (`docs/admin.md`), ohne Neustart. Sie liegen in `overrides.json` und gelten vor `devices.yaml`.
+
 Ist die Datei fehlerhaft, sieht Cat **keine** Geräte (fail closed), und das Geräte-Panel zeigt die Fehlermeldung.
 
 ## Alle openHAB-Items automatisch (empfohlen)

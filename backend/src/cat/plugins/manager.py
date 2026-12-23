@@ -43,6 +43,9 @@ class PluginManager:
                 log.exception("Plugin %s konnte nicht sauber stoppen", plugin.name)
         self._started.clear()
 
+    def running(self, name: str) -> Plugin | None:
+        return next((p for p in self._started if p.name == name), None)
+
     def tools(self) -> list[Tool]:
         return [tool for plugin in self.plugins for tool in plugin.tools()]
 

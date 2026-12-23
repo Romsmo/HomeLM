@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 
 from cat.auth import require_auth
 from cat.dialog import handle_user_text
-from cat.satellites import Satellite
+from cat.satellites import Satellite, SatelliteLink
 from cat.state import AppState
 from cat.voice.pipeline import Reply, VoiceSession
 from cat.voice.wake import WakeDetector
@@ -145,8 +145,16 @@ async def voice_endpoint(ws: WebSocket) -> None:
             else None
         ),
     )
+
+    async def drop() -> None:
+        await ws.close(code=1008)
+
+    def move(room: str) -> None:
+        session.room = room
+
+    link = SatelliteLink(close=drop, set_room=move, announce=session.announce)
     if satellite:
-        state.satellites.mark_connected(satellite)
+        state.satellites.mark_connected(satellite, link)
         log.info("Satellit %s (Raum %s) verbunden", satellite.id, satellite.room)
     if getattr(engine, "speaker", None) is not None:
         state.people.encoder = engine.speaker
@@ -170,7 +178,7 @@ async def voice_endpoint(ws: WebSocket) -> None:
         await session.close()
         state.people.drop_channel(session.channel)
         if satellite:
-            state.satellites.mark_disconnected(satellite)
+            state.satellites.mark_disconnected(satellite, link)
             log.info("Satellit %s getrennt", satellite.id)
         await state.emit(VoiceState(state="idle"))
 

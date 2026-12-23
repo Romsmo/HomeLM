@@ -22,6 +22,7 @@ from cat.devices.commands import (
 from cat.devices.confirm import ConfirmManager
 from cat.devices.discovery import DiscoverConfig, GroupTerm
 from cat.devices.models import Control, DeviceInfo, DeviceSpec
+from cat.devices.overrides import DeviceOverride, DeviceOverrides
 from cat.devices.scenes import Scene, SceneBook
 from cat.intents.lexicon import Lexicon
 from cat.intents.text import fold, tokenize
@@ -74,8 +75,12 @@ class DeviceService:
         emit: Callable[[ServerEvent], Awaitable[None]],
         audit: AuditLog,
         confirm: ConfirmManager,
+        overrides: DeviceOverrides | None = None,
     ) -> None:
         self._allowlist = allowlist
+        # Anpassungen aus der Verwaltung (Name, Raum, Sperre), siehe devices/overrides.py
+        self.overrides = overrides or DeviceOverrides()
+        self._base: dict[str, DeviceSpec] = {}  # ohne Anpassungen
         self._control: Control = control
         self._emit = emit
         self._audit = audit
@@ -119,6 +124,8 @@ class DeviceService:
                 continue
             merged.append(spec)
             ids.add(spec.id)
+        self._base = {s.id: s for s in merged}
+        merged = [self.overrides.apply(s) for s in merged]
         self._all = merged
         index: dict[tuple[str, str], list[DeviceSpec]] = {}
         for spec in merged:
@@ -133,6 +140,44 @@ class DeviceService:
                     stems.update(_stems(text))
         stems.update(TYPE_STEMS)
         self._stems = stems
+
+    # --- Verwaltung ---
+
+    def base(self, device_id: str) -> DeviceSpec | None:
+        """Das Gerät ohne Anpassungen (Name und Raum aus openHAB bzw. devices.yaml)."""
+        return self._base.get(device_id)
+
+    def room_of(self, base: DeviceSpec) -> str:
+        """Der Raum ohne eigene Anpassung des Geräts, aber mit umbenannten Räumen."""
+        return self.overrides.room_name(base.room)
+
+    def is_explicit(self, device_id: str) -> bool:
+        return self._allowlist.by_id(device_id) is not None
+
+    async def set_override(self, device_id: str, override: DeviceOverride) -> None:
+        self.overrides.set_device(device_id, override)
+        self._rebuild()
+        await self._emit(self.list_event())
+
+    async def rename_room(self, old: str, new: str) -> None:
+        self.overrides.rename_room(old, new, {s.room for s in self._base.values()})
+        self._rebuild()
+        await self._emit(self.list_event())
+
+    async def set_control(self, control: Control) -> None:
+        self._control = control
+        await self._emit(self.list_event())
+
+    def is_offline(self, device_id: str) -> bool:
+        return device_id in self._offline
+
+    @property
+    def backends(self) -> list[str]:
+        return sorted(self._backends)
+
+    @property
+    def errors(self) -> list[str]:
+        return [e for e in (self._allowlist.error, self.overrides.error) if e]
 
     def set_discovered(self, specs: list[DeviceSpec]) -> None:
         """Vom Backend erkannte Geräte (docs/devices.md). Ersetzt die vorige Erkennung."""
@@ -392,7 +437,7 @@ class DeviceService:
         return [s for s in self._all if s.backend == backend]
 
     def _controllable(self, spec: DeviceSpec) -> bool:
-        if not is_controllable(spec.type) or spec.backend not in self._backends:
+        if spec.locked or not is_controllable(spec.type) or spec.backend not in self._backends:
             return False
         if self._control == "full":
             return True
@@ -443,7 +488,7 @@ class DeviceService:
 
     def list_event(self) -> DeviceList:
         return DeviceList(
-            control=self._control, error=self._allowlist.error, devices=self.snapshot()
+            control=self._control, error=next(iter(self.errors), None), devices=self.snapshot()
         )
 
     def resolve(self, ref: str, only_controllable: bool = False) -> DeviceSpec:
@@ -640,6 +685,10 @@ class DeviceService:
             raise DeviceError(
                 f"'{spec.name}' ist kein Testgerät. Echte Geräte sind noch nicht freigegeben."
             )
+        if spec.locked:
+            raise DeviceError(
+                f"'{spec.name}' ist in der Verwaltung gesperrt. Ich kann es nur lesen."
+            )
         backend = self._backends.get(spec.backend)
         if backend is None:
             raise DeviceError(f"Das Backend '{spec.backend}' ist nicht aktiv.")
@@ -670,7 +719,7 @@ class DeviceService:
         ]
         await asyncio.sleep(self.settle_delay)
         info = await self.refresh_one(spec)
-        shown = f"{info.state} {info.unit}".strip() if info.state is not None else "unbekannt"
+        shown = f"{info.state} {info.unit or ''}".strip() if info.state is not None else "unbekannt"
         text = f"Befehl gesendet: {what}. Zustand jetzt: {shown}."
         return CommandResult(spec, command, text, info)
 

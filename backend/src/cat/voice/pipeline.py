@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from cat.voice.sentences import SentenceChunker
-from cat.voice.vad import Segmenter, VadConfig
+from cat.voice.vad import Segmenter, SegmentEvent, VadConfig
 from cat.voice.wake import WakeDetector, WakeWindow
 
 log = logging.getLogger("cat.voice")
@@ -123,7 +123,25 @@ class VoiceSession:
     async def feed(self, pcm: bytes) -> None:
         if self._busy or not self._engine.ready:
             return
-        for event in self._segmenter.feed(pcm):
+        await self._handle(self._segmenter.feed(pcm))
+
+    async def finish(self) -> None:
+        """Das Gerät meldet das Ende der Aufnahme: nicht mehr auf die Pause warten."""
+        if not self._busy and self._engine.ready:
+            await self._handle(self._segmenter.flush())
+
+    @property
+    def busy(self) -> bool:
+        """Eine Äußerung ist vollständig und wird gerade beantwortet."""
+        return self._busy
+
+    async def wait(self) -> None:
+        """Wartet, bis die laufende Antwort fertig ist."""
+        if self._tasks:
+            await asyncio.wait(set(self._tasks))
+
+    async def _handle(self, events: list[SegmentEvent]) -> None:
+        for event in events:
             if event.kind == "start":
                 await self._state("listening")
             elif event.kind == "timeout":
@@ -192,6 +210,20 @@ class VoiceSession:
             self._busy = False
             await self._state("idle")
 
+    async def announce(self, text: str) -> bool:
+        """Eine Durchsage ohne vorherige Frage (Verwaltung). False, wenn gerade gesprochen wird."""
+        if self._busy or not self._engine.ready:
+            return False
+        self._busy = True
+        try:
+            async with self._engine.lock:
+                await self._say(text, Latency(), lambda: 0, expects_reply=False)
+            return True
+        finally:
+            self._segmenter.reset()
+            self._busy = False
+            await self._state("idle")
+
     async def say_filler(self, text: str) -> None:
         """Füllsatz sprechen, während Cat noch nachdenkt (nicht Teil der Antwort)."""
         if self._sentences is not None:
@@ -203,7 +235,13 @@ class VoiceSession:
             self._window.open()
             await self._send_json({"type": "voice.window", "seconds": self._window._seconds})
 
-    async def _say(self, text: str, latency: Latency, since: Callable[[], int]) -> None:
+    async def _say(
+        self,
+        text: str,
+        latency: Latency,
+        since: Callable[[], int],
+        expects_reply: bool = True,
+    ) -> None:
         """Einen kurzen Satz sprechen (Rückmeldung), ohne Dialog."""
         started = False
         async for chunk in self._engine.tts.synthesize(text):
@@ -221,7 +259,7 @@ class VoiceSession:
                 )
             await self._send_audio(chunk)
         if started:
-            await self._send_json({"type": "tts.end", "expects_reply": True})
+            await self._send_json({"type": "tts.end", "expects_reply": expects_reply})
 
     async def _answer(self, text: str, latency: Latency, since: Callable[[], int]) -> None:
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
@@ -258,6 +296,9 @@ class VoiceSession:
             reply = await self._handle_text(text, self.room, on_delta)
             if (rest := chunker.flush()) is not None:
                 await sentences.put(rest)
+        except asyncio.CancelledError:
+            speaker.cancel()  # abgebrochen: nicht noch die restlichen Sätze erzeugen
+            raise
         finally:
             self._sentences = None
             await sentences.put(None)

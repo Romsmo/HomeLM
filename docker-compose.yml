@@ -19,6 +19,8 @@ services:
     user: "${CAT_UID:-10001}:${CAT_GID:-10001}"
     environment:
       HOME: /tmp
+      # Ohne Zeitzone rechnet der Container in Weltzeit, und Cat sagt die Uhrzeit falsch an.
+      TZ: ${CAT_TIMEZONE:-Europe/Berlin}
       # openHAB läuft im Host-Netzwerk. Das Gateway des festen Cat-Subnetzes ist der Host.
       # Auf dem Server muss ufw diesen Weg erlauben (docs/devices.md).
       CAT_OPENHAB_URL: ${CAT_OPENHAB_URL:-http://172.28.250.1:8080}

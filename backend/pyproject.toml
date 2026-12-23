@@ -16,6 +16,7 @@ dependencies = [
     "faster-whisper>=1.2.1",
     "piper-tts>=1.8.0",
     "kaldi-native-fbank>=1.22.3",
+    "aioesphomeapi>=46",
 ]
 
 [dependency-groups]
