@@ -13,6 +13,7 @@ const SOURCE: Record<string, string> = {
   teach: "Korrektur",
   learned: "Kurzbefehl",
   skill: "Skill",
+  assistant: "Alltagsfunktion",
 };
 const TOOL: Record<string, string> = {
   set_state: "Gerät geschaltet",
@@ -46,6 +47,26 @@ const TOOL: Record<string, string> = {
   file_upload: "Datei abgelegt",
   file_delete: "Datei gelöscht",
 };
+
+const ASSISTANT: Record<string, string> = {
+  timer: "Timer",
+  alarm: "Wecker",
+  reminder: "Erinnerung",
+  list: "Liste",
+  switch: "Geplante Schaltung",
+  announce: "Durchsage",
+  volume: "Lautstärke",
+  calendar: "Kalender",
+  radio: "Radio",
+  ring: "Klingeln beendet",
+};
+
+/** "assistant.timer_set" -> "Timer" */
+function toolName(tool: string): string {
+  const [area, action] = tool.split(".");
+  if (area === "assistant" && action) return ASSISTANT[action.replace(/_.*/, "")] ?? "Alltagsfunktion";
+  return TOOL[tool] ?? tool;
+}
 
 /** Python schreibt "+0100", Browser verlangen "+01:00". */
 export function logTime(ts: string): Date {
@@ -124,7 +145,7 @@ export default function Logbook() {
                   }
                   title={
                     <>
-                      <span className="font-medium">{TOOL[row.tool] ?? row.tool}</span>
+                      <span className="font-medium">{toolName(row.tool)}</span>
                       {details(row) && <span className="text-[var(--adm-muted)]"> {details(row)}</span>}
                     </>
                   }

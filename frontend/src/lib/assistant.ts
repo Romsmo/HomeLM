@@ -5,7 +5,7 @@ export interface ClockEntry {
   id: string;
   kind: "timer" | "alarm" | "reminder" | "switch";
   name: string;
-  /** "morgen um 7 Uhr", bei Timern leer. */
+  /** "morgen um 7 Uhr", bei Timern leer. `switch`: geplante Schaltung. */
   when: string;
   /** Unixzeit, null bei pausiertem Timer. */
   due: number | null;

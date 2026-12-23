@@ -702,6 +702,27 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Rollback:** Commits zurückdrehen und neu deployen. `overrides.json` und `settings.json` stören eine ältere Version nicht, sie werden dann ignoriert.
 
+## Phase 32: Alltagsfunktionen wie bei Alexa (2026-12-23)
+
+**Auftrag:** "Recherchiere was Alexa alles kann und gehe sicher, dass das cat auch kann und wenn nicht implementiere es." Gelesen als: alles, was ein Sprachassistent zu Hause sinnvoll kann. Was an Amazon-Diensten oder kostenpflichtigen Konten hängt, ist im Abgleich benannt und nicht nachgebaut. Routinen und eigene Skills sind Phase 33.
+
+**Gebaut:** Paket `assistant/`, Schnittstelle `api_assistant.py`, zwei Karten im Arbeitsraum (Timer, Listen), Klingeln mit Stopp-Knopf auch am Handy, Werkzeug `assistant` für das lokale Modell und Claude, Skill-Schritt `assistant`. Bedienung, Abgleich mit Alexa und Grenzen: `docs/assistant.md`.
+
+**Entscheidungen**
+- **Feste Satzmuster statt Modell.** Das weicht vom Grundsatz "keine vorgefertigten Befehlssätze" ab, der für Gerätebefehle weiter gilt. Grund: Ein Wecker muss exakt stimmen, und das Modell braucht auf dem Server viele Sekunden.
+- Der Echo Dot klingelt selbst (Timer-Ereignis der ESPHome-Schnittstelle). So wirken dort "Stopp", Aktivierungswort und Taste.
+- Nachrichten, Radio und Kalender sind ab Werk aus, weil sie Daten mit neuen Zielen austauschen.
+- Türen, Schlösser und Garagen lassen sich nicht zeitversetzt schalten. War Cat zur geplanten Zeit aus, wird nicht nachgeholt, nur gemeldet.
+- Keine neue Abhängigkeit.
+
+**Abnahme**
+- Automatische Tests für Backend und Oberfläche grün, ruff und TypeScript sauber. Der Echo Dot ist darin nachgestellt.
+- Kalender gegen einen echten CalDAV-Server (Radicale) geprüft: lesen, eintragen, wöchentlicher Termin, falsches Passwort.
+- Oberfläche im Browser geprüft, am PC und in Handybreite.
+- **Nicht geprüft:** echter Echo Dot, echte Sprache, Nextcloud, tagesschau.de und radio-browser.info (aus der Bauumgebung gesperrt), wie gut das lokale Modell das neue Werkzeug nutzt. Nicht auf dem Server ausgerollt.
+
+**Rollback:** `CAT_ASSISTANT=false` schaltet alles ab. Beim Zurückdrehen der Commits stören `data/clock.json`, `data/lists.json` und `data/do-not-disturb.json` nicht.
+
 ## Phase 33: Skills mündlich beschreiben (2026-12-23)
 
 **Auftrag:** "baue Skills ein, die man anders als alexa auch mündlich beschreiben kann und die dann abgespeichert und bei Bedarf ausgeführt werden (also dass cat mündlich den wunsch nach einem skript aufnimmt und dieses wenn auch bei Nötigkeit mit claude baut und zur Verfügung stellt)". Gelesen als: Einfaches baut das lokale Modell, Claude kommt nur dazu, wenn es nicht reicht. Alexas Routinen (Uhrzeit und Gerätezustand als Auslöser) gehören dazu.
