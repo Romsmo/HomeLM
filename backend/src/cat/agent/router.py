@@ -52,10 +52,6 @@ SPOKEN_HINT = (
 )
 # So viele Zeichen der lokalen Antwort werden zurückgehalten, um eine Absage zu erkennen.
 HEAD_CHARS = 120
-# Wie lange Claude nach einem Fehler ruht (Sekunden).
-BLOCK_LIMIT_S = 30 * 60
-BLOCK_AUTH_S = 60 * 60
-BLOCK_DOWN_S = 60
 
 
 _TIME_WORDS = frozenset(
@@ -67,6 +63,21 @@ _TIME_WORDS = frozenset(
 def asks_time(question: str) -> bool:
     """Braucht die Antwort Datum oder Uhrzeit? Nur dann geht sie in den Kontext."""
     return bool(set(tokenize(question)) & _TIME_WORDS)
+
+
+# Wörter, die in einer reinen Uhrzeit- oder Datumsfrage sonst noch vorkommen.
+_TIME_FILLERS = frozenset(
+    "wie viel wieviel welche welcher welches welchen was ist es sind haben wir der die das den "
+    "dem ein im in fuer jetzt gerade eigentlich denn bitte cat hey sag sage mir mal aktuell "
+    "aktuelle genaue und".split()
+)
+
+
+def only_asks_time(question: str) -> bool:
+    """Geht es um nichts als Uhrzeit oder Datum ("Wie spät ist es?")? Dann braucht das Modell
+    weder Erinnerungen noch Verlauf: 600 Token davon kosteten am Echo Dot 29 s Wartezeit."""
+    words = set(tokenize(question))
+    return bool(words & _TIME_WORDS) and words <= _TIME_WORDS | _TIME_FILLERS
 
 
 def room_hint(room: str) -> str:
@@ -174,9 +185,15 @@ class RoutedResponder:
             # auf der CPU Prompt-Zeit (ca. 130 bis 500 Token je Sekunde), und die Uhrzeit am
             # Anfang der Nutzernachricht verhindert, dass Ollama deren Anfang wiederverwendet.
             extra = "\n\n".join(p for p in (room_hint(room) if room else "", hint) if p)
+        elif only_asks_time(question):
+            history = history[-1:]
+            extra = "\n\n".join(p for p in (build_context(), SPOKEN_HINT if spoken else "") if p)
         else:
             memory = await asyncio.to_thread(
-                self._state.memory.context_for, question, speaker.name if speaker else None
+                self._state.memory.context_for,
+                question,
+                speaker.name if speaker else None,
+                brief=spoken,
             )
             extra = "\n\n".join(
                 p
@@ -450,12 +467,7 @@ class RoutedResponder:
 
     def _block_after_kind(self, kind: str, message: str) -> None:
         assert self._budget is not None
-        if kind == "limit":
-            self._budget.block(BLOCK_LIMIT_S, "Das Abo-Limit von Claude ist gerade erreicht.")
-        elif kind == "auth":
-            self._budget.block(BLOCK_AUTH_S, "Claude ist nicht angemeldet (Token prüfen).")
-        elif kind == "unreachable":
-            self._budget.block(BLOCK_DOWN_S, message)
+        self._budget.block_for(kind, message)
 
     async def _audit(
         self, escalation: Escalation, question: str, prompt: str, result: ClaudeResult

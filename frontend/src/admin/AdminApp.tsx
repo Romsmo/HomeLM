@@ -8,6 +8,7 @@ import {
   mdiMenu,
   mdiPalette,
   mdiRobot,
+  mdiScriptTextOutline,
   mdiSchool,
   mdiTextBoxOutline,
   mdiViewDashboard,
@@ -28,6 +29,7 @@ import Rooms from "./pages/Rooms";
 import Satellites from "./pages/Satellites";
 import Scenes from "./pages/Scenes";
 import SettingsPage from "./pages/Settings";
+import Skills from "./pages/Skills";
 import System from "./pages/System";
 import { type AdminRoute, type Page, hrefFor } from "./route";
 import { Button, Icon, Notice } from "./ui";
@@ -47,6 +49,7 @@ const NAV: { title: string | null; items: { page: Page; label: string; icon: str
   {
     title: "Cat",
     items: [
+      { page: "skills", label: "Skills", icon: mdiScriptTextOutline },
       { page: "satelliten", label: "Satelliten", icon: mdiAccountVoice },
       { page: "gelerntes", label: "Gelerntes", icon: mdiSchool },
       { page: "einstellungen", label: "Einstellungen", icon: mdiCog },
@@ -67,6 +70,7 @@ const VIEWS: Record<Page, (props: { query: URLSearchParams }) => React.ReactNode
   raeume: Rooms,
   szenarien: Scenes,
   automationen: Automations,
+  skills: Skills,
   satelliten: Satellites,
   gelerntes: Learned,
   einstellungen: SettingsPage,

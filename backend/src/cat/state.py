@@ -29,6 +29,8 @@ from cat.plugins.pending import PendingPlugins
 from cat.sandbox.client import SandboxClient
 from cat.satellites import SatelliteRegistry
 from cat.settings_store import SettingsStore
+from cat.skills.service import SkillService
+from cat.skills.store import SkillStore
 from cat.stage.store import StageStore
 from cat.voice.pipeline import VoiceEngine
 from cat.ws.hub import Hub
@@ -102,6 +104,17 @@ class AppState:
             settings.teach,
         )
         self.scenes = SceneService(self.devices, self.audit)
+        self.skills = SkillService(
+            SkillStore(settings.skills_file),
+            self.devices,
+            self.scenes,
+            self.sandbox if settings.sandbox else None,
+            self.audit,
+            self._weather,
+            self._post,
+            self._claude_working,
+            enabled=settings.skills,
+        )
         self.people = PeopleService(
             PeopleStore(settings.people_file),
             enabled=settings.people,
@@ -133,6 +146,24 @@ class AppState:
         """Vom Fallback-Anbieter aufgerufen, wenn das antwortende Modell wechselt."""
         self.provider_state = ProviderState(name=name, offline=offline)
         await self.emit(self.provider_state)
+
+    def _weather(self) -> dict[str, object] | None:
+        """Letzter guter Stand des Wetter-Widgets, sonst None."""
+        widget = self.widgets.get("weather")
+        return widget.data if widget is not None and widget.data else None
+
+    async def _post(self, text: str) -> None:
+        """Eine Nachricht von Cat, ohne dass gerade jemand gefragt hat."""
+        note = ChatMessage(
+            id=uuid.uuid4().hex, role="assistant", text=text, ts=time.time(), tooled=True
+        )
+        self.chat.append(note)
+        await self.emit(note)
+
+    async def _claude_working(self, active: bool) -> None:
+        settings = self.settings
+        local = settings.local_model or settings.llm_model
+        await self.set_provider(f"claude/{settings.claude_model}" if active else local, False)
 
     async def _person_created(self, person: Person) -> None:
         """Profil-Notiz für eine neue Person (Fakten über sie bekommen ihren Namen als Tag)."""

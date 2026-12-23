@@ -13,13 +13,14 @@ Solange die Verwaltung offen ist, hört das Mikrofon im Browser nicht zu. Satell
 | Räume | umbenennen und zusammenlegen (auf einen vorhandenen Namen umbenennen) |
 | Szenarien | Szenarien aus openHAB starten |
 | Automationen | Regeln aus openHAB ansehen |
+| Skills | mündlich beschriebene Abläufe ansehen, starten, abschalten, löschen (`docs/skills.md`) |
 | Satelliten | Raspberry Pis und Echo Dots anlegen, umziehen, Durchsage sprechen, Zugang erneuern, entfernen |
 | Gelerntes | Kurzbefehle, die Cat gelernt hat |
 | Einstellungen | Gerätesteuerung, Sprache, Antworten, Claude, Lernen und Gedächtnis |
 | Protokoll | was Cat ausgeführt hat und was hier geändert wurde |
 | System | Zustand der Dienste, gesetzte Geheimnisse (nur ja oder nein), Neustart |
 
-Eigene Szenen und Automationen lassen sich hier nicht anlegen. Das geschieht weiter in openHAB, Cat liest sie nur.
+Szenarien und Automationen legst du weiter in openHAB an, Cat liest sie nur. Eigene Abläufe in Cat beschreibst du im Gespräch (Skills).
 
 ## Wo die Änderungen liegen
 

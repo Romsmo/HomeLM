@@ -672,7 +672,9 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Gefunden beim ersten Gespräch**
 - **Uhrzeit eine Stunde zurück:** Der Container lief in Weltzeit. Compose setzt jetzt `TZ` aus `CAT_TIMEZONE` (Standard `Europe/Berlin`).
-- **Lange Denkpause (30 s) mit drei Füllsätzen:** Nach einer Hintergrundaufgabe sollte Cats Prompt neu vorgewärmt werden. Lag die letzte Anfrage unter 4 Minuten zurück, wurde das übersprungen, und die nächste Frage musste den ganzen Prompt (1.800 Token, 29 s) neu einlesen. Jetzt wird immer vorgewärmt.
+- **Lange Denkpause (30 s) mit drei Füllsätzen:** An der Frage "Wie spät ist es?" hingen vier Notizen aus dem Gedächtnis (1.749 Zeichen, auf dem Server nachgemessen, meist Zusammenfassungen früherer Gespräche). Das Modell brauchte 29 s dafür. Reine Uhrzeit- und Datumsfragen gehen jetzt ohne Notizen und Verlauf an das Modell, andere gesprochene Fragen mit höchstens zwei kurzen Auszügen (`only_asks_time`, `BRIEF_CHARS`).
+- **Vorwärmen nach Hintergrundaufgaben** wurde übersprungen, wenn die letzte Anfrage unter 4 Minuten zurücklag. Jetzt läuft es immer. Das war ein echter Fehler, aber nicht die Ursache der 30 s.
+- **Offen: RAM ist knapp.** Rund 840 MiB des Modells lagen im Swap; das kann Antworten zusätzlich bremsen.
 - "22:44 Uhr" wird vor der Sprachausgabe zu "22 Uhr 44".
 
 **Rollback:** Commit zurückdrehen und Backend neu bauen. Freigabe im Tunnel: Sicherung zurückkopieren und den Dienst `ohtunnel-nft` neu laden (sudo, nur der Nutzer).
@@ -699,3 +701,22 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Nachtrag (2026-12-23), mit Phase 30 zusammengeführt:** Echo Dots ziehen beim Umbenennen eines Raums mit, zählen in der Übersicht als Satelliten, und die Seite "Satelliten" zeigt nach wenigen Sekunden von selbst, wer verbunden ist.
 
 **Rollback:** Commits zurückdrehen und neu deployen. `overrides.json` und `settings.json` stören eine ältere Version nicht, sie werden dann ignoriert.
+
+## Phase 33: Skills mündlich beschreiben (2026-12-23)
+
+**Auftrag:** "baue Skills ein, die man anders als alexa auch mündlich beschreiben kann und die dann abgespeichert und bei Bedarf ausgeführt werden (also dass cat mündlich den wunsch nach einem skript aufnimmt und dieses wenn auch bei Nötigkeit mit claude baut und zur Verfügung stellt)". Gelesen als: Einfaches baut das lokale Modell, Claude kommt nur dazu, wenn es nicht reicht. Alexas Routinen (Uhrzeit und Gerätezustand als Auslöser) gehören dazu.
+
+**Gebaut:** Paket `skills/`, Schnittstelle `api_skills.py`, Seite "Skills" in der Verwaltung. Bedienung, Grenzen und Aufbau: `docs/skills.md`.
+
+**Entscheidungen**
+- Feste Schritte statt freiem Code: Cat kann vorlesen, was wirklich passiert, und jede Schaltung läuft durch den Gerätedienst. Python gibt es nur zum Rechnen in der Sandbox.
+- Immer vorlesen und fragen, weil die Spracherkennung sich verhören kann.
+- Der Prompt des lokalen Modells für normale Anfragen ist unverändert. Skills erkennt Cat vorher am Satz, das kostet keine Token.
+- Ein Bau zählt als eine Frage im Tageslimit von Claude, das Limit selbst ist unverändert.
+
+**Abnahme**
+- Automatische Tests für Backend und Oberfläche grün, ruff und TypeScript sauber. Modelle, Geräte und Sandbox sind darin nachgestellt.
+- Seite im Browser geprüft, am PC und in Handybreite.
+- **Nicht geprüft:** wie gut das echte lokale Modell und Claude die Pläne schreiben, wie lange der Bau auf dem Server dauert, echte Geräte, echte Sprache. Das geht erst auf dem Server.
+
+**Rollback:** `CAT_SKILLS=false` schaltet alles ab. Beim Zurückdrehen der Commits stört `data/skills.json` nicht.
