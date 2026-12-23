@@ -15,13 +15,21 @@ log = logging.getLogger("cat.voice")
 _MARKDOWN = re.compile(r"[*_`#>]+|\[([^\]]*)\]\([^)]*\)")
 _EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿]")
 _SPACES = re.compile(r"\s+")
+_CLOCK = re.compile(r"(?<![:\d])([01]?\d|2[0-3]):([0-5]\d)(?:\s*Uhr\b)?(?![:\d])")
 _UNITS = (("°C", " Grad"), ("°", " Grad"), ("%", " Prozent"), ("km/h", " Kilometer pro Stunde"))
+
+
+def _spoken_clock(match: re.Match[str]) -> str:
+    """ "22:44 Uhr" wird "22 Uhr 44", "07:00" wird "7 Uhr" (so, wie man es sagt)."""
+    hour, minute = int(match[1]), int(match[2])
+    return f"{hour} Uhr {minute}" if minute else f"{hour} Uhr"
 
 
 def speakable(text: str) -> str:
     """Macht Text sprechbar: Markdown, Links und Emojis entfernen."""
     text = _MARKDOWN.sub(lambda m: m.group(1) or "", text)
     text = _EMOJI.sub("", text)
+    text = _CLOCK.sub(_spoken_clock, text)
     for written, spoken in _UNITS:  # Einheiten ausschreiben, sonst liest Piper sie holprig
         text = text.replace(written, spoken)
     return _SPACES.sub(" ", text).strip()

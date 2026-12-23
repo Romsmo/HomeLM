@@ -164,7 +164,7 @@ class Settings(BaseSettings):
     audio_base_url: str = ""
     bind_addr: str = ""
     host_port: int = 8090
-    timezone: str = "Europe/Berlin"  # für Uhr und Wecker auf dem Gerät
+    timezone: str = "Europe/Berlin"  # Compose setzt daraus auch TZ (Uhrzeit in Antworten)
     # openHAB (Phase 4). Token optional (lokal ist die REST-API oft offen).
     openhab_url: str = "http://host.docker.internal:8080"
     openhab_token: SecretStr | None = None

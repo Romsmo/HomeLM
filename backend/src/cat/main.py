@@ -93,7 +93,7 @@ def _local_generate(state: AppState) -> "Callable[[str], Awaitable[str]]":
             warm = getattr(state.responder, "warm", None)
             if warm is not None and state.activity_gen == started:
                 try:
-                    await warm()
+                    await warm(idle_s=0)  # sofort: Cats Prompt ist gerade verdrängt worden
                 except Exception:
                     log.info("Vorwärmen nach der Hintergrundaufgabe fehlgeschlagen")
         return "".join(parts)
