@@ -666,6 +666,17 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Rollback:** `CAT_ESPHOME=false` und Backend neu erstellen, oder Commits zurückdrehen. `data/config/esphome.yaml` und `data/config/esphome-keys/` stören dann nicht.
 
+### Nachtrag: erster Betrieb am echten Gerät (2026-12-23)
+
+**Stand:** Der Echo Dot ist umgebaut (techo5 1.0.113), als `wohnzimmer-dot` eingetragen und mit Cat auf dem Server verbunden. Der Nutzer hat ihn dafür im Tunnel `ohtunnel` freigegeben (`/etc/ohtunnel.nft`, Sicherung `/etc/ohtunnel.nft.bak-20261223`).
+
+**Gefunden beim ersten Gespräch**
+- **Uhrzeit eine Stunde zurück:** Der Container lief in Weltzeit. Compose setzt jetzt `TZ` aus `CAT_TIMEZONE` (Standard `Europe/Berlin`).
+- **Lange Denkpause (30 s) mit drei Füllsätzen:** Nach einer Hintergrundaufgabe sollte Cats Prompt neu vorgewärmt werden. Lag die letzte Anfrage unter 4 Minuten zurück, wurde das übersprungen, und die nächste Frage musste den ganzen Prompt (1.800 Token, 29 s) neu einlesen. Jetzt wird immer vorgewärmt.
+- "22:44 Uhr" wird vor der Sprachausgabe zu "22 Uhr 44".
+
+**Rollback:** Commit zurückdrehen und Backend neu bauen. Freigabe im Tunnel: Sicherung zurückkopieren und den Dienst `ohtunnel-nft` neu laden (sudo, nur der Nutzer).
+
 ## Phase 31: Verwaltung im Browser (2026-12-22)
 
 **Auftrag:** "bau mir eine verwaltungs webanwendung, mit der ich alles verwalten und konfigurieren kann. orientiere dich an Home Assistant." Gelesen als: Satelliten und Cat selbst (Geräte, Räume, Szenarien, Einstellungen), als Teil der vorhandenen Oberfläche. Die Echo-Dot-Anbindung ist Phase 30.

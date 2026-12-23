@@ -14,7 +14,8 @@ Cat übernimmt die Rolle, die sonst Home Assistant hat. **Home Assistant wird ni
 ## Was geprüft ist, und was nicht
 
 - **Geprüft:** Gespräch, Rückfrage, Abbrechen, Durchsage, Einstellungen, Wake-Word-Wechsel, Wiederverbindung und falscher Schlüssel gegen eine simulierte Gegenstelle, die techo5s eigenen Protokoll- und Abspielcode benutzt. Dazu Tests im Repo (`backend/tests/test_esphome.py`) mit einem nachgebauten Gerät.
-- **Nicht geprüft:** ein echter Echo Dot, der Umbau, Whisper und Piper mit dem Ton dieses Mikrofons, die Lautstärke, und ob der Cat-Container das Gerät im Heimnetz erreicht.
+- **Am echten Gerät (2026-12-23, techo5 1.0.113):** Verbindung, Aktivierungswort "Alexa", Frage und Antwort. Das Gerät holt den Ton über die Audio-Adresse ab, der Ersatzweg war nicht nötig.
+- **Noch nicht geprüft am echten Gerät:** Rückfragen, Abbrechen, Durchsagen, Dauerbetrieb.
 
 ## 1. Umbau
 
@@ -74,6 +75,7 @@ Der Raum muss so heißen wie bei den Geräten, "Licht an" meint dann diesen Raum
 | "Das Gerät ist nicht erreichbar." | IP-Adresse prüfen. Läuft gerade Fire OS statt techo5? Dann neu einstecken und "Lauter" halten. |
 | "Der Geräteschlüssel passt nicht." | Inhalt von `home-assistant.key` neu eintragen. |
 | Hört zu, antwortet aber stumm | Das Gerät erreicht die Audio-Adresse nicht. Es fordert dann den Ton über die bestehende Verbindung an; bleibt es stumm, `CAT_AUDIO_BASE_URL` prüfen. |
+| Uhrzeit falsch | `CAT_TIMEZONE` in der `.env` prüfen (Standard `Europe/Berlin`), Backend neu erstellen. |
 | Reagiert auf das Aktivierungswort mit Fehler | Sprachmodelle noch nicht geladen, oder `CAT_VOICE` ist aus. |
 
 Protokoll: `docker compose logs backend | grep Satellit`
