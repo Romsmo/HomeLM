@@ -440,7 +440,7 @@ class SkillService:
         await self._audit.record("skill_pause", {"name": skill.name}, skill.status, source=source)
 
     def rename_room(self, old: str, new: str) -> None:
-        """Ansagen automatischer Skills ziehen mit, wenn ein Raum in der Verwaltung umbenannt wird."""
+        """Ansagen automatischer Skills ziehen beim Umbenennen eines Raums mit."""
         for skill in self.store.all():
             if skill.room and fold(skill.room) == fold(old):
                 skill.room = new
