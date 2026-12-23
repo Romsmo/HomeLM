@@ -12,6 +12,7 @@ export const PAGES = [
   "raeume",
   "szenarien",
   "automationen",
+  "skills",
   "satelliten",
   "gelerntes",
   "einstellungen",

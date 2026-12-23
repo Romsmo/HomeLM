@@ -125,6 +125,12 @@ async def handle_user_text(
                 user.tooled = True
                 return await _say_directly(state, reply, on_delta, started, manage_voice_state)
         state.current_speaker = state.people.speaker_for(channel)
+        skill = await state.skills.intercept(
+            text, channel, room, lambda note: _say_progress(state, note, on_filler)
+        )
+        if skill is not None:  # Skill anlegen, starten oder verwalten (docs/skills.md)
+            user.tooled = True
+            return await _say_directly(state, skill, on_delta, started, manage_voice_state)
         taught = await state.teach.intercept(text)
         if taught is not None:  # Erklärung, Korrektur oder "merk dir": nie an das Modell
             user.tooled = True
@@ -217,6 +223,15 @@ async def handle_user_text(
         return Reply(assistant.text, first_output)
     finally:
         state.run_lock.release()
+
+
+async def _say_progress(state: AppState, text: str, on_filler: OnDelta | None) -> None:
+    """Zwischenmeldung, während etwas Längeres läuft: im Chat und gesprochen."""
+    note = ChatMessage(id=uuid.uuid4().hex, role="assistant", text=text, ts=_now(), tooled=True)
+    state.chat.append(note)
+    await state.emit(note)
+    if on_filler:
+        await on_filler(text)
 
 
 async def _say_directly(

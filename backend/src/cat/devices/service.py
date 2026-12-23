@@ -101,6 +101,8 @@ class DeviceService:
         self.scenes = SceneBook()
         self.trigger_scene: Callable[[Scene], Awaitable[None]] | None = None
         self.lexicon: Lexicon | None = None  # vom Nutzer erklärte Begriffe (intents/lexicon.py)
+        # Meldungen des Backends mitlesen (Gerät, Zustand davor, Zustand danach): skills/service.py
+        self.state_listeners: list[Callable[[DeviceSpec, RawState | None, RawState], None]] = []
         # (id, Befehl, Zeit, Zustand davor) der zuletzt ausgeführten Befehle
         self.recent: list[tuple[str, str, float, str | None]] = []
         # Kurzzeit-Gedächtnis des Gesprächs: Folgeanfragen ("mach sie wieder auf", "Ost auch")
@@ -641,8 +643,11 @@ class DeviceService:
     async def on_state_change(self, backend: str, item: str, raw: RawState) -> None:
         """Vom Backend bei Änderungen aufgerufen (SSE bzw. WebSocket)."""
         for spec in self._by_item.get((backend, item), []):
+            before = self._states.get(spec.id)
             self._states[spec.id] = raw
             self._offline.discard(spec.id)
+            for listener in self.state_listeners:
+                listener(spec, before, raw)
             if spec.listed:  # technische Geräte melden sich nicht ständig beim Browser
                 await self._emit(
                     DeviceStateEvent(id=spec.id, state=raw.state, unit=raw.unit, online=True)

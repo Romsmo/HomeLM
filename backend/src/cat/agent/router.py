@@ -52,10 +52,6 @@ SPOKEN_HINT = (
 )
 # So viele Zeichen der lokalen Antwort werden zurückgehalten, um eine Absage zu erkennen.
 HEAD_CHARS = 120
-# Wie lange Claude nach einem Fehler ruht (Sekunden).
-BLOCK_LIMIT_S = 30 * 60
-BLOCK_AUTH_S = 60 * 60
-BLOCK_DOWN_S = 60
 
 
 _TIME_WORDS = frozenset(
@@ -471,12 +467,7 @@ class RoutedResponder:
 
     def _block_after_kind(self, kind: str, message: str) -> None:
         assert self._budget is not None
-        if kind == "limit":
-            self._budget.block(BLOCK_LIMIT_S, "Das Abo-Limit von Claude ist gerade erreicht.")
-        elif kind == "auth":
-            self._budget.block(BLOCK_AUTH_S, "Claude ist nicht angemeldet (Token prüfen).")
-        elif kind == "unreachable":
-            self._budget.block(BLOCK_DOWN_S, message)
+        self._budget.block_for(kind, message)
 
     async def _audit(
         self, escalation: Escalation, question: str, prompt: str, result: ClaudeResult

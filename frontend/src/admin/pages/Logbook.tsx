@@ -12,6 +12,7 @@ const SOURCE: Record<string, string> = {
   scene: "Szenario",
   teach: "Korrektur",
   learned: "Kurzbefehl",
+  skill: "Skill",
 };
 const TOOL: Record<string, string> = {
   set_state: "Gerät geschaltet",
@@ -32,6 +33,11 @@ const TOOL: Record<string, string> = {
   satellite_announce: "Durchsage",
   restart: "Neustart",
   learned_forget: "Kurzbefehl vergessen",
+  skill_build: "Skill gebaut",
+  skill_save: "Skill gespeichert",
+  skill_run: "Skill ausgeführt",
+  skill_pause: "Skill pausiert oder aktiviert",
+  skill_delete: "Skill gelöscht",
   lexicon_delete: "Begriff vergessen",
   memory_delete: "Notiz gelöscht",
   filler_delete: "Füllsatz gelöscht",
