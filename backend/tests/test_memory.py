@@ -151,6 +151,16 @@ def test_context_contains_matching_memories_only(tmp_path: Path) -> None:
     assert mem.context_for("Wie spät ist es?") == ""
 
 
+def test_brief_context_for_spoken_questions(tmp_path: Path) -> None:
+    mem = memory(tmp_path)
+    for i in range(4):
+        mem.remember(f"Kaffee {i}", f"Kaffee Nummer {i}. " + "Sehr ausführlich. " * 40, "vorlieben")
+    full = mem.context_for("Welcher Kaffee?")
+    brief = mem.context_for("Welcher Kaffee?", brief=True)
+    assert full.count("\n- ") == 3 and brief.count("\n- ") == 2
+    assert len(brief) < 550 < len(full)
+
+
 def test_secrets_are_not_stored(tmp_path: Path) -> None:
     mem = memory(tmp_path)
     for text in (
