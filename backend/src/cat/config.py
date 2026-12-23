@@ -141,6 +141,12 @@ class Settings(BaseSettings):
     reflect_idle_s: float = 60.0
     knowledge_cache: bool = True
 
+    skills: bool = True  # mündlich beschriebene Skills (skills/, docs/skills.md)
+
+    @property
+    def skills_file(self) -> Path:
+        return self.data_dir / "skills.json"
+
     @property
     def lexicon_file(self) -> Path:
         return self.data_dir / "lexicon.json"

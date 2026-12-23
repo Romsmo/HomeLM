@@ -3,7 +3,7 @@ import type { WidgetState } from "../state/store";
 /** Timer, Wecker, Erinnerungen und Listen (docs/assistant.md). Die Daten kommen als Widget-Updates. */
 export interface ClockEntry {
   id: string;
-  kind: "timer" | "alarm" | "reminder";
+  kind: "timer" | "alarm" | "reminder" | "switch";
   name: string;
   /** "morgen um 7 Uhr", bei Timern leer. */
   when: string;

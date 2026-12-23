@@ -188,7 +188,7 @@ _SPOKEN = [
     (re.compile(r"\bminus\b"), " - "),
     (re.compile(r"(?<=\d)\s*x\s*(?=\d)"), " * "),
 ]
-_PERCENT = re.compile(rf"^(?P<a>{NUM}) (?:prozent|%) (?:von|aus) (?P<b>{NUM})$")
+_PERCENT = re.compile(rf"^(?P<a>{NUM}) (?:prozent|%) (?:von|aus) (?P<b>{NUM})(?P<euro> euro)?$")
 _ROOT = re.compile(rf"^(?:die )?(?:quadrat)?wurzel (?:aus|von) (?P<a>{NUM})$")
 _TOKEN = re.compile(rf"\s*(?:(?P<n>{NUM})|(?P<op>[-+*/^()]))")
 _THOUSANDS = re.compile(r"(?<=\d)\.(?=\d{3}(?!\d))")
@@ -286,7 +286,8 @@ def calculate(plain: str) -> str | None:
     lead = re.match(rf"^{_ASK} ", text)
     body = text[lead.end() :] if lead else text
     if found := _PERCENT.match(body):
-        return f"Das sind {_result(number(found['a']) * number(found['b']) / 100)}."
+        value = _result(number(found["a"]) * number(found["b"]) / 100)
+        return f"Das sind {value}{' Euro' if found['euro'] else ''}."
     if found := _ROOT.match(body):
         return f"Die Wurzel ist {_result(math.sqrt(number(found['a'])))}."
     found_calc = _CALC.match(body)

@@ -17,8 +17,9 @@ import httpx
 from cat.agent.tools import Tool, ToolContext, ToolError
 from cat.assistant import caldav, quick, weather_talk
 from cat.assistant import timeparse as tp
-from cat.assistant.clock import SNOOZE_S, Clock
+from cat.assistant.clock import SNOOZE_S, Clock, Entry
 from cat.assistant.house_talk import HouseTalk
+from cat.assistant.later_talk import LaterTalk
 from cat.assistant.lists import TASKS, Lists
 from cat.assistant.news import News, asks_news
 from cat.assistant.radio import Radio
@@ -93,7 +94,9 @@ class AssistantService:
             settings.timezone,
             self.publish,
             self._sleep,
+            self._switch,
         )
+        self.later = LaterTalk(self.clock, state.devices)
         self.lists = Lists(JsonStore(settings.lists_file))
         self.news = News(settings.news_url, self.http) if settings.news else None
         radio = (
@@ -150,6 +153,9 @@ class AssistantService:
     async def stop(self) -> None:
         await self.clock.stop()
         await self.http.aclose()
+
+    async def _switch(self, entry: Entry) -> None:
+        await self.speakers.note(await self.later.run(entry))
 
     async def _sleep(self, room: str | None) -> None:
         await self.house.sleep(room)
@@ -220,6 +226,18 @@ class AssistantService:
             self._asked[channel] = (time.monotonic() + ASK_TTL_S, done.ask)
         return await self._finish(text, done)
 
+    async def command(self, text: str, room: str | None) -> str | None:
+        """Ein vollständiger Befehl aus einem Skill. Rückfragen gibt es dort nicht: Fehlt etwas,
+        gilt er als nicht verstanden."""
+        if not self.enabled:
+            return None
+        done = await self._answer(Turn(strip_lead(text), "skill", room))
+        return None if done is None or done.ask else await self._finish(text, done)
+
+    async def rename_room(self, old: str, new: str) -> None:
+        await self.clock.rename_room(old, new)
+        await self.house.rename_room(old, new)
+
     async def _finish(self, text: str, done: Done) -> str:
         ok = done.action not in ("failed", "rejected", "speaker_failed")
         await self._state.audit.record(
@@ -243,6 +261,8 @@ class AssistantService:
         ):
             if done := await part(turn):
                 return done
+        if done := await self.later.handle(turn):
+            return done
         if _BRIEFING.match(plain):
             return Done(await self.briefing(), "briefing")
         if when := weather_talk.asks_weather(turn.text, now):

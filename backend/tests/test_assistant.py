@@ -24,6 +24,7 @@ from cat.assistant.store import JsonStore
 from cat.assistant.time_talk import reminder_text
 from cat.config import Settings
 from cat.devices.models import DeviceSpec
+from cat.devices.service import RawState
 from cat.dialog import handle_user_text
 from cat.esphome.entities import EntityError
 from cat.stage.store import StageStore
@@ -350,6 +351,13 @@ async def test_entries_survive_a_restart(house: House, settings: Settings) -> No
     await again.stop()
 
 
+async def test_renamed_room_takes_its_entries_along(house: House) -> None:
+    await house.say("Weck mich um 7", "Küche")
+    await house.say("Nicht stören", "Küche")
+    await house.cat.rename_room("küche", "Kochen")
+    assert house.clock.entries[0].room == "Kochen" and house.cat.house.is_quiet("Kochen")
+
+
 def test_broken_file_is_kept(tmp_path: Path) -> None:
     path = tmp_path / "clock.json"
     path.write_text("{kaputt", encoding="utf-8")
@@ -366,7 +374,7 @@ async def test_scheduler_fires_on_its_own(tmp_path: Path) -> None:
         fired.append(text)
 
     speakers = SimpleNamespace(in_room=lambda _: [], all=lambda: [], note=note)
-    timer = Clock(JsonStore(tmp_path / "c.json"), speakers, "Europe/Berlin", nothing, nothing)  # type: ignore[arg-type]
+    timer = Clock(JsonStore(tmp_path / "c.json"), speakers, "Europe/Berlin", *[nothing] * 3)  # type: ignore[arg-type]
     timer.start()
     await timer.add("timer", "", None, time.time() + 0.1, total=1)
     await asyncio.sleep(0.3)
@@ -526,6 +534,89 @@ async def test_device_error_becomes_an_answer(house: House) -> None:
     assert await house.say("Spiel Meeresrauschen") == "Das kann dieses Gerät nicht."
 
 
+# --- Geräte später schalten ---
+
+
+class Items:
+    """Nachgestelltes openHAB."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+
+    async def read(self, spec: DeviceSpec) -> RawState:
+        return RawState("OFF")
+
+    async def send(self, spec: DeviceSpec, command: str) -> None:
+        self.sent.append((spec.id, command))
+
+
+@pytest.fixture
+def items(house: House) -> Items:
+    devices, found = house.state.devices, Items()
+    devices.settle_delay = 0
+    devices._control = "full"  # type: ignore[attr-defined]
+    devices.register_backend("openhab", found)
+    rows = [
+        ("flur", "Flurlicht", "light"),
+        ("rollo", "Rollo Büro", "shutter"),
+        ("tuer", "Haustür", "door"),
+    ]
+    devices.set_discovered(
+        [
+            DeviceSpec(id=i, backend="openhab", item=i, name=n, room="Flur", type=t)  # type: ignore[arg-type]
+            for i, n, t in rows
+        ]
+    )
+    return found
+
+
+async def test_switch_later(house: House, items: Items) -> None:
+    assert await house.say("Mach das Flurlicht in 10 Minuten aus") == (
+        "Okay, heute um 14:10 Uhr: Flurlicht ausschalten."
+    )
+    assert await house.say("Fahr das Rollo Büro um 20 Uhr runter") == (
+        "Okay, heute um 20 Uhr: Rollo Büro herunterfahren."
+    )
+    assert not items.sent  # nichts sofort
+    assert "Flurlicht" in str(await house.say("Was ist geplant?"))
+    await house.pass_time(601)
+    assert items.sent == [("flur", "off")]
+    assert house.notes() == ["Wie geplant: Okay, Flurlicht ist aus."]
+    assert "gelöscht" in str(await house.say("Lösch die geplanten Schaltungen"))
+    assert not house.clock.entries
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mach das Flurlicht aus",
+        "Stell das Rollo Büro auf 20",
+        "Stell das Rollo Büro auf 20 Prozent",
+        "War das Flurlicht um 20 Uhr an?",
+        "Das Flurlicht ging um 20 Uhr aus",
+        "Mach jeden Tag um 20 Uhr das Flurlicht an",
+    ],
+)
+async def test_only_a_clear_time_delays_a_command(house: House, items: Items, text: str) -> None:
+    assert await house.say(text) is None and not items.sent
+
+
+async def test_switch_later_is_careful(house: House, items: Items) -> None:
+    assert "Türen" in str(await house.say("Mach die Haustür in 10 Minuten auf"))
+    assert "Welches Gerät" in str(await house.say("Mach die Büro Lampe in 10 Minuten an"))
+    assert "Flurlicht einschalten" in str(await house.say("Flurlicht"))
+    house.state.devices._control = "readonly"  # type: ignore[attr-defined]
+    assert "ausgeschaltet" in str(await house.say("Mach das Flurlicht in 5 Minuten aus"))
+    await house.pass_time(601)  # Die Sperre gilt auch für schon Geplantes
+    assert not items.sent and "Steuern ist ausgeschaltet" in house.notes()[0]
+
+
+async def test_missed_switching_is_not_caught_up(house: House, items: Items) -> None:
+    await house.say("Mach das Flurlicht in 10 Minuten an")
+    await house.pass_time(3 * 3600)  # Cat war aus
+    assert not items.sent and house.notes()[0].startswith("Verpasst")
+
+
 # --- Auskünfte ---
 
 
@@ -538,6 +629,7 @@ async def test_device_error_becomes_an_answer(house: House) -> None:
         ("Wann ist Ostern", "28. März"),
         ("Was ist 12 mal 7", "84"),
         ("Was sind 20 Prozent von 80", "16"),
+        ("Was sind 15 Prozent von 80 Euro", "12 Euro"),
         ("Wie viel sind 5 Meilen in Kilometern", "8,05"),
     ],
 )

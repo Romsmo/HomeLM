@@ -254,6 +254,8 @@ async def rename_room(body: RoomRename, request: Request) -> dict[str, bool]:
         except (ValueError, OSError) as exc:
             raise _save_failed(exc) from exc
         state.learner.rename_room(old, new)
+        state.skills.rename_room(old, new)
+        await state.assistant.rename_room(old, new)
         await state.audit.record(
             "room_rename", {"from": old, "to": new}, "gespeichert", source="ui"
         )

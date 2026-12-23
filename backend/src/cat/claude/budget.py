@@ -15,6 +15,11 @@ from pathlib import Path
 
 log = logging.getLogger("cat.claude")
 
+# Wie lange Claude nach einem Fehler ruht (Sekunden).
+BLOCK_LIMIT_S = 30 * 60
+BLOCK_AUTH_S = 60 * 60
+BLOCK_DOWN_S = 60
+
 
 def _today() -> str:
     return datetime.now().astimezone().date().isoformat()
@@ -71,3 +76,12 @@ class ClaudeBudget:
     def block(self, seconds: float, reason: str) -> None:
         self._blocked_until = self._clock() + seconds
         self._blocked_reason = reason
+
+    def block_for(self, kind: str, message: str) -> None:
+        """Pause passend zum Fehler der Brücke (ClaudeResult.kind)."""
+        if kind == "limit":
+            self.block(BLOCK_LIMIT_S, "Das Abo-Limit von Claude ist gerade erreicht.")
+        elif kind == "auth":
+            self.block(BLOCK_AUTH_S, "Claude ist nicht angemeldet (Token prüfen).")
+        elif kind == "unreachable":
+            self.block(BLOCK_DOWN_S, message)

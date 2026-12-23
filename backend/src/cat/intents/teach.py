@@ -436,7 +436,7 @@ class TeachService:
         if set(tokens) & _ALSO_WORDS:
             return await self._also(text, tokens, group)
         referent = bool(set(tokens) & _REFERENT_WORDS)
-        command = _command_word(tokens, text)
+        command = command_word(tokens, text)
         again = bool(set(tokens) & {"wieder", "zurueck", "umgekehrt"})
         if (
             not referent
@@ -448,7 +448,7 @@ class TeachService:
         group = self._scope(group, tokens)
         pairs: list[tuple[DeviceSpec, str | None]] = []
         for spec, last in group:
-            wanted = _fit(spec, command) if command else _opposite(spec, last)
+            wanted = fit_command(spec, command) if command else _opposite(spec, last)
             pairs.append((spec, wanted))
         return await self._run(pairs, "followup", text)
 
@@ -473,7 +473,7 @@ class TeachService:
         self, text: str, tokens: list[str], group: list[tuple[DeviceSpec, str]]
     ) -> str | None:
         """ "Ost und Nord auch": denselben Befehl wie eben an die genannten Geräte."""
-        command = _command_word(tokens, text)
+        command = command_word(tokens, text)
         parts = [p for p in _SPLIT.split(text.strip().rstrip(".!?")) if p.strip()]
         family = self._devices.context_family(group)
         targets: list[DeviceSpec] = []
@@ -501,7 +501,7 @@ class TeachService:
         if not targets:
             return None
         last = group[0][1]
-        pairs = [(s, _fit(s, command) if command else _carry(s, last)) for s in targets]
+        pairs = [(s, fit_command(s, command) if command else _carry(s, last)) for s in targets]
         return await self._run(pairs, "followup", text)
 
     async def _run(
@@ -535,7 +535,7 @@ class TeachService:
         if _CORRECTION.search(text) is None:
             return None
         tokens = tokenize(text)
-        command = _command_word(tokens, text)
+        command = command_word(tokens, text)
         if command is None:
             return None
         group = self._devices.last_group()
@@ -549,7 +549,7 @@ class TeachService:
                 return (
                     "Bei Türen, Schlössern und Toren brauche ich immer einen vollständigen Befehl."
                 )
-            wanted = _fit(spec, command)
+            wanted = fit_command(spec, command)
             if wanted is None:
                 continue
             try:
@@ -611,7 +611,7 @@ def _category(hint: str) -> str:
     return "think"
 
 
-def _command_word(tokens: list[str], text: str) -> str | None:
+def command_word(tokens: list[str], text: str) -> str | None:
     """Das neue Wort der Korrektur: schließen, öffnen, an, aus oder eine Prozentzahl."""
     if match := re.search(r"(\d{1,3})\s*(?:%|prozent)", text, re.IGNORECASE):
         return match.group(1)
@@ -619,12 +619,12 @@ def _command_word(tokens: list[str], text: str) -> str | None:
         return "close"
     if any(t.startswith(_OPEN) or t in ("auf", "offen") for t in tokens):
         return "open"
-    if "aus" in tokens or any(t.startswith(("ausmach", "ausschalt")) for t in tokens):
+    if "aus" in tokens or any(t.startswith(("ausmach", "ausschalt", "abschalt")) for t in tokens):
         return "off"
     if (
         "an" in tokens
         or "ein" in tokens
-        or any(t.startswith(("anmach", "anschalt")) for t in tokens)
+        or any(t.startswith(("anmach", "anschalt", "einschalt")) for t in tokens)
     ):
         return "on"
     return None
@@ -646,7 +646,7 @@ def _restore_command(spec: DeviceSpec, before: str | None) -> str | None:
     return None
 
 
-def _fit(spec: DeviceSpec, command: str) -> str | None:
+def fit_command(spec: DeviceSpec, command: str) -> str | None:
     """Das Wort als Befehl, der zum Gerätetyp passt (sonst None)."""
     if command.isdigit():
         return command if spec.type in ("shutter", "dimmer", "thermostat") else None

@@ -39,7 +39,7 @@ _SAY_ROOM = re.compile(
 )
 _IN_ROOM = re.compile(r"^(?:in\s+(?:der|dem|das|die|den)|in|im|ins|an\s+(?:die|den|das)|an)\s+")
 _ANY_ROOM = re.compile(
-    r"^(?:in\s+(?:der|dem)|im)\s+(?P<room>[\w-]+(?:\s+[\w-]+)?)(?:\s+bescheid)?\s*(?:,|:|\bdass\b)"
+    r"^(?:in\s+(?:der|dem)|im)\s+(?P<room>[\w-]+(?:\s+(?!bescheid)[\w-]+)?)(?:\s+bescheid)?\s*(?:,|:|\bdass\b)"
 )
 _AFTER_ROOM = re.compile(r"^(?:\s+bescheid)?\s*[,:]?\s*")
 
@@ -230,6 +230,11 @@ class HouseTalk:
             (name == EVERYWHERE or same_room(name, room)) and (until is None or until > now)
             for name, until in self.quiet.items()
         )
+
+    async def rename_room(self, old: str, new: str) -> None:
+        if any(same_room(name, old) for name in self.quiet):
+            self.quiet = {new if same_room(r, old) else r: u for r, u in self.quiet.items()}
+            await self._store.save({"quiet": self.quiet})
 
     async def _dnd(self, turn: Turn) -> Done | None:
         found = _DND.match(turn.plain)

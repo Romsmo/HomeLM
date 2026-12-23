@@ -11,12 +11,12 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from cat.assistant import timeparse as tp
-from cat.assistant.speakers import Speaker, Speakers
+from cat.assistant.speakers import Speaker, Speakers, same_room
 from cat.assistant.store import JsonStore
 
 log = logging.getLogger("cat.assistant")
 
-Kind = Literal["timer", "alarm", "reminder", "sleep"]
+Kind = Literal["timer", "alarm", "reminder", "sleep", "switch"]
 
 SLEEP_MAX_S = 20.0  # spätestens dann neu nachsehen (die Uhr kann gestellt worden sein)
 LATE_S = 5 * 60.0  # länger zu spät (Cat war aus): nicht mehr klingeln, nur melden
@@ -43,6 +43,8 @@ class Entry:
     repeat: tuple[int, ...] = ()
     hour: int = 0
     minute: int = 0
+    devices: tuple[str, ...] = ()  # "switch": diese Geräte schalten ...
+    command: str = ""  # ... mit diesem Befehl
 
     @property
     def running(self) -> bool:
@@ -60,9 +62,13 @@ class Ring:
 
 
 def _entry(raw: Any) -> Entry:
-    data = {**raw, "repeat": tuple(int(d) for d in raw.get("repeat", ()))}
+    data = {
+        **raw,
+        "repeat": tuple(int(d) for d in raw.get("repeat", ())),
+        "devices": tuple(str(d) for d in raw.get("devices", ())),
+    }
     entry = Entry(**data)
-    if entry.kind not in ("timer", "alarm", "reminder", "sleep"):
+    if entry.kind not in ("timer", "alarm", "reminder", "sleep", "switch"):
         raise ValueError("unbekannte Art")
     entry.due = float(entry.due)
     return entry
@@ -76,12 +82,14 @@ class Clock:
         timezone: str,
         on_change: Callable[[], Awaitable[None]],
         on_sleep: Callable[[str | None], Awaitable[None]],
+        on_switch: Callable[[Entry], Awaitable[None]],
     ) -> None:
         self._store = store
         self._speakers = speakers
         self._zone = ZoneInfo(timezone)
         self._on_change = on_change
         self._on_sleep = on_sleep
+        self._on_switch = on_switch
         self.entries: list[Entry] = []
         self.rings: list[Ring] = []
         self._wake = asyncio.Event()
@@ -143,6 +151,8 @@ class Clock:
                 await self._on_sleep(entry.room)
             elif now - fired.due > LATE_S:
                 await self._speakers.note(f"Verpasst, weil Cat aus war: {self.describe(fired)}.")
+            elif entry.kind == "switch":
+                await self._on_switch(fired)
             else:
                 self._ring(fired)
         if due or stale:
@@ -268,12 +278,15 @@ class Clock:
         *,
         total: float = 0.0,
         when: tp.When | None = None,
+        devices: tuple[str, ...] = (),
+        command: str = "",
     ) -> Entry:
         if len(self.entries) >= MAX_ENTRIES:
             raise ValueError(
                 "Es sind schon zu viele Einträge gespeichert. Lösch bitte erst welche."
             )
         entry = Entry(uuid.uuid4().hex[:12], kind, label, room, due, total)
+        entry.devices, entry.command = devices, command
         if when is not None and when.repeat:
             moment = self.moment(entry)
             entry.repeat, entry.hour, entry.minute = when.repeat, moment.hour, moment.minute
@@ -324,6 +337,13 @@ class Clock:
         entry.hour, entry.minute = moment.hour, moment.minute
         await self.changed()
 
+    async def rename_room(self, old: str, new: str) -> None:
+        moved = [e for e in self.entries if e.room and same_room(e.room, old)]
+        for entry in moved:
+            entry.room = new
+        if moved:
+            await self.changed()
+
     # --- Echo Dot: laufende Timer am Lichtring ---
 
     def _mirror(self, entry: Entry) -> None:
@@ -357,7 +377,7 @@ class Clock:
             return f"{entry.label or tp.short_length(entry.total)}-Timer"
         if entry.kind == "alarm":
             return f"Wecker „{entry.label}“" if entry.label else "Wecker"
-        return f"Erinnerung „{entry.label}“"
+        return entry.label if entry.kind == "switch" else f"Erinnerung „{entry.label}“"
 
     def when(self, entry: Entry) -> str:
         if entry.repeat:
@@ -370,6 +390,8 @@ class Clock:
             return f"{self.name(entry)}, {'pausiert, ' if not entry.running else ''}noch {rest}"
         if entry.kind == "reminder":
             return f"{self.when(entry)}: {entry.label}"
+        if entry.kind == "switch":
+            return f"{entry.label} {self.when(entry)}"
         return f"{self.name(entry)} {self.when(entry)}"
 
     def call(self, entry: Entry) -> str:

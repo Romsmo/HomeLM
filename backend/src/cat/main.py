@@ -18,6 +18,7 @@ from cat import (
     api_lexicon,
     api_memory,
     api_people,
+    api_skills,
     api_tls,
     auth,
 )
@@ -146,6 +147,18 @@ def _start_voice(state: AppState) -> "asyncio.Task[None] | None":
     return asyncio.create_task(start())
 
 
+def _room_speaker(state: AppState) -> Callable[[str, str | None], Awaitable[None]]:
+    """Spricht auf allen Satelliten eines Raums, auch wenn gerade niemand mit Cat redet."""
+
+    async def speak(text: str, room: str | None) -> None:
+        if room is None or state.assistant.house.is_quiet(room):
+            return  # im Browser beschrieben oder "Nicht stören": die Nachricht steht im Chat
+        speakers = state.assistant.speakers
+        await speakers.say(text, speakers.in_room(room))
+
+    return speak
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=settings.log_level.upper())
@@ -156,6 +169,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state.voice = build_engine(settings, state.devices)
 
     hub = state.esphome = EsphomeHub(state) if settings.esphome else None
+
+    state.skills.speak = _room_speaker(state)
 
     async def publish(update: WidgetUpdate) -> None:
         state.widgets[update.id] = update
@@ -190,6 +205,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         filler_task = _start_fillers(state)
         await asyncio.to_thread(state.export_learned)
         reflect_task = _start_reflection(state)
+        await state.skills.start()
         warm = getattr(state.responder, "warm", None)  # lokales Modell vorladen
         warm_task = asyncio.create_task(warm()) if warm else None
         try:
@@ -207,6 +223,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 filler_task.cancel()
             if reflect_task:
                 reflect_task.cancel()
+            await state.skills.stop()
             if hub:
                 await hub.stop()
             await state.assistant.stop()
@@ -239,6 +256,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_fillers.router)
     app.include_router(api_memory.router)
     app.include_router(api_people.router)
+    app.include_router(api_skills.router)
     app.include_router(api_tls.router)
     app.include_router(api_lexicon.router)
     app.include_router(api_admin.router)

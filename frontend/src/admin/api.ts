@@ -84,6 +84,23 @@ export interface SceneRow {
   trigger: string;
 }
 
+export interface SkillRow {
+  id: string;
+  name: string;
+  phrases: string[];
+  starts: string;
+  steps: string[];
+  code: string[];
+  wish: string;
+  origin: "local" | "claude";
+  status: "active" | "paused" | "wish";
+  running: boolean;
+  needs_value: boolean;
+  runs: number;
+  last_run: number | null;
+  last_error: string;
+}
+
 export interface AutomationRow {
   name: string;
   count: number;
@@ -141,6 +158,11 @@ export const api = {
   scenes: () => call<SceneRow[]>("GET", "/api/admin/scenes"),
   startScene: (trigger: string) =>
     call<{ message: string }>("POST", "/api/admin/scenes/start", { trigger }),
+  skills: () => call<SkillRow[]>("GET", "/api/skills"),
+  runSkill: (id: string) => call<{ message: string }>("POST", `/api/skills/${seg(id)}/run`),
+  stopSkill: (id: string) => call<unknown>("POST", `/api/skills/${seg(id)}/stop`),
+  enableSkill: (id: string, enabled: boolean) => call<unknown>("PATCH", `/api/skills/${seg(id)}`, { enabled }),
+  deleteSkill: (id: string) => call<unknown>("DELETE", `/api/skills/${seg(id)}`),
   automations: () =>
     call<{ error: string | null; automations: AutomationRow[] }>("GET", "/api/admin/automations"),
   satellites: () =>
