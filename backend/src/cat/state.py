@@ -56,7 +56,6 @@ class AppState:
         self.started_at = time.time()
         self.plugins: PluginManager | None = None  # von main.create_app gesetzt
         # Wer sich Räume merkt, zieht beim Umbenennen in der Verwaltung mit: (alt, neu)
-        self.on_room_renamed: list[Callable[[str, str], None]] = []
         self.auth = Auth(settings)
         self.hub = Hub()
         self.chat: list[ChatMessage] = []

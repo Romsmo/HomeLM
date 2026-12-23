@@ -264,6 +264,8 @@ describe("Verwaltung", () => {
       "POST /api/esphome/bad/entities/0-1": () => ({ body: {} }),
       "POST /api/esphome/bad/entities/0-2": () => ({ body: {} }),
     });
+    await open("uebersicht");
+    expect(await screen.findByText("1 von 1")).toBeInTheDocument();
     await open("satelliten");
     fireEvent.click(await screen.findByRole("button", { name: "Bad einstellen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Stummschalten" }));

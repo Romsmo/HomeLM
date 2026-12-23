@@ -56,7 +56,7 @@ function Stat({ value, label, href, bad }: { value: string; label: string; href:
 }
 
 export default function Home() {
-  const { devices, devicesError, overview, overviewError, satellites } = useAdmin();
+  const { devices, devicesError, overview, overviewError, satellites, echoDots } = useAdmin();
   const rooms = useMemo(() => {
     const map = new Map<string, AdminDevice[]>();
     for (const d of (devices ?? []).filter((x) => x.listed)) map.set(d.room, [...(map.get(d.room) ?? []), d]);
@@ -68,7 +68,8 @@ export default function Home() {
   const visible = (devices ?? []).filter((d) => d.listed);
   const lights = visible.filter((d) => (d.type === "light" || d.type === "dimmer") && isOn(d)).length;
   const offline = visible.filter((d) => !d.online).length;
-  const linked = satellites.filter((s) => s.connected).length;
+  const speakers = [...satellites, ...(echoDots?.devices ?? [])];
+  const linked = speakers.filter((s) => s.connected).length;
 
   return (
     <>
@@ -86,9 +87,9 @@ export default function Home() {
               href={hrefFor("geraete", offline ? { status: "offline" } : {})}
             />
             <Stat
-              value={satellites.length ? `${linked} von ${satellites.length}` : "Keine"}
+              value={speakers.length ? `${linked} von ${speakers.length}` : "Keine"}
               label="Satelliten verbunden"
-              bad={linked < satellites.length}
+              bad={linked < speakers.length}
               href={hrefFor("satelliten")}
             />
             <Stat

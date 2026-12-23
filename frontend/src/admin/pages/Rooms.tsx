@@ -17,7 +17,7 @@ interface Room {
 }
 
 export default function Rooms() {
-  const { devices, devicesError, satellites, rooms, reloadDevices, reloadSatellites, toast } = useAdmin();
+  const { devices, devicesError, satellites, echoDots, rooms, reloadDevices, reloadSatellites, reloadEchoDots, toast } = useAdmin();
   const [renaming, setRenaming] = useState<{ room: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,11 +30,11 @@ export default function Rooms() {
           name,
           devices: here.filter((d) => d.listed).length,
           lightsOn: here.filter((d) => d.listed && (d.type === "light" || d.type === "dimmer") && isOn(d)).length,
-          satellites: satellites.filter((s) => s.room === name).map((s) => s.name),
+          satellites: [...satellites, ...(echoDots?.devices ?? [])].filter((s) => s.room === name).map((s) => s.name),
           origins: [...new Set(here.filter((d) => !d.override.room).map((d) => d.base.room))].filter((b) => b !== name),
         };
       }),
-    [rooms, devices, satellites],
+    [rooms, devices, satellites, echoDots],
   );
 
   const target = renaming?.name.trim() ?? "";
@@ -45,7 +45,7 @@ export default function Rooms() {
     setBusy(true);
     try {
       await api.renameRoom(renaming.room, target);
-      await Promise.all([reloadDevices(), reloadSatellites()]);
+      await Promise.all([reloadDevices(), reloadSatellites(), reloadEchoDots()]);
       toast(merges ? `„${renaming.room}“ gehört jetzt zu „${target}“.` : `Der Raum heißt jetzt „${target}“.`);
       setRenaming(null);
     } catch (e) {

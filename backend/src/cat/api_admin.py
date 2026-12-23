@@ -25,6 +25,7 @@ from cat.auth import require_auth
 from cat.devices.commands import DeviceError, is_controllable
 from cat.devices.models import DeviceSpec
 from cat.devices.overrides import DeviceOverride
+from cat.esphome.hub import EsphomeHub
 from cat.plugins.openhab.automations import parse_rules
 from cat.plugins.registry import AVAILABLE
 from cat.satellites import KINDS, Satellite
@@ -234,8 +235,12 @@ async def rename_room(body: RoomRename, request: Request) -> dict[str, bool]:
     old, new = body.room, " ".join(body.name.split())
     if not new:
         raise HTTPException(422, "Bitte einen Namen eingeben.")
+    hub: EsphomeHub | None = request.app.state.esphome
     satellites = [r for r in state.satellites.listing() if r["room"] == old]
-    if not satellites and not any(s.room == old for s in state.devices.specs):
+    known = {s.room for s in state.devices.specs}
+    if hub is not None:
+        known |= {link.device.room for link in hub.links.values()}
+    if not satellites and old not in known:
         raise HTTPException(404, "Diesen Raum gibt es nicht (mehr).")
     if old != new:
         try:
@@ -244,11 +249,11 @@ async def rename_room(body: RoomRename, request: Request) -> dict[str, bool]:
                 sat = state.satellites.get(str(row["id"]))
                 if sat is not None:
                     state.satellites.update(Satellite(sat.id, new, sat.name, sat.kind))
+            if hub is not None:
+                await hub.rename_room(old, new)
         except (ValueError, OSError) as exc:
             raise _save_failed(exc) from exc
         state.learner.rename_room(old, new)
-        for hook in state.on_room_renamed:
-            hook(old, new)
         await state.audit.record(
             "room_rename", {"from": old, "to": new}, "gespeichert", source="ui"
         )

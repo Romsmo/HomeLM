@@ -172,15 +172,12 @@ def test_renaming_a_room_moves_devices_satellites_and_shortcuts(admin: TestClien
 
     key = "kueche|mach das licht an"
     state.learner._entries[key] = Shortcut(key, [Action("set", "licht", "on")], active=True)
-    seen: list[tuple[str, str]] = []
-    state.on_room_renamed.append(lambda old, new: seen.append((old, new)))
 
     body = {"room": "Küche", "name": "Wohnküche"}
     assert admin.post("/api/admin/rooms/rename", json=body).is_success
     assert device(admin, "licht")["room"] == "Wohnküche"
     assert state.satellites.get(created["id"]).room == "Wohnküche"
     assert state.learner.match("Mach das Licht an", "Wohnküche") is not None
-    assert seen == [("Küche", "Wohnküche")]
     # und wieder zurück: keine Reste in der Datei
     admin.post("/api/admin/rooms/rename", json={"room": "Wohnküche", "name": "Küche"})
     assert device(admin, "licht")["room"] == "Küche"

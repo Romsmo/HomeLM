@@ -647,6 +647,25 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Grenzen:** Claude hat bei dem Live-Test nichts beigebracht (das Lehr-Feld ist seither im Prompt ausdrücklich erwähnt, live nicht erneut geprüft). Das Zusammenspiel in der Weboberfläche und per Sprache ist nicht von Hand geprüft. Jede Anfrage im Aufseher-Modus verbraucht Abo-Limit (Tageslimit 25 Fragen); der Gerätekatalog geht dabei an Anthropic (abschaltbar mit `CAT_CLAUDE_SUPERVISE=false`). Die Testmodelle (ca. 17 GB) liegen noch im Ollama-Volume. Rollback: Commits zurückdrehen und neu deployen, oder `CAT_CLAUDE_SUPERVISE=false`.
 
+## Phase 30: Echo Dot 5 als Satellit über techo5 (2026-12-22)
+
+**Anlass:** Der Nutzer hat einen Echo Dot der 5. Generation (ohne Uhr) gekauft und will ihn mit techo5 als Satellit nutzen.
+
+**Gebaut:** `backend/src/cat/esphome/` (Register, Verbindung, Gesprächsablauf, Audio, Einstellungen, Einrichtung per Kommandozeile), `api_esphome.py`, Einstellungen `CAT_ESPHOME` und `CAT_AUDIO_BASE_URL`, Anleitung `docs/echo-dot.md`. `VoiceSession` kann ein Sprachende von außen annehmen (`finish()`), weil das Gerät es selbst erkennt; wird eine Antwort abgebrochen, endet jetzt auch ihre Sprachausgabe (gilt auch für `/ws/voice`).
+
+**Entscheidungen**
+- **Cat spricht die ESPHome-Schnittstelle des Geräts**, statt techo5 zu verändern: Updates von techo5 bleiben so möglich, und andere ESPHome-Satelliten könnten denselben Weg nutzen.
+- Neue Abhängigkeit `aioesphomeapi`: die Bibliothek, mit der auch Home Assistant ESPHome-Geräte anspricht (Noise-Verschlüsselung, Protobuf). Selbst nachbauen wäre fehleranfälliger.
+- Audio-Adresse ohne Login, aber mit einmaliger 256-Bit-Zufallszahl, weil das Gerät keine Anmeldung kann (`docs/echo-dot.md`, Abschnitt Sicherheit).
+
+**Abnahme:** 832 Backend-Tests grün (35 neue in `tests/test_esphome.py`), ruff sauber. Ende-zu-Ende gegen eine simulierte Gegenstelle mit techo5s Protokoll- und Abspielcode, mit künstlicher Spracherkennung und Sprachausgabe. Dabei gefunden und behoben: Beim Ersatzweg lief eine abgebrochene Antwort in das nächste Gespräch weiter; bei langem Nachdenken nach einem kurzen Füllsatz konnte die Stille ausbleiben, die die Leitung offen hält.
+
+**Nicht bestanden, weil nicht prüfbar:** echter Echo Dot, Whisper und Piper mit diesem Gerät, Netzweg zwischen Container und Gerät. Nicht auf dem Server ausgerollt.
+
+**Offen (braucht den Nutzer):** Umbau des Geräts (USB-Kontakt an der Platine), feste IP, Schlüssel eintragen. "Hey Cat" für dieses Gerät müsste eigens trainiert werden.
+
+**Rollback:** `CAT_ESPHOME=false` und Backend neu erstellen, oder Commits zurückdrehen. `data/config/esphome.yaml` und `data/config/esphome-keys/` stören dann nicht.
+
 ## Phase 31: Verwaltung im Browser (2026-12-22)
 
 **Auftrag:** "bau mir eine verwaltungs webanwendung, mit der ich alles verwalten und konfigurieren kann. orientiere dich an Home Assistant." Gelesen als: Satelliten und Cat selbst (Geräte, Räume, Szenarien, Einstellungen), als Teil der vorhandenen Oberfläche. Die Echo-Dot-Anbindung ist Phase 30.
@@ -666,6 +685,6 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Neustart geprüft: Der Prozess beendet sich, wird von einer Schleife statt Docker neu gestartet, und die Seite verbindet sich wieder.
 - **Nicht geprüft:** der echte Server, das echte openHAB, Neustart durch Docker, echte Satelliten.
 
-**Offen:** Wird ein Raum umbenannt, ziehen Echo Dots noch nicht mit. Sobald beide Phasen zusammengeführt sind, gehört das an `state.on_room_renamed`.
+**Nachtrag (2026-12-23), mit Phase 30 zusammengeführt:** Echo Dots ziehen beim Umbenennen eines Raums mit, zählen in der Übersicht als Satelliten, und die Seite "Satelliten" zeigt nach wenigen Sekunden von selbst, wer verbunden ist.
 
 **Rollback:** Commits zurückdrehen und neu deployen. `overrides.json` und `settings.json` stören eine ältere Version nicht, sie werden dann ignoriert.

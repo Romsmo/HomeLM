@@ -15,7 +15,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ConfirmDialog from "../components/devices/ConfirmDialog";
 import { useCat } from "../hooks/useCat";
-import { type AdminDevice, api } from "./api";
+import { type AdminDevice, api, espApi } from "./api";
 import "./admin.css";
 import { AdminContext, type AdminData, message } from "./data";
 import { count } from "./format";
@@ -125,6 +125,7 @@ export default function AdminApp({
 
   const devices = useLoad(api.devices, [connected]);
   const satellites = useLoad(api.satellites, [connected]);
+  const echoDots = useLoad(espApi.list, [connected]);
   const overview = useLoad(api.overview, [connected]);
 
   // Meldet der Server eine neue Geräteliste (Item in openHAB angelegt), passt die Anzahl nicht mehr.
@@ -166,9 +167,10 @@ export default function AdminApp({
   }, [devices.data, state.devices]);
 
   const rooms = useMemo(() => {
-    const names = [...(live ?? []).map((d) => d.room), ...(satellites.data?.satellites ?? []).map((s) => s.room)];
+    const placed = [...(live ?? []), ...(satellites.data?.satellites ?? []), ...(echoDots.data?.devices ?? [])];
+    const names = placed.map((d) => d.room);
     return [...new Set(names)].sort((a, b) => a.localeCompare(b, "de"));
-  }, [live, satellites.data]);
+  }, [live, satellites.data, echoDots.data]);
 
   const command = useCallback(
     (device: AdminDevice, cmd: string) => {
@@ -190,6 +192,9 @@ export default function AdminApp({
     satellites: satellites.data?.satellites ?? [],
     satelliteError: satellites.error ?? satellites.data?.error ?? null,
     reloadSatellites: satellites.reload,
+    echoDots: echoDots.data,
+    echoDotsError: echoDots.error,
+    reloadEchoDots: echoDots.reload,
     overview: overview.data,
     overviewError: overview.error,
     reloadOverview: overview.reload,

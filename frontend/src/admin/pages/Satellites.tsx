@@ -1,10 +1,12 @@
 import { mdiAccountVoice, mdiContentCopy, mdiPencil, mdiPlus } from "@mdi/js";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type SatelliteRow, api } from "../api";
 import { message, useAdmin } from "../data";
 import { ago } from "../format";
 import { Button, Card, Dialog, Empty, Icon, Labeled, Notice, PageTitle, RoomInput, Row } from "../ui";
 import { Announce, EchoDots } from "./EchoDots";
+
+const POLL_MS = 5000;
 
 function voiceUrl(): string {
   return `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws/voice`;
@@ -163,7 +165,12 @@ function when(s: SatelliteRow): string {
 }
 
 export default function Satellites() {
-  const { satellites, satelliteError, overview } = useAdmin();
+  const { satellites, satelliteError, overview, reloadSatellites, reloadEchoDots } = useAdmin();
+  // Satelliten verbinden sich von selbst: Der Stand soll ohne Neuladen der Seite stimmen.
+  useEffect(() => {
+    const id = setInterval(() => void Promise.all([reloadSatellites(), reloadEchoDots()]), POLL_MS);
+    return () => clearInterval(id);
+  }, [reloadSatellites, reloadEchoDots]);
   // null: nichts offen, "new": anlegen
   const [editing, setEditing] = useState<SatelliteRow | "new" | null>(null);
   const [token, setToken] = useState<{ id: string; room: string; token: string } | null>(null);

@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from cat import (
     __version__,
     api_admin,
+    api_esphome,
     api_files,
     api_fillers,
     api_learned,
@@ -21,6 +22,7 @@ from cat import (
 )
 from cat.agent.responder import build_local_provider, build_responder
 from cat.config import Settings, get_settings
+from cat.esphome.hub import EsphomeHub
 from cat.intents.fillers import FillerWorkshop
 from cat.lan import LanOnlyMiddleware, LanPolicy, split_list
 from cat.llm.base import LLMProvider, TextDelta
@@ -152,6 +154,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.voice:
         state.voice = build_engine(settings, state.devices)
 
+    hub = EsphomeHub(state) if settings.esphome else None
+
     async def publish(update: WidgetUpdate) -> None:
         state.widgets[update.id] = update
         await state.emit(update)
@@ -176,6 +180,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             asyncio.create_task(lan_policy.run()) if lan_policy and lan_policy.hosts else None
         )
         await plugins.start()
+        if hub:
+            await hub.start()
         summary_task = _start_summaries(state)
         voice_task = _start_voice(state)
         filler_task = _start_fillers(state)
@@ -198,11 +204,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 filler_task.cancel()
             if reflect_task:
                 reflect_task.cancel()
+            if hub:
+                await hub.stop()
             await plugins.stop()
 
     app = FastAPI(title="Cat", version=__version__, lifespan=lifespan)
     app.state.cat = state
     app.state.auth = state.auth
+    app.state.esphome = hub
 
     if lan_policy is not None:
         app.add_middleware(LanOnlyMiddleware, policy=lan_policy)
@@ -218,6 +227,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "version": __version__}
 
     app.include_router(auth.router)
+    app.include_router(api_esphome.audio_router)
+    app.include_router(api_esphome.router)
     app.include_router(api_files.router)
     app.include_router(api_learned.router)
     app.include_router(api_fillers.router)

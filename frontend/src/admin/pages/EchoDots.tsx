@@ -422,8 +422,7 @@ function DetailDialog({
 
 /** Echo Dots mit techo5. Unsichtbar, solange das Backend sie nicht kennt. */
 export function EchoDots() {
-  const { connected } = useAdmin();
-  const { data, error, reload } = useLoad(espApi.list, [connected]);
+  const { echoDots: data, echoDotsError: error, reloadEchoDots: reload } = useAdmin();
   const [open, setOpen] = useState<{ what: "edit" | "detail" | "say"; id: string | null } | null>(null);
   if (error) return <Notice>{error}</Notice>;
   if (!data) return null;

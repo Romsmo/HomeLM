@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { WidgetState } from "../state/store";
-import type { AdminDevice, Overview, SatelliteRow } from "./api";
+import type { AdminDevice, EspDevice, Overview, SatelliteRow } from "./api";
 
 /** Was mehrere Seiten der Verwaltung brauchen. */
 export interface AdminData {
@@ -11,6 +11,10 @@ export interface AdminData {
   satellites: SatelliteRow[];
   satelliteError: string | null;
   reloadSatellites: () => Promise<void>;
+  /** null: noch nicht geladen, oder dieses Backend kennt keine Echo Dots. */
+  echoDots: { devices: EspDevice[]; error: string | null } | null;
+  echoDotsError: string | null;
+  reloadEchoDots: () => Promise<void>;
   overview: Overview | null;
   overviewError: string | null;
   reloadOverview: () => Promise<void>;

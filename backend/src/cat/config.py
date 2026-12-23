@@ -157,6 +157,14 @@ class Settings(BaseSettings):
     # Lernen aus Wiederholungen (intents/learned.py): Kurzbefehle ohne Sprachmodell.
     learn: bool = True
     learn_after: int = 2  # so oft muss dieselbe Formulierung gleich gelöst werden
+    # ESPHome-Satelliten (esphome/, z. B. Echo Dot mit techo5): Cat verbindet sich zum Gerät. Das
+    # Gerät holt die gesprochene Antwort per HTTP ab und braucht dafür eine Adresse von Cat im
+    # Heimnetz. Leer = aus `CAT_BIND_ADDR` und `CAT_HOST_PORT` der Compose-Umgebung gebildet.
+    esphome: bool = True
+    audio_base_url: str = ""
+    bind_addr: str = ""
+    host_port: int = 8090
+    timezone: str = "Europe/Berlin"  # für Uhr und Wecker auf dem Gerät
     # openHAB (Phase 4). Token optional (lokal ist die REST-API oft offen).
     openhab_url: str = "http://host.docker.internal:8080"
     openhab_token: SecretStr | None = None
@@ -180,6 +188,23 @@ class Settings(BaseSettings):
     @property
     def ui_settings_file(self) -> Path:
         return self.data_dir / "config" / "settings.json"
+
+    @property
+    def audio_url(self) -> str:
+        """Adresse, unter der Geräte im Heimnetz Cat erreichen (ohne Schrägstrich am Ende)."""
+        if self.audio_base_url:
+            return self.audio_base_url.rstrip("/")
+        if self.bind_addr and self.bind_addr not in ("127.0.0.1", "0.0.0.0", "localhost"):
+            return f"http://{self.bind_addr}:{self.host_port}"
+        return ""
+
+    @property
+    def esphome_file(self) -> Path:
+        return self.data_dir / "config" / "esphome.yaml"
+
+    @property
+    def esphome_keys_dir(self) -> Path:
+        return self.data_dir / "config" / "esphome-keys"
 
     @property
     def satellites_file(self) -> Path:

@@ -28,6 +28,7 @@ Eigene Szenen und Automationen lassen sich hier nicht anlegen. Das geschieht wei
 | `overrides.json` | Name, Raum und Sperren je Gerät |
 | `settings.json` | geänderte Einstellungen |
 | `satellites.yaml` | Raspberry-Pi-Satelliten, Token nur als Hash (`docs/satellite.md`) |
+| `esphome.yaml`, `esphome-keys/` | Echo Dots und ihre Geräteschlüssel (`docs/echo-dot.md`) |
 
 - **openHAB bleibt unverändert.** Namen und Räume gelten nur in Cat.
 - **`devices.yaml` bleibt von Hand gepflegt** und wird nie überschrieben. Die Verwaltung legt ihre Änderungen darüber. Ein Gerät hört nach dem Umbenennen auch auf den alten Namen.
@@ -50,4 +51,4 @@ Einige Einstellungen gelten erst nach einem Neustart, die Verwaltung zeigt das a
 
 Alles unter `/api/admin/...` und `/api/satellites` verlangt die Anmeldung, Änderungen zusätzlich den passenden Origin (`backend/src/cat/api_admin.py`). Die Einstellungen stehen als Liste `FIELDS` in `backend/src/cat/settings_store.py`. Ein neuer Eintrag dort erscheint von selbst in der Oberfläche.
 
-Echo Dots (`/api/esphome`) bringt die ESPHome-Anbindung mit. Fehlt sie, blendet die Seite "Satelliten" die Echo Dots aus.
+Echo Dots laufen über `/api/esphome` (`docs/echo-dot.md`).
