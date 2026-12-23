@@ -223,7 +223,7 @@ class Agent:
                 ", ".join(c.name for c in calls),
                 raw_out,
             )
-            decided = all(c.name == "set_state" or not command for c in calls)
+            decided = all(c.name in ("set_state", "assistant") or not command for c in calls)
             if ok_count == len(calls) and len(fresh) == len(calls) and decided:
                 # Jedes Werkzeug lieferte seinen fertigen Antworttext: kein zweiter Modellaufruf.
                 yield ("\n\n" if wrote_text else "") + "\n".join(fresh)

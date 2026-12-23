@@ -73,6 +73,7 @@ LOCAL_TOOLS = (
     "run_python",
     "list_files",
     "read_file",
+    "assistant",
 )
 LOCAL_BRIEFS = {
     "list_devices": "Mehrere Geräte suchen (query, room), state filtert nach Zustand. Einzelne: get_state/set_state.",
@@ -86,6 +87,7 @@ LOCAL_BRIEFS = {
     "run_python": "Python zum Rechnen in Sandbox ausführen (code), Ausgabe mit print.",
     "list_files": "Abgelegte Dateien auflisten.",
     "read_file": "Textdatei lesen (name).",
+    "assistant": 'Timer, Wecker, Erinnerung, Listen, Durchsage, Lautstärke: command als kurzer Satz, z. B. "Stell einen Timer auf 5 Minuten".',
     "ask_claude": "Schwere Aufgabe an Claude abgeben (question), er antwortet dem Nutzer.",
 }
 

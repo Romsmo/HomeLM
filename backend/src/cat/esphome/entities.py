@@ -42,6 +42,10 @@ class EntityError(ValueError):
     """Wert passt nicht zur Einstellung (Text ist für den Nutzer gedacht)."""
 
 
+class DeviceOffline(RuntimeError):
+    """Das Gerät ist gerade nicht verbunden oder antwortet nicht (Text für den Nutzer)."""
+
+
 def entity_key(entity: EntityInfo | EntityState) -> str:
     """Eindeutig im Gerät: Unterabteilungen eines Geräts zählen ihre Schlüssel getrennt."""
     return f"{entity.device_id}-{entity.key}"

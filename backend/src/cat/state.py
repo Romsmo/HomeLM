@@ -3,9 +3,10 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from cat.agent.tools import ToolTrace
+from cat.assistant.service import AssistantService
 from cat.audit import AuditLog
 from cat.auth import Auth
 from cat.config import Settings
@@ -33,6 +34,9 @@ from cat.stage.store import StageStore
 from cat.voice.pipeline import VoiceEngine
 from cat.ws.hub import Hub
 from cat.ws.protocol import ChatMessage, ProviderState, ServerEvent, WidgetUpdate
+
+if TYPE_CHECKING:
+    from cat.esphome.hub import EsphomeHub
 
 log = logging.getLogger("cat")
 
@@ -102,6 +106,8 @@ class AppState:
             settings.teach,
         )
         self.scenes = SceneService(self.devices, self.audit)
+        self.esphome: EsphomeHub | None = None  # von main.create_app gesetzt
+        self.assistant = AssistantService(self)
         self.people = PeopleService(
             PeopleStore(settings.people_file),
             enabled=settings.people,
@@ -221,6 +227,11 @@ class AppState:
         self.chat.append(note)
         await self.emit(note)
         await asyncio.to_thread(self.export_learned)
+
+    async def announce(self, text: str, room: str | None = None) -> None:
+        """Sagt etwas von sich aus: im Raum oder auf allen Lautsprechern, dazu ein Hinweis im Chat.
+        Kehrt sofort zurück, gesprochen wird im Hintergrund. Beachtet "Nicht stören"."""
+        await self.assistant.house.announce(text, room)
 
     async def emit(self, event: ServerEvent) -> None:
         await self.hub.broadcast(event)

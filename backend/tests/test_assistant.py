@@ -1,0 +1,735 @@
+"""Alltagsfunktionen (cat/assistant): Sätze rein, Antworten und Wirkung raus, ohne Modell."""
+
+import asyncio
+import time
+from collections.abc import AsyncIterator, Callable
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import httpx
+import pytest
+
+from cat.agent.tools import ToolContext, ToolError
+from cat.assistant import caldav, clock, quick, weather_talk
+from cat.assistant import timeparse as tp
+from cat.assistant.clock import Clock
+from cat.assistant.news import News
+from cat.assistant.radio import Radio
+from cat.assistant.service import AssistantService
+from cat.assistant.speakers import Speaker
+from cat.assistant.store import JsonStore
+from cat.assistant.time_talk import reminder_text
+from cat.config import Settings
+from cat.devices.models import DeviceSpec
+from cat.dialog import handle_user_text
+from cat.esphome.entities import EntityError
+from cat.stage.store import StageStore
+from cat.state import AppState
+from cat.ws.protocol import ChatMessage
+
+ZONE = ZoneInfo("Europe/Berlin")
+NOW = datetime(2026, 12, 23, 14, 0, tzinfo=ZONE)  # Mittwoch
+
+
+class Time:
+    def __init__(self) -> None:
+        self.now = NOW.timestamp()
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class FakeDevice:
+    """Der Teil eines Echo Dot, den der Assistent benutzt."""
+
+    def __init__(self, id: str, room: str) -> None:
+        self.device = SimpleNamespace(id=id, name=id, room=room)
+        self.connected = True
+        self.volume: float | None = 0.5
+        self.calls: list[tuple[Any, ...]] = []
+        self.said: list[str] = []
+
+    async def announce(self, text: str) -> bool:
+        self.said.append(text)
+        return True
+
+    def __getattr__(self, name: str) -> Callable[..., Any]:
+        if name.startswith("_"):
+            raise AttributeError(name)
+
+        def call(*args: Any) -> None:
+            if name == "set_volume":
+                self.volume = args[0]
+            self.calls.append((name, *args))
+
+        return call
+
+    def did(self, name: str) -> list[tuple[Any, ...]]:
+        return [c[1:] for c in self.calls if c[0] == name]
+
+
+class House:
+    def __init__(self, state: AppState, now: Time) -> None:
+        self.state, self.time = state, now
+        self.cat: AssistantService = state.assistant
+        self.clock = state.assistant.clock
+
+    def echo(self, room: str) -> FakeDevice:
+        device = FakeDevice(f"echo-{len(self.links)}", room)
+        self.links[device.device.id] = device
+        return device
+
+    @property
+    def links(self) -> dict[str, Any]:
+        if self.state.esphome is None:
+            self.state.esphome = SimpleNamespace(links={})  # type: ignore[assignment]
+        return self.state.esphome.links
+
+    async def say(self, text: str, room: str | None = None) -> str | None:
+        reply = await self.cat.intercept(text, room or "chat", room)
+        await asyncio.gather(*self.state.tasks)
+        return reply
+
+    async def pass_time(self, seconds: float) -> None:
+        self.time.now += seconds
+        await self.clock.tick()
+        await asyncio.sleep(0.01)
+
+    def notes(self) -> list[str]:
+        return [m.text for m in self.state.chat if m.role == "system"]
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        password="test-passwort",  # type: ignore[arg-type]
+        responder="echo",
+        plugins="",
+        data_dir=tmp_path,
+    )
+
+
+@pytest.fixture
+async def house(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[House]:
+    now = Time()
+    monkeypatch.setattr(clock.time, "time", now)
+    state = AppState(settings)
+    yield House(state, now)
+    await state.assistant.stop()
+
+
+# --- Zeitangaben ---
+
+
+@pytest.mark.parametrize(
+    ("text", "seconds"),
+    [
+        ("10 minuten", 600),
+        ("eine halbe stunde", 1800),
+        ("anderthalb stunden", 5400),
+        ("eine stunde und dreisig minuten", 5400),
+        ("eine stunde dreisig", 5400),
+        ("zweieinhalb minuten", 150),
+        ("dreiviertelstunde", 2700),
+        ("90 sekunden", 90),
+    ],
+)
+def test_duration(text: str, seconds: float) -> None:
+    found = tp.find_duration(text)
+    assert found and found[0] == seconds
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("um 7", "2026-12-24 07:00"),
+        ("morgen um halb acht", "2026-12-24 07:30"),
+        ("viertel vor acht abends", "2026-12-23 19:45"),
+        ("funf vor halb neun", "2026-12-24 08:25"),
+        ("heute abend um 8", "2026-12-23 20:00"),
+        ("am freitag um 15 uhr 30", "2026-12-25 15:30"),
+        ("am 3. januar um 10 uhr", "2027-01-03 10:00"),
+        ("ubermorgen fruh um sechs", "2026-12-25 06:00"),
+        ("in zwei stunden", "2026-12-23 16:00"),
+        ("jeden werktag um 6:30", "2026-12-24 06:30"),
+        ("jeden montag um 19 uhr", "2026-12-28 19:00"),
+        ("mitternacht", "2026-12-24 00:00"),
+        ("mittwoch um 9", "2026-12-30 09:00"),
+    ],
+)
+def test_moment(text: str, expected: str) -> None:
+    found = tp.resolve(tp.parse_when(text, NOW), NOW)
+    assert found and found.strftime("%Y-%m-%d %H:%M") == expected
+
+
+def test_evening_is_guessed_only_for_reminders() -> None:
+    when = tp.parse_when("um 5", NOW)
+    assert tp.resolve(when, NOW, guess_evening=True).hour == 17  # type: ignore[union-attr]
+    assert tp.resolve(when, NOW).day == 24  # type: ignore[union-attr]
+
+
+def test_repeat_survives_summer_time() -> None:
+    before = datetime(2027, 3, 27, 12, 0, tzinfo=ZONE)  # in der Nacht wird die Uhr vorgestellt
+    after = tp.next_repeat(tuple(range(7)), 7, 0, before)
+    assert (after.day, after.hour) == (28, 7)
+    assert after.timestamp() - before.timestamp() == 18 * 3600
+
+
+@pytest.mark.parametrize(
+    ("rest", "label"),
+    [
+        ("daran, dass ich den Müll rausbringen muss", "Den Müll rausbringen"),
+        ("daran, Mama anzurufen", "Mama anrufen"),
+        ("dass ich Oma anrufe", "Oma anrufen"),
+        ("an die Wäsche", "Wäsche"),
+        ("Milch zu kaufen", "Milch kaufen"),
+        ("daran, dass die Wäsche fertig ist", "Wäsche fertig ist"),
+    ],
+)
+def test_reminder_text(rest: str, label: str) -> None:
+    assert reminder_text(rest) == label
+
+
+# --- Timer ---
+
+
+async def test_timer_dialog(house: House) -> None:
+    assert (
+        await house.say("Hey Cat, stell einen Timer auf 10 Minuten") == "Timer läuft, 10 Minuten."
+    )
+    assert await house.say("Timer für Nudeln auf 8 Minuten") == "Nudeln-Timer läuft, 8 Minuten."
+    house.time.now += 60
+    assert await house.say("Wie lange läuft der Nudel-Timer noch?") == (
+        "Nudeln-Timer, noch 7 Minuten."
+    )
+    assert await house.say("Verlängere den Nudel-Timer um 2 Minuten") == (
+        "Okay, Nudeln-Timer, noch 9 Minuten."
+    )
+    assert await house.say("Lösch den Timer") == (
+        "Welchen Timer meinst du: Nudeln-Timer oder 10-Minuten-Timer?"
+    )
+    assert await house.say("den für die Nudeln") == "Okay, Nudeln-Timer ist gelöscht."
+    assert (
+        await house.say("Pausiere den Timer") == "Okay, 10-Minuten-Timer, pausiert, noch 9 Minuten."
+    )
+    house.time.now += 3600
+    assert await house.say("Setz den Timer fort") == "Okay, 10-Minuten-Timer, noch 9 Minuten."
+    assert await house.say("Lösch alle Timer") == "Okay, 10-Minuten-Timer ist gelöscht."
+
+
+async def test_timer_asks_for_the_length(house: House) -> None:
+    assert await house.say("Starte einen Pizza-Timer") == "Wie lange soll der Timer laufen?"
+    assert await house.say("zwölf") == "Pizza-Timer läuft, 12 Minuten."
+
+
+async def test_question_expires_and_other_topics_pass(
+    house: House, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await house.say("Starte einen Timer")
+    assert await house.say("Erzähl mir einen Witz") is None
+    assert await house.say("fünf") is None  # die Rückfrage ist damit vorbei
+    await house.say("Starte einen Timer")
+    real = time.monotonic()
+    monkeypatch.setattr("cat.assistant.service.time.monotonic", lambda: real + 61)
+    assert await house.say("fünf") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Was ist ein Timer?",
+        "Wie funktioniert ein Wecker?",
+        "Mach das Licht im Büro an",
+        "Mach die Rollos zu",
+        "Stopp",
+        "Guten Morgen",
+        "Gute Nacht",
+        "Was ist die Hauptstadt von Frankreich?",
+        "Woran erinnerst du dich?",
+        "Merk dir, dass ich Tee mag",
+        "Mach den Alarm an",
+        "Mach eine Liste der größten Städte",
+        "Sag mir, wie du heißt",
+        "Spiel ein Quiz mit mir",
+        "Wie wird das Wetter in Hamburg?",
+        "Mach den Fernseher lauter",
+        "Schreib mir ein Gedicht über den Regen",
+        "Ist die Markise offen?",
+        "Welche Automationen gibt es?",
+        "Danke",
+    ],
+)
+async def test_everything_else_goes_to_the_model(house: House, text: str) -> None:
+    house.echo("Wohnzimmer")
+    assert await house.say(text) is None
+
+
+async def test_timer_rings_on_the_echo_and_stops(house: House) -> None:
+    echo, other = house.echo("Küche"), house.echo("Bad")
+    await house.say("Stell einen Timer auf 5 Minuten", "Küche")
+    assert echo.did("show_timer") and not other.calls
+    await house.pass_time(299)
+    assert not house.clock.stoppable
+    await house.pass_time(2)
+    assert len(echo.did("finish_timer")) == 1 and not other.did("finish_timer")
+    assert house.notes() == ["Dein 5-Minuten-Timer ist abgelaufen."]
+    assert await house.cat.hush("Mach das Licht an") is None
+    assert await house.cat.hush("Stopp") == "Okay."
+    assert echo.did("press") == [("alarm_stop",)]
+    assert not house.clock.stoppable
+
+
+async def test_stop_at_the_device_ends_it_everywhere(house: House) -> None:
+    house.echo("Küche")
+    await house.say("Stell einen Timer auf 5 Minuten", "Küche")
+    await house.pass_time(301)
+    assert house.clock.listing()["ringing"]
+    await house.clock.device_quiet("echo-0")
+    assert not house.clock.listing()["ringing"]
+    assert await house.cat.hush("Stopp") == "Okay."  # kommt gleich nach dem Aktivierungswort
+
+
+async def test_snooze(house: House) -> None:
+    await house.say("Weck mich um 15 Uhr")
+    await house.pass_time(3601)
+    assert await house.cat.hush("Schlummern") == "Okay, bis 15:09 Uhr."
+    assert [e.kind for e in house.clock.entries] == ["alarm"]
+
+
+async def test_alarms(house: House) -> None:
+    assert await house.say("Weck mich morgen um 7") == "Okay, ich wecke dich morgen um 7 Uhr."
+    assert await house.say("Stell den Wecker auf 6:30 jeden Werktag") == (
+        "Okay, ich wecke dich von Montag bis Freitag um 6:30 Uhr."
+    )
+    assert await house.say("Welche Wecker sind gestellt?") == (
+        "Wecker von Montag bis Freitag um 6:30 Uhr. Wecker morgen um 7 Uhr."
+    )
+    assert await house.say("Verschieb den Wecker um 7 auf halb neun") == (
+        "Okay, Wecker morgen um 8:30 Uhr."
+    )
+    assert await house.say("Lösch den Wecker um halb neun") == "Okay, Wecker ist gelöscht."
+    await house.pass_time(17 * 3600)  # Donnerstag, 7 Uhr: verpasst, also nur gemeldet
+    assert house.notes()[0].startswith("Verpasst, weil Cat aus war")
+    assert house.clock.moment(house.clock.entries[0]).strftime("%d %H:%M") == "25 06:30"
+
+
+async def test_alarm_without_time_asks(house: House) -> None:
+    assert (
+        await house.say("Stell einen Wecker für morgen") == "Um wie viel Uhr soll ich dich wecken?"
+    )
+    assert await house.say("um sieben") == "Okay, ich wecke dich morgen um 7 Uhr."
+
+
+async def test_reminders(house: House) -> None:
+    echo = house.echo("Flur")
+    assert await house.say("Erinnere mich um 5 daran, dass ich den Müll rausbringen muss") == (
+        "Okay, ich erinnere dich heute um 17 Uhr: Den Müll rausbringen."
+    )
+    assert await house.say("Erinnere mich an die Wäsche") == "Wann soll ich dich erinnern?"
+    assert await house.say("in 20 Minuten") == "Okay, ich erinnere dich heute um 14:20 Uhr: Wäsche."
+    assert await house.say("Welche Erinnerungen habe ich?") == (
+        "Heute um 14:20 Uhr: Wäsche. Heute um 17 Uhr: Den Müll rausbringen."
+    )
+    await house.pass_time(1201)
+    assert echo.said == ["Erinnerung: Wäsche."]
+    assert await house.say("Lösch die Erinnerung an den Müll") == (
+        "Okay, Erinnerung „Den Müll rausbringen“ ist gelöscht."
+    )
+
+
+async def test_entries_survive_a_restart(house: House, settings: Settings) -> None:
+    await house.say("Weck mich jeden Samstag um 9")
+    await house.say("Setz Milch auf die Einkaufsliste")
+    again = AssistantService(AppState(settings))
+    assert [e.repeat for e in again.clock.entries] == [(5,)]
+    assert again.lists.listing() == [{"name": "Einkaufsliste", "items": ["Milch"]}]
+    await again.stop()
+
+
+def test_broken_file_is_kept(tmp_path: Path) -> None:
+    path = tmp_path / "clock.json"
+    path.write_text("{kaputt", encoding="utf-8")
+    assert JsonStore(path).load() == {}
+    assert (tmp_path / "clock.json.kaputt").read_text(encoding="utf-8") == "{kaputt"
+
+
+async def test_scheduler_fires_on_its_own(tmp_path: Path) -> None:
+    async def nothing(*_: Any) -> None: ...
+
+    fired: list[str] = []
+
+    async def note(text: str) -> None:
+        fired.append(text)
+
+    speakers = SimpleNamespace(in_room=lambda _: [], all=lambda: [], note=note)
+    timer = Clock(JsonStore(tmp_path / "c.json"), speakers, "Europe/Berlin", nothing, nothing)  # type: ignore[arg-type]
+    timer.start()
+    await timer.add("timer", "", None, time.time() + 0.1, total=1)
+    await asyncio.sleep(0.3)
+    await timer.stop()
+    assert fired == ["Dein 1-Sekunden-Timer ist abgelaufen."]
+
+
+# --- Listen ---
+
+
+async def test_lists(house: House) -> None:
+    assert await house.say("Setz Milch und Brot auf die Einkaufsliste") == (
+        "Okay, Milch und Brot stehen auf der Einkaufsliste."
+    )
+    assert await house.say("2 Liter Saft auf die Einkaufsliste") == (
+        "Okay, 2 Liter Saft steht auf der Einkaufsliste."
+    )
+    assert await house.say("Streich Brot von der Einkaufsliste") == "Okay, Brot ist gestrichen."
+    assert await house.say("Was steht auf der Einkaufsliste?") == (
+        "Auf der Einkaufsliste stehen: Milch und 2 Liter Saft."
+    )
+    assert await house.say("Leere die Einkaufsliste") == (
+        "Soll ich wirklich alle 2 Einträge von der Einkaufsliste löschen?"
+    )
+    assert await house.say("nein") == "Okay, es bleibt alles stehen."
+    await house.say("Leere die Einkaufsliste")
+    assert await house.say("ja") == "Okay, die Einkaufsliste ist leer."
+    assert "neu angelegt" in str(await house.say("Schreib Zelt auf die Urlaubsliste"))
+
+
+# --- Durchsagen und Lautsprecher ---
+
+
+async def test_announce(house: House) -> None:
+    kitchen, bath = house.echo("Küche"), house.echo("Bad")
+    assert await house.say("Sag in der Küche, dass das Essen fertig ist") == (
+        "Okay, ich sage es durch: Küche."
+    )
+    assert kitchen.said == ["Ich soll sagen, dass das Essen fertig ist."] and not bath.said
+    assert await house.say("Durchsage: Wir fahren los", "Bad") == "Okay, ich sage es durch: Küche."
+    assert kitchen.said[-1] == "Wir fahren los." and not bath.said
+    assert "keinen Lautsprecher" in str(await house.say("Sag im Keller, dass Licht an ist"))
+    assert await house.say("Mach eine Durchsage") == "Was soll ich durchsagen?"
+    await house.say("Der Kuchen ist fertig")
+    assert bath.said == ["Der Kuchen ist fertig."]
+
+
+async def test_do_not_disturb(house: House) -> None:
+    kitchen, bath = house.echo("Küche"), house.echo("Bad")
+    assert "bis heute um 16 Uhr" in str(await house.say("Nicht stören bis 16 Uhr", "Bad"))
+    await house.state.announce("Hallo")
+    await asyncio.gather(*house.state.tasks)
+    assert kitchen.said == ["Hallo"] and not bath.said
+    house.time.now += 3 * 3600
+    await house.state.announce("Hallo", "Bad")
+    await asyncio.gather(*house.state.tasks)
+    assert bath.said == ["Hallo"]
+    await house.say("Nicht stören")
+    assert not (await house.say("Durchsage: Test") or "").startswith("Okay")
+    assert await house.say("Nicht stören aus") == "Okay, „Nicht stören“ ist aus."
+    assert not house.cat.house.quiet
+
+
+async def test_announce_never_waits_for_the_conversation(house: House) -> None:
+    """Die Sprachausgabe ist während eines Gesprächs belegt: Warten hieße Stillstand."""
+    echo = house.echo("Küche")
+    busy = asyncio.Event()
+
+    async def blocked(text: str) -> bool:
+        return await busy.wait()
+
+    echo.announce = blocked  # type: ignore[method-assign]
+    reply = await asyncio.wait_for(house.cat.intercept("Durchsage: Hallo", "chat", None), 1)
+    assert reply
+    busy.set()
+
+
+async def test_volume(house: House) -> None:
+    assert "verbundenen Echo" in str(await house.say("Lauter"))
+    echo = house.echo("Küche")
+    assert await house.say("Mach mal lauter") == "Okay, Lautstärke 6."
+    assert await house.say("leiser", "Küche") == "Okay, Lautstärke 5."
+    assert await house.say("Stell die Lautstärke auf 30 Prozent") == "Okay, Lautstärke 3."
+    assert await house.say("Lautstärke 7") == "Okay, Lautstärke 7."
+    assert echo.volume == 0.7
+    await house.say("Stumm")
+    await house.say("Ton an")
+    assert echo.did("media") == [("mute",), ("unmute",)]
+
+
+async def test_repeat(house: House) -> None:
+    house.state.chat.append(ChatMessage(id="1", role="assistant", text="42 Grad.", ts=0))
+    assert await house.say("Was hast du gesagt?") == "42 Grad."
+
+
+async def test_radio_and_sleep_timer(house: House, tmp_path: Path) -> None:
+    echo = house.echo("Küche")
+    assert "CAT_RADIO=true" in str(await house.say("Spiel Radio Bremen"))
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.params["name"])
+        return httpx.Response(
+            200,
+            json=[
+                {"name": "Best of 80s", "url_resolved": "https://x/80"},
+                {"name": "NDR 2", "url_resolved": "https://x/ndr2.mp3"},
+            ],
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        house.cat.house.radio = Radio(tmp_path / "radio.yaml", "https://suche", client)
+        assert await house.say("Spiel NDR zwei") == "Okay, NDR 2."
+        assert asked == ["ndr 2"] and echo.did("play_url") == [("https://x/ndr2.mp3",)]
+        assert await house.say("Spiel ein Quiz") is None
+        assert asked == ["ndr 2"]  # Beliebiges geht nicht an die Sendersuche
+        assert await house.say("Mach das Radio in 30 Minuten aus") == (
+            "Okay, in 30 Minuten ist es still."
+        )
+        await house.pass_time(1801)
+        assert echo.did("media")[-1] == ("stop",)
+        assert await house.say("Radio an") == "Okay, NDR 2."
+        assert await house.say("Stopp") == "Okay."
+        (tmp_path / "radio.yaml").write_text(
+            "Omas Sender: https://oma/live.mp3\n", encoding="utf-8"
+        )
+        assert await house.say("Spiel Omas Sender") == "Okay, Omas Sender."
+
+
+async def test_noise(house: House) -> None:
+    echo = house.echo("Schlafzimmer")
+    assert await house.say("Spiel Regengeräusche") == "Okay."
+    assert echo.did("choose") == [("noise_layer_1", "Rain")]
+    await house.say("Mach die Geräusche aus")
+    assert echo.did("choose")[-1] == ("noise_layer_1", "None")
+
+
+async def test_devices_with_the_same_name_come_first(house: House) -> None:
+    house.echo("Küche")
+    specs = [
+        DeviceSpec(id=n, backend="openhab", item=n, name=name, room="Garten", type="switch")
+        for n, name in (("a", "Bewässerung Timer"), ("b", "Radio Küche"))
+    ]
+    house.state.devices.set_discovered(specs)
+    assert await house.say("Schalte den Bewässerung-Timer aus") is None
+    assert await house.say("Mach das Radio an") is None
+    assert await house.say("Stell einen Timer auf 5 Minuten") == "Timer läuft, 5 Minuten."
+
+
+async def test_device_error_becomes_an_answer(house: House) -> None:
+    echo = house.echo("Küche")
+
+    def fail(*_: Any) -> None:
+        raise EntityError("Das kann dieses Gerät nicht.")
+
+    echo.choose = fail  # type: ignore[method-assign]
+    assert await house.say("Spiel Meeresrauschen") == "Das kann dieses Gerät nicht."
+
+
+# --- Auskünfte ---
+
+
+@pytest.mark.parametrize(
+    ("text", "part"),
+    [
+        ("Wie spät ist es", "14:00 Uhr"),
+        ("Welcher Tag ist heute", "Mittwoch"),
+        ("Wie viele Tage sind es bis Silvester", "8 Tage"),
+        ("Wann ist Ostern", "28. März"),
+        ("Was ist 12 mal 7", "84"),
+        ("Was sind 20 Prozent von 80", "16"),
+        ("Wie viel sind 5 Meilen in Kilometern", "8,05"),
+    ],
+)
+def test_quick(text: str, part: str) -> None:
+    assert part in str(quick.answer(text, NOW))
+
+
+def test_quick_does_not_compute_huge_powers() -> None:
+    started = time.perf_counter()
+    quick.answer("Was ist 9 hoch 9 hoch 9 hoch 9", NOW)
+    quick.answer("Was ist 1 geteilt durch 0", NOW)
+    assert time.perf_counter() - started < 0.5
+
+
+WEATHER = {
+    "temperature": 4.2,
+    "label": "Bedeckt",
+    "days": [
+        {
+            "date": f"2026-12-{23 + i}",
+            "tmax": 6 + i,
+            "tmin": 1,
+            "code": 61 if i == 1 else 3,
+            "rain": 80 if i == 1 else 5,
+            "sunrise": f"2026-12-{23 + i}T08:20",
+            "sunset": f"2026-12-{23 + i}T15:55",
+        }
+        for i in range(7)
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("text", "part"),
+    [
+        ("Wie wird das Wetter morgen", "Morgen wird es"),
+        ("Regnet es morgen", "Morgen wahrscheinlich ja"),
+        ("Brauche ich heute einen Schirm", "Nein, eher nicht"),
+        ("Wann geht die Sonne unter", "15:55 Uhr"),
+        ("Wie wird das Wetter am Wochenende", "Am Samstag"),
+        ("Wie ist das Wetter", "Gerade sind es 4 Grad"),
+        ("Wie wird das Wetter am 20. Januar", "nächsten 7 Tage"),
+    ],
+)
+def test_weather(text: str, part: str) -> None:
+    when = weather_talk.asks_weather(text, NOW)
+    assert when is not None
+    assert part in weather_talk.answer(text, when, WEATHER, NOW)
+
+
+async def test_news(house: House) -> None:
+    assert "CAT_NEWS=true" in str(await house.say("Was gibt es Neues?"))
+    feed = "<rss><channel><title>x</title><item><title>Eins</title></item><item><title>Zwei?</title></item></channel></rss>"
+    answers = iter([httpx.Response(200, text=feed), httpx.Response(500)])
+    transport = httpx.MockTransport(lambda _: next(answers))
+    async with httpx.AsyncClient(transport=transport) as client:
+        house.cat.news = News("https://nachrichten", client)
+        assert await house.say("Lies die Nachrichten vor") == "Die Schlagzeilen: Eins. Zwei?"
+        assert await house.say("Nachrichten") == "Die Schlagzeilen: Eins. Zwei?"  # aus dem Cache
+        house.cat.news = News("https://nachrichten", client)
+        assert "nicht erreichbar" in str(await house.say("Nachrichten"))
+
+
+# --- Kalender ---
+
+ICS = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+DTSTART;TZID=Europe/Berlin:20261224T100000
+DTEND;TZID=Europe/Berlin:20261224T110000
+SUMMARY:Zahnarzt\\, Dr. M
+ üller
+BEGIN:VALARM
+SUMMARY:nicht das
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20261224
+DTEND;VALUE=DATE:20261225
+SUMMARY:Heiligabend
+END:VEVENT
+END:VCALENDAR"""
+COLLECTIONS = """<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+<d:response><d:href>/dav/me/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>
+<d:response><d:href>/dav/me/personal/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set></d:prop></d:propstat></d:response>
+</d:multistatus>"""
+
+
+async def test_calendar(house: House) -> None:
+    assert "kein Kalender eingerichtet" in str(await house.say("Welche Termine habe ich morgen?"))
+    sent: list[httpx.Request] = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        if request.method == "PROPFIND":
+            return httpx.Response(207, text=COLLECTIONS)
+        if request.method == "REPORT":
+            data = ICS.replace("&", "&amp;")
+            return httpx.Response(
+                207,
+                text=f'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>{data}</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>',
+            )
+        return httpx.Response(201)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(server)) as client:
+        calendar = caldav.Calendar("https://wolke/dav/me", "u", "p", ZONE, client)
+        house.cat.calendar = calendar
+        assert await house.say("Welche Termine habe ich morgen?") == (
+            "Morgen steht an: ganztägig Heiligabend; um 10 Uhr Zahnarzt, Dr. Müller."
+        )
+        assert "nur lesen" in str(
+            await house.say("Trag morgen um 15 Uhr Friseur in den Kalender ein")
+        )
+        assert not [r for r in sent if r.method == "PUT"]
+        calendar.writable = True
+        assert await house.say("Trag morgen um 15 Uhr Friseur in den Kalender ein") == (
+            "Okay, Friseur steht morgen um 15 Uhr im Kalender."
+        )
+        put = sent[-1]
+        assert (
+            put.url.path.startswith("/dav/me/personal/")
+            and b"DTSTART:20261224T140000Z" in put.content
+        )
+
+
+async def test_briefing(house: House) -> None:
+    await house.say("Setz Fenster putzen auf die Aufgabenliste")
+    await house.say("Erinnere mich um 18 Uhr an die Tonne")
+    assert await house.say("Was steht heute an?") == (
+        "Heute ist Mittwoch, der 23. Dezember. Heute um 18 Uhr: Tonne. "
+        "Auf der Aufgabenliste steht eine Aufgabe: Fenster putzen."
+    )
+
+
+# --- Dialog, Werkzeug, Schnittstelle ---
+
+
+async def test_dialog_answers_without_the_model(house: House) -> None:
+    spoken: list[str] = []
+
+    async def on_delta(text: str) -> None:
+        spoken.append(text)
+
+    reply = await handle_user_text(
+        house.state, "Stell einen Timer auf 3 Minuten", on_delta=on_delta
+    )
+    assert reply.text == "Timer läuft, 3 Minuten." and spoken == [reply.text]
+    assert reply.fastpath
+
+
+async def test_failure_is_not_passed_to_the_model(
+    house: House, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*_: Any, **__: Any) -> None:
+        raise RuntimeError("kaputt")
+
+    monkeypatch.setattr(house.clock, "add", broken)
+    assert "nicht geklappt" in str(await house.say("Stell einen Timer auf 3 Minuten"))
+
+
+async def test_tool(house: House) -> None:
+    async def emit(_: Any) -> None: ...
+
+    ctx = ToolContext(emit=emit, stage=StageStore())
+    tool = house.cat.tool()
+    await house.cat.intercept("irgendwas", "kueche", "Küche")
+    assert await tool.handler({"command": "Timer 5 Minuten"}, ctx) == "Timer läuft, 5 Minuten."
+    assert ctx.final_replies and house.clock.entries[0].room == "Küche"
+    with pytest.raises(ToolError):
+        await tool.handler({"command": "Bau ein Haus"}, ctx)
+
+
+def test_api(authed: Any) -> None:
+    cat = authed.app.state.cat
+    assert not cat.widgets  # leere Karten erscheinen nicht
+    body = {"list": "Einkaufsliste", "item": "Milch"}
+    assert authed.post("/api/assistant/lists/add", json=body).status_code == 200
+    assert cat.widgets["lists"].data["lists"] == [{"name": "Einkaufsliste", "items": ["Milch"]}]
+    assert authed.post("/api/assistant/lists/remove", json=body).status_code == 200
+    assert authed.post("/api/assistant/lists/remove", json=body).status_code == 404
+    assert authed.delete("/api/assistant/clock/nix").status_code == 404
+    assert authed.post("/api/assistant/silence").json() == {"ok": True}
+    foreign = {"Origin": "https://boese.example"}
+    assert authed.post("/api/assistant/silence", headers=foreign).status_code == 403
+
+
+def test_api_needs_login(client: Any) -> None:
+    assert client.post("/api/assistant/silence").status_code == 401
+
+
+def test_speaker_is_hashable() -> None:
+    async def say(_: str) -> bool:
+        return True
+
+    assert len({Speaker("a", "a", "b", say)}) == 1

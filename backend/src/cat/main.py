@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from cat import (
     __version__,
     api_admin,
+    api_assistant,
     api_esphome,
     api_files,
     api_fillers,
@@ -154,7 +155,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.voice:
         state.voice = build_engine(settings, state.devices)
 
-    hub = EsphomeHub(state) if settings.esphome else None
+    hub = state.esphome = EsphomeHub(state) if settings.esphome else None
 
     async def publish(update: WidgetUpdate) -> None:
         state.widgets[update.id] = update
@@ -166,7 +167,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     state.widget_refresher = plugins.refresh
     state.plugins = plugins
     if settings.responder == "agent":
-        state.responder = build_responder(state, extra_tools=plugins.tools())
+        extra = [*plugins.tools(), *([state.assistant.tool()] if settings.assistant else [])]
+        state.responder = build_responder(state, extra_tools=extra)
 
     lan_policy = (
         LanPolicy(split_list(settings.lan_trusted_hosts), split_list(settings.lan_trusted_ips))
@@ -180,6 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             asyncio.create_task(lan_policy.run()) if lan_policy and lan_policy.hosts else None
         )
         await plugins.start()
+        await state.assistant.start()  # vor den Satelliten: Sie bekommen beim Verbinden die Timer
         if hub:
             await hub.start()
         summary_task = _start_summaries(state)
@@ -206,6 +209,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 reflect_task.cancel()
             if hub:
                 await hub.stop()
+            await state.assistant.stop()
             await plugins.stop()
 
     app = FastAPI(title="Cat", version=__version__, lifespan=lifespan)
@@ -230,6 +234,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_esphome.audio_router)
     app.include_router(api_esphome.router)
     app.include_router(api_files.router)
+    app.include_router(api_assistant.router)
     app.include_router(api_learned.router)
     app.include_router(api_fillers.router)
     app.include_router(api_memory.router)

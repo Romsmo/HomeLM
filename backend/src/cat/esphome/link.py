@@ -14,15 +14,19 @@ from aioesphomeapi import (
     EntityInfo,
     EntityState,
     InvalidEncryptionKeyAPIError,
+    MediaPlayerCommand,
+    MediaPlayerEntityState,
+    MediaPlayerInfo,
     RequiresEncryptionAPIError,
     VoiceAssistantConfigurationResponse,
     VoiceAssistantEventType,
     VoiceAssistantFeature,
+    VoiceAssistantTimerEventType,
 )
 
 from cat.dialog import handle_user_text
 from cat.esphome.audio import AudioShelf, ReplyStream, paced_chunks
-from cat.esphome.entities import KINDS, EntityError, command, describe, entity_key
+from cat.esphome.entities import KINDS, DeviceOffline, EntityError, command, describe, entity_key
 from cat.esphome.store import EsphomeDevice
 from cat.esphome.turn import Turn
 from cat.state import AppState
@@ -35,10 +39,6 @@ log = logging.getLogger("cat.esphome")
 RETRY_MIN_S = 2.0
 RETRY_MAX_S = 60.0
 CONFIG_TIMEOUT_S = 10.0
-
-
-class DeviceOffline(RuntimeError):
-    """Das Gerät ist gerade nicht verbunden oder antwortet nicht (Text für den Nutzer)."""
 
 
 def _reason(exc: BaseException) -> str:
@@ -135,6 +135,7 @@ class DeviceLink:
             )
             self._wake = await client.get_voice_assistant_configuration(CONFIG_TIMEOUT_S)
             self.since, self.error = time.time(), None
+            self._state.assistant.clock.resend(self, self.device.room)
             log.info("Satellit %s (Raum %s) verbunden", self.device.id, self.device.room)
             yield gone
         finally:
@@ -270,7 +271,12 @@ class DeviceLink:
     # --- Verwaltung ---
 
     def _on_state(self, state: EntityState) -> None:
-        self._states[entity_key(state)] = state
+        key = entity_key(state)
+        before = getattr(self._states.get(key), "state", None)
+        self._states[key] = state
+        info = self._entities.get(key)
+        if info and info.object_id == "sounding" and before and not getattr(state, "state", None):
+            self._spawn(self._state.assistant.clock.device_quiet(self.device.id))
 
     def _online(self) -> APIClient:
         if self._client is None:
@@ -314,6 +320,80 @@ class DeviceLink:
         except APIConnectionError as exc:
             raise DeviceOffline("Das Gerät antwortet nicht.") from exc
         return info.name
+
+    # --- Alltagsfunktionen (cat/assistant) ---
+
+    @property
+    def connected(self) -> bool:
+        return self._client is not None
+
+    def _timer(
+        self, event: str, timer_id: str, name: str, total: float, left: float, active: bool
+    ) -> None:
+        if self._client is None:
+            return
+        kind = VoiceAssistantTimerEventType[f"VOICE_ASSISTANT_TIMER_{event}"]
+        try:
+            self._client.send_voice_assistant_timer_event(
+                kind, timer_id, name, round(total), round(left), active
+            )
+        except APIConnectionError:
+            log.debug("Satellit %s: Timer-Ereignis nicht zugestellt", self.device.id)
+
+    def show_timer(self, timer_id: str, name: str, total: float, left: float, active: bool) -> None:
+        """Zeigt einen laufenden Timer am Lichtring (oder bringt ihn auf den neuen Stand)."""
+        self._timer("STARTED", timer_id, name, total, left, active)
+
+    def cancel_timer(self, timer_id: str) -> None:
+        self._timer("CANCELLED", timer_id, "", 0, 0, False)
+
+    def finish_timer(self, timer_id: str, name: str) -> None:
+        """Das Gerät klingelt, bis dort jemand "Stopp" sagt oder die Taste drückt."""
+        self._timer("FINISHED", timer_id, name, 0, 0, False)
+
+    def press(self, object_id: str) -> bool:
+        for info in self._entities.values():
+            if info.object_id == object_id and self._client is not None:
+                command(self._client, info, None)()
+                return True
+        return False
+
+    def choose(self, object_id: str, option: str) -> None:
+        """Stellt eine Auswahl ein, z. B. das Hintergrundgeräusch."""
+        for info in self._entities.values():
+            if info.object_id == object_id:
+                command(self._online(), info, option)()
+                return
+        raise EntityError("Das kann dieses Gerät nicht.")
+
+    def _player(self) -> tuple[APIClient, MediaPlayerInfo, MediaPlayerEntityState | None]:
+        client = self._online()
+        for key, info in self._entities.items():
+            if isinstance(info, MediaPlayerInfo):
+                state = self._states.get(key)
+                return client, info, state if isinstance(state, MediaPlayerEntityState) else None
+        raise DeviceOffline("Dieses Gerät hat keinen Lautsprecher, den ich steuern kann.")
+
+    @property
+    def volume(self) -> float | None:
+        _, _, state = self._player()
+        return state.volume if state else None
+
+    def set_volume(self, volume: float) -> None:
+        client, info, _ = self._player()
+        level = min(1.0, max(0.0, volume))
+        client.media_player_command(info.key, volume=level, device_id=info.device_id)
+
+    def media(self, action: str) -> None:
+        """play, pause, stop, mute oder unmute."""
+        client, info, _ = self._player()
+        client.media_player_command(
+            info.key, command=MediaPlayerCommand[action.upper()], device_id=info.device_id
+        )
+
+    def play_url(self, url: str) -> None:
+        client, info, _ = self._player()
+        client.media_player_command(info.key, media_url=url, device_id=info.device_id)
 
     async def set_wake_words(self, active: list[str]) -> None:
         client = self._online()
