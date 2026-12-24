@@ -898,3 +898,24 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - **Nicht geprüft:** die Seite im Browser auf dem Server, Reparaturen an echten Daten.
 
 **Rollback:** Älteres Image starten. `data/cat.log` und `data/doctor-chat.json` stören es nicht.
+
+## Phase 41: Drei Stufen, erste Stufe so umfangreich wie Alexa (2026-12-24)
+
+**Auftrag:** Alle Alexa-Befehle zusammentragen, die erste Stufe ohne KI mindestens gleichwertig machen, danach lokales Modell und Claude, alles in einem Chat mit gemeinsamem Kontext.
+
+**Gebaut:** Paket `reflex/`, Farben und relative Befehle für Geräte, Rückfragen, mehrere Befehle in einem Satz, Verlauf für Stufe 2 und 3, vorgezogene Texterkennung. Plan, Aufbau, Messung: `docs/reflex.md`. Alle Befehle: `docs/befehle.md`.
+
+**Entscheidungen**
+- Bausteine statt Satzliste, und nichts Statistisches: Dafür fehlen Trainingsdaten, und ein falsch geratener Schaltbefehl ist schlimmer als ein paar Sekunden Modell.
+- "Mach das Licht an" ohne Raum fragt nach, statt das Modell raten zu lassen. "Rollos runter" meint alle.
+- Schaltbefehle warten nicht mehr auf die Rückmeldung des Geräts. Meldet openHAB beim Senden einen Fehler, sagt Cat das weiterhin sofort.
+- Keine neuen Abhängigkeiten.
+
+**Abnahme**
+- Katalog: 348 von 360 Sätzen auf der erwarteten Stufe (vorher 200), der Rest braucht Musikanlage oder gelernte Stimmen. Der Katalog läuft als Test mit.
+- Stufe 1 in der Bauumgebung mit 190 Geräten: 1 bis 11 ms.
+- **Nicht geprüft:** echte Geräte (auch Farben an echten Lampen), echte Sprache, Tempo auf dem Server, Antwortqualität des lokalen Modells mit dem längeren Verlauf.
+
+**Offen:** Heißt "Markisen schließen" einfahren oder ausfahren? Cat fährt sie bis zur Antwort aus wie bisher (Befehl "runter").
+
+**Rollback:** Älteres Image starten, Daten bleiben verträglich. Einzeln: `CAT_VOICE_EARLY=false`, Bereiche unter Quick-Response abschalten.

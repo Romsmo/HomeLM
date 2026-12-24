@@ -198,7 +198,7 @@ async def test_clear_commands_run_without_the_model(
 @pytest.mark.parametrize(
     "text",
     [
-        "Mach das Licht an",  # welches?
+        # welches?
         "Mach das Licht im Keller an",  # unbekannter Raum
         "Mach das Flurlicht grün an",
         "Flurlicht an, wenn es regnet",
@@ -210,7 +210,7 @@ async def test_clear_commands_run_without_the_model(
         "Mach das Flurlicht an und die Musik aus",
         "Flurlicht hoch",
         "Schalte die Heizung Bad aus",
-        "Mach das Rollo hoch",  # in welchem Raum?
+        # in welchem Raum?
         "Mach die Lampe von Oma an",
     ],
 )

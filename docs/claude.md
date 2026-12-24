@@ -6,7 +6,7 @@ Cat beantwortet **alles selbst mit dem lokalen Modell** (Ollama auf dem Server, 
 Eingabe (Chat, Sprache, Satellit)
    |
    v
-Gelernter Kurzbefehl (ohne LLM, ohne Internet)  --- bekannt? ---> Antwort
+Stufe 1: feste Befehle (docs/reflex.md, ohne Internet)  --- verstanden? ---> Antwort
    |
    v
 Lokales Modell (Ollama, Werkzeuge: Geräte, Gedächtnis, Stage, Rechnen)  --- antwortet ---> Antwort

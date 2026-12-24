@@ -1,6 +1,6 @@
 # Quick-Response: sofort reagieren, ohne KI
 
-Cat antwortet in drei Stufen:
+Cat antwortet in drei Stufen (Aufbau: `docs/reflex.md`, alle Befehle: `docs/befehle.md`):
 
 1. **Quick-Response:** feste Sätze und klar erkannte Befehle. Die Aktion läuft sofort, ohne Modell und ohne Internet.
 2. **Lokales Modell**, wenn Stufe 1 den Satz nicht vollständig versteht.
@@ -26,9 +26,9 @@ Ein Eintrag besteht aus Sätzen, Antworten und, wenn du willst, Aktionen (diesel
 
 ## Eingebaut
 
-Geräte schalten ("Mach das Licht in der Küche aus", "Rollo Büro auf 50 Prozent", "Alle Lichter aus"), Zustände abfragen, Uhrzeit, Rechnen, Wetter, Timer, Listen, Durchsagen, Szenarien, Rückgängig. Manche Bereiche lassen sich abschalten, dann übernimmt die KI. Zeiten, Listen und Rückgängig bleiben fest, weil sie stimmen müssen.
+Alle Befehle mit Beispielen: `docs/befehle.md`. Geräte schalten ("Mach das Licht in der Küche aus", "Rollo Büro auf 50 Prozent", "Alle Lichter aus"), Zustände abfragen, Uhrzeit, Rechnen, Wetter, Timer, Listen, Durchsagen, Szenarien, Rückgängig. Manche Bereiche lassen sich abschalten, dann übernimmt die KI. Zeiten, Listen und Rückgängig bleiben fest, weil sie stimmen müssen.
 
-Bei Geräten gilt: Jedes Wort muss verstanden sein. Bleibt etwas übrig ("wenn es regnet"), oder kommen mehrere Geräte infrage, entscheidet das Modell. Türen, Schlösser und Garagen schaltet dieser Weg nie.
+Bei Geräten gilt: Jedes Wort muss verstanden sein. Bleibt etwas übrig ("wenn es regnet"), entscheidet das Modell. Kommen mehrere Lampen, Rollläden oder Heizungen infrage, fragt Cat, welche gemeint ist. Türen, Schlösser und Garagen schaltet dieser Weg nie.
 
 ## Natürlich klingende Antworten
 
@@ -45,7 +45,7 @@ Jede Nachricht zählt als eine Frage im Tageslimit. Claude bekommt dieses Gespr�
 | Datei in `backend/src/cat/quick/` | Aufgabe |
 |---|---|
 | `patterns.py` | Satzmuster lesen und vergleichen |
-| `house.py` | Geräte schalten und abfragen |
+| `house.py`, `wording.py` | Geräte schalten und abfragen, Umschreibungen vereinfachen |
 | `replies.py` | Antworten abwechseln, neue prüfen und dazuschreiben |
 | `check.py` | prüft einen Eintrag vor dem Speichern |
 | `coach.py`, `prompts.py` | Chat mit Claude |

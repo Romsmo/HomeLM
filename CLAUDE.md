@@ -8,7 +8,7 @@ Bei Widersprüchen gilt diese Datei vor `cat-plan.md` und `phase-prompts.md`. Ab
 - **Deployment** nach `/srv/homelm` als eigener Compose-Stack, nicht in die bestehenden Stacks hinein (siehe unten).
 - **Lokal zuerst** (ausdrückliche Anweisung des Nutzers, 2026-10-17): Das lokale Modell (Ollama, `qwen3:4b-instruct-2507-q4_K_M`) ist Priorität 1 und beantwortet alles, was es kann. **Claude wird nur für das gefragt, was das lokale Modell nicht kann**, und zwar über das Claude-Abo des Nutzers (Claude Code CLI in einem eigenen Container, kein bezahlter API-Schlüssel). Details und Grenzen: `docs/claude.md`. Der frühere Plan (Cloud-API primär, Ollama als Fallback) gilt nur noch, wenn `CAT_LOCAL_MODEL` leer ist.
 
-- **Drei Stufen** (Anweisung des Nutzers, 2026-12-24): zuerst Quick-Response (feste Sätze, Geräte und Alltagsfunktionen ohne Modell, `docs/quick.md`), dann das lokale Modell, dann Claude. Die Aktion läuft sofort, das Modell schreibt nur im Leerlauf weitere Formulierungen und darf dabei die Aussage nicht ändern.
+- **Drei Stufen** (Anweisung des Nutzers, 2026-12-24): zuerst feste Befehle ohne Modell (Aufbau `docs/reflex.md`, eigene Sätze `docs/quick.md`, Umfang mindestens wie Alexa: `docs/befehle.md`), dann das lokale Modell, dann Claude. Alle Stufen teilen einen Chat und kennen den Verlauf. Die Aktion läuft sofort, das Modell schreibt nur im Leerlauf weitere Formulierungen und darf dabei die Aussage nicht ändern.
 
 ## 1. Arbeitsmodus: autonom, mit gezielten Rückfragen
 
@@ -98,7 +98,7 @@ Auf dem Server laufen Postgres/PostGIS mit Millionen Datensätzen, Nextcloud, Ma
 ## 7. Struktur
 
 ```
-backend/src/cat/{main.py, config.py, ws/, llm/, agent/, intents/, plugins/, voice/, memory/, stage/}
+backend/src/cat/{main.py, config.py, ws/, llm/, agent/, intents/, reflex/, quick/, plugins/, voice/, memory/, stage/}
 backend/tests/
 frontend/
 satellite/
@@ -135,7 +135,7 @@ docs/            # cat-plan.md, phase-prompts.md, PROGRESS.md, server-inventory.
 
 - Jedes Plugin liegt in `backend/src/cat/plugins/<name>/` und implementiert `plugins/base.py` (`start`, `stop`, `tools`, `widgets`, `intents`). Tools haben ein JSON-Schema, eine kurze deutsche Beschreibung und eine Risikostufe. openHAB und Home Assistant liefern Geräte im gemeinsamen Format (Name, Raum, Typ, Zustand, Risikostufe).
 - Satellit sendet 16 kHz, 16 Bit, mono PCM per WebSocket, der Server antwortet mit TTS-Chunks. Sprachantworten: 1-2 Sätze, kein Markdown.
-- Gelernte Kurzbefehle (`docs/learning.md`) laufen vor dem LLM und müssen ohne Internet funktionieren. Davor steht die Quick-Response (`docs/quick.md`, Anweisung vom 2026-12-24, ersetzt "keine vorgefertigten Befehlssätze" vom 2026-10-17). Im Zweifel gibt sie None zurück, Türen, Schlösser und Garagen schaltet ihr Geräte-Erkenner nie.
+- Gelernte Kurzbefehle (`docs/learning.md`) laufen vor dem LLM und müssen ohne Internet funktionieren. Davor steht die Quick-Response (`docs/quick.md`, Anweisung vom 2026-12-24, ersetzt "keine vorgefertigten Befehlssätze" vom 2026-10-17). Neue feste Befehle zuerst in `reflex/catalogue.yaml` eintragen (Prüfliste der Tests), dann `scripts/command_docs.py` ausführen. Im Zweifel gibt sie None zurück, Türen, Schlösser und Garagen schaltet ihr Geräte-Erkenner nie.
 
 ## 11. Stil
 

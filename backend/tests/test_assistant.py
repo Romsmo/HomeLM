@@ -798,7 +798,7 @@ WEATHER = {
 @pytest.mark.parametrize(
     ("text", "part"),
     [
-        ("Wie wird das Wetter morgen", "Morgen wird es"),
+        ("Wie wird das Wetter morgen", "Morgen gibt es leichten Regen"),
         ("Regnet es morgen", "Morgen wahrscheinlich ja"),
         ("Brauche ich heute einen Schirm", "Nein, eher nicht"),
         ("Wann geht die Sonne unter", "15:55 Uhr"),
