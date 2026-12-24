@@ -892,6 +892,6 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Abnahme**
 - Automatische Tests grün. Im Browser am PC- und Handyformat mit nachgestellter Brücke: fragen, nachsehen, übernehmen, Bericht.
-- **Nicht geprüft:** echtes Claude, Betrieb auf dem Server.
+- Erste Probe mit echtem Claude (24.12.2026, 62988d1): Statt JSON kamen als Text ausgeschriebene Werkzeugaufrufe, und Cat zeigte sie als Antwort. Seitdem weist Cat so etwas ab und fragt neu.
 
 **Rollback:** Älteres Image starten. `data/cat.log` und `data/doctor-chat.json` stören es nicht.

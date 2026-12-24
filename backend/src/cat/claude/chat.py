@@ -6,6 +6,7 @@ Eine Nachricht zählt als eine Frage im Tageslimit, egal wie viele Runden sie br
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -28,6 +29,18 @@ Status = Literal["open", "accepted", "rejected"]
 
 class ChatError(Exception):
     """Meldung an den Nutzer."""
+
+
+_MARKUP = re.compile(r"</?[a-z][\w:-]*(\s[^<>]*)?/?>", re.IGNORECASE)
+NO_TOOLS = (
+    "Du hast hier keine Werkzeuge, solche Aufrufe erreichen niemanden. Gib nur das JSON-Objekt aus."
+)
+
+
+def plain_answer(text: str) -> bool:
+    """Ein bloßer Satz statt JSON ist als Antwort brauchbar. Als Text ausgeschriebene
+    Werkzeugaufrufe (gesehen am 24.12.2026, als die CLI keine Werkzeuge hatte) sind es nicht."""
+    return bool(text.strip()) and "{" not in text and not _MARKUP.search(text)
 
 
 class Suggestion(Protocol):

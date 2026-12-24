@@ -16,7 +16,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from cat.audit import AuditLog
-from cat.claude.chat import ClaudeChat, Message, Status
+from cat.claude.chat import NO_TOOLS, ClaudeChat, Message, Status, plain_answer
 from cat.intents.text import fold
 from cat.quick.model import Draft, Entry
 from cat.quick.prompts import COACH_SYSTEM
@@ -74,9 +74,9 @@ class Coach(ClaudeChat[Proposal]):
                 return Message("error", f"Claude antwortet nicht: {result.message}")
             data = read_json(result.text)
             if data is None:
-                if "{" not in result.text:  # eine Rückfrage als bloßer Text ist auch gut
+                if plain_answer(result.text):  # eine Rückfrage als bloßer Text ist auch gut
                     return Message("claude", result.text[:3000])
-                error = "Das war kein gültiges JSON-Objekt."
+                error = f"Das war kein gültiges JSON-Objekt. {NO_TOOLS}"
             else:
                 try:
                     proposal = await self._read(data)

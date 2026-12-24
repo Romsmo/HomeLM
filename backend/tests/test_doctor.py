@@ -162,6 +162,15 @@ async def test_a_failing_step_stops_and_is_reported(
     assert "Platte voll" in message.proposal.results[0][1]
 
 
+async def test_written_tool_calls_are_not_an_answer(tmp_path: Path) -> None:
+    junk = '<invoke name="x"></invoke>\n' * 6
+    env = Env(tmp_path, ok(junk), said(antwort="Jetzt richtig."))
+    assert (await env.ask()).text == "Jetzt richtig."
+    assert "keine Werkzeuge" in env.claude.prompts[1] and "<invoke" not in env.claude.prompts[1]
+    plain = Env(tmp_path / "b", ok("Welche Lampe meinst du?"))
+    assert (await plain.ask()).text == "Welche Lampe meinst du?"
+
+
 async def test_errors_and_limits_are_honest(tmp_path: Path) -> None:
     env = Env(tmp_path, fail("limit", "Das Abo-Limit ist erreicht."))
     message = await env.ask()

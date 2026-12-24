@@ -40,7 +40,7 @@ class Backend:
 
 def make(tmp_path: Path, **kwargs: Any) -> TestClient:
     config = tmp_path / "config"
-    config.mkdir(exist_ok=True)
+    config.mkdir(parents=True, exist_ok=True)
     (config / "devices.yaml").write_text(DEVICES, encoding="utf-8")
     values: dict[str, Any] = {"device_control": "full", **kwargs}
     settings = Settings(
