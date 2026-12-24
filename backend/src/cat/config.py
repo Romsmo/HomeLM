@@ -5,6 +5,11 @@ from typing import Literal
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+SupertonicVoice = Literal[
+    "frau-1", "frau-2", "frau-3", "frau-4", "frau-5",
+    "mann-1", "mann-2", "mann-3", "mann-4", "mann-5",
+]  # fmt: skip
+
 
 class Settings(BaseSettings):
     """Konfiguration aus Umgebungsvariablen bzw. .env (Prefix CAT_)."""
@@ -106,11 +111,16 @@ class Settings(BaseSettings):
     summarize_sessions: bool = True
     # Code-Sandbox (Phase 9): Tool run_python, Container homelm-sandbox ohne Netzwerk.
     sandbox: bool = True
-    # Sprache (Phase 6): STT faster-whisper, TTS Piper, VAD Silero. Modelle in data/models.
+    # Sprache (Phase 6): STT faster-whisper, TTS Supertonic oder Piper, VAD Silero.
+    # Modelle in data/models.
     voice: bool = False
     stt_model: str = "small"  # small (Standard, nach Messung) oder base, siehe docs/voice.md
     stt_compute: str = "int8"
     stt_threads: int = 4
+    # Stimme: supertonic klingt natürlicher, piper antwortet schneller und ist immer der Ersatz.
+    tts_engine: Literal["supertonic", "piper"] = "supertonic"
+    supertonic_voice: SupertonicVoice = "mann-2"
+    tts_threads: int = 3  # Rechenthreads für Supertonic
     tts_voice: str = "de_DE-thorsten-medium"
     vad_silence_s: float = 1.1  # Pause bis zum Ende der Äußerung
     # Aktivierungsphrasen für das Browser-Mikrofon (voice/wake.py): ohne sie antwortet Cat nicht.

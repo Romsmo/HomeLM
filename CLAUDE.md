@@ -90,7 +90,7 @@ Auf dem Server laufen Postgres/PostGIS mit Millionen Datensätzen, Nextcloud, Ma
 
 - Backend: Python 3.12, FastAPI, asyncio, Pydantic v2, `uv`, `pytest`, `ruff`.
 - Frontend: Vite, React, TypeScript (strict), Tailwind, `vitest`.
-- Voice: faster-whisper (STT), Piper (TTS), Silero VAD, openWakeWord (Satellit).
+- Voice: faster-whisper (STT), Supertonic und als Ersatz Piper (TTS), Silero VAD, openWakeWord (Satellit).
 - LLM: eigene Schnittstelle in `backend/src/cat/llm/` mit `OllamaProvider` (lokal, native API) und `LiteLLMProvider` (alter Cloud-Modus); Claude über `backend/src/cat/claude/` und den Container `claude-bridge/`.
 - Daten: SQLite und Markdown in `data/` (gitignored, auf dem Server in `/srv/homelm/data`).
 - Deployment: Docker Compose in `/srv/homelm`.

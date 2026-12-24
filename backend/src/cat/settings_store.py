@@ -120,9 +120,29 @@ FIELDS: tuple[Field, ...] = (
         options=(("small", "small"), ("base", "base")),
     ),
     Field(
+        "tts_engine",
+        "Sprache",
+        "Sprachausgabe",
+        "Supertonic klingt natürlicher, Piper antwortet schneller. Fällt Supertonic aus, spricht "
+        "Piper.",
+        "choice",
+        options=(("supertonic", "Supertonic"), ("piper", "Piper")),
+    ),
+    Field(
+        "supertonic_voice",
+        "Sprache",
+        "Supertonic-Stimme",
+        "Wer spricht, wenn Supertonic gewählt ist.",
+        "choice",
+        live=True,
+        options=tuple(
+            (f"{kind.lower()}-{n}", f"{kind} {n}") for kind in ("Frau", "Mann") for n in range(1, 6)
+        ),
+    ),
+    Field(
         "tts_voice",
         "Sprache",
-        "Stimme",
+        "Piper-Stimme",
         "Name einer Piper-Stimme. Eine neue Stimme lädt Cat beim Neustart herunter.",
         "text",
         max=60,
