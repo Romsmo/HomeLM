@@ -11,8 +11,9 @@ from pathlib import Path
 
 page = Path(sys.argv[1])
 s = page.read_text(encoding="utf-8")
-if "holdMic" in s:
-    sys.exit("schon umgebaut")
+backup = page.with_name("index.html.orig")
+if "holdMic" in s:  # frühere Fassung: vom Original aus neu umbauen
+    s = backup.read_text(encoding="utf-8")
 
 def sub(old, new):
     global s
@@ -24,11 +25,19 @@ sub("const lastSpeaker = { get()", '''// Push to talk: the mic stays open while 
 const holdMic = { ctx: null, stream: null, ring: [], take: null, onLevel: null, idle: 0,
   async open() {
     if (this.ctx) return;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+    let stream = await navigator.mediaDevices.getUserMedia({ audio: raw });
+    // Windows may hand out a silent virtual device: take the FIFINE when it is there
+    const want = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === "audioinput" && /fifine/i.test(d.label));
+    if (want && !/fifine/i.test(stream.getAudioTracks()[0].label)) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { ...raw, deviceId: { exact: want.deviceId } } });
+    }
+    this.label = stream.getAudioTracks()[0].label || "unbekannt";
     const ctx = new AudioContext(), url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
     try { await ctx.audioWorklet.addModule(url); } catch (e) { stream.getTracks().forEach(t => t.stop()); ctx.close(); throw e; } finally { URL.revokeObjectURL(url); }
     const node = new AudioWorkletNode(ctx, "tap"); ctx.createMediaStreamSource(stream).connect(node);
-    this.ctx = ctx; this.stream = stream; this.ring = []; let kept = 0, acc = 0, accN = 0;
+    await ctx.resume(); this.ctx = ctx; this.stream = stream; this.ring = []; let kept = 0, acc = 0, accN = 0;
     node.port.onmessage = e => {
       const c = e.data; for (const x of c) acc += x * x; accN += c.length;
       if (accN >= ctx.sampleRate * 0.03) { this.onLevel?.(Math.sqrt(acc / accN)); acc = accN = 0; }
@@ -66,7 +75,7 @@ sub("  const foldersPane = () =>", '''  // push to talk; saving runs behind it, 
     const n = rec.pos.takes.length + 1 + waiting; if (!$("#saywhat")) return;
     $("#takeno").textContent = `Aufnahme ${n}`; $("#saywhat").textContent = `Sag "${p.phrase}": ${PROMPTS_DE[(n - 1) % PROMPTS.length]}.`;
   };
-  const hint = t => { if ($("#rechint")) $("#rechint").textContent = t; };
+  const hint = (t, bad = false) => { const el = $("#rechint"); if (el) { el.textContent = holdMic.label ? `${t} (Mikrofon: ${holdMic.label})` : t; el.style.cssText = bad ? "color:#ff6b6b;font-size:18px;font-weight:600" : ""; } };
   const holdDown = async () => {
     down = true; if (holding || busy) return; holding = busy = true; released = false; err();
     try {
@@ -78,9 +87,9 @@ sub("  const foldersPane = () =>", '''  // push to talk; saving runs behind it, 
       holdMic.start(); $("#mic")?.classList.add("on"); hint("Aufnahme läuft, jetzt sprechen…");
       const t0 = Date.now(); while (!released && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 20));
       const long = Date.now() - t0 >= 350, audio = await holdMic.stop();
-      if (!long) { hint("Zu kurz: gedrückt halten, bis du fertig gesprochen hast."); return; }
+      if (!long) { hint("Zu kurz: gedrückt halten, bis du fertig gesprochen hast.", true); return; }
       let peak = 0; for (const x of audio) peak = Math.max(peak, Math.abs(x));
-      if (peak < 0.006) { hint("Nichts gehört: Ist das richtige Mikrofon gewählt und eingeschaltet?"); return; }
+      if (peak < 0.006) { hint("NICHT gespeichert, es war nichts zu hören. Ist das richtige Mikrofon gewählt und eingeschaltet?", true); return; }
       const n = rec.pos.takes.length + 1 + waiting; waiting++;
       hint(peak > 0.99 ? "Gespeichert, aber übersteuert: etwas weiter weg vom Mikrofon." : "Gespeichert. Gleich die nächste.");
       saving = saving.then(async () => {
@@ -106,7 +115,6 @@ sub("  const foldersPane = () =>", '''  // push to talk; saving runs behind it, 
 sub('if ($("#mic")) $("#mic").onclick = () => take("pos");',
     'if ($("#mic")) { $("#mic").onpointerdown = e => { if (e.button === 0) holdDown(); }; $("#mic").oncontextmenu = e => e.preventDefault(); }')
 
-backup = page.with_name("index.html.orig")
 if not backup.exists():
     shutil.copy2(page, backup)
 page.write_text(s, encoding="utf-8")
