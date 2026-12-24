@@ -3,7 +3,7 @@
 import json
 import logging
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -96,3 +96,12 @@ class MusicStore:
     def save(self, config: MusicConfig) -> None:
         write_atomic(self._path, json.dumps(asdict(config), ensure_ascii=False, indent=1))
         self.config, self.error = config, None
+
+
+def first_amp(store: MusicStore, host: str, name: str) -> str:
+    """Trägt die Anlage als Standard ein. Eigene Einstellungen des Nutzers bleiben, wie sie sind."""
+    if store.error or store.config != MusicConfig():
+        return "Es ist schon etwas eingestellt, die Anlage wurde nicht eingetragen."
+    config = parse_config({"amps": [{"name": name, "host": host}]})
+    store.save(replace(config, default=config.amps[0].id))
+    return f"{name} ({host}) ist eingetragen und die Standardausgabe."

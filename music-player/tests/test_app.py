@@ -2,6 +2,7 @@
 
 import logging
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import aiohttp
@@ -13,7 +14,7 @@ from musicplayer import access as access_module
 from musicplayer.access import Access, AccessError
 from musicplayer.pick import pick
 from musicplayer.server import create
-from musicplayer.store import MusicStore, parse_config
+from musicplayer.store import MusicStore, first_amp, parse_config
 from musicplayer.wish import Wish, from_text
 
 YAMAHA = {"name": "Yamaha", "host": "127.0.0.1:18080", "room": "Wohnzimmer", "max_volume": 50}
@@ -238,3 +239,11 @@ def test_wish_from_text(text, wish):
 def test_picks_what_was_meant(wish, found):
     row = pick(wish, ROWS, MINE)
     assert (row["id"] if row else None) == found
+
+
+def test_first_amp_becomes_default_and_never_overwrites(tmp_path: Path) -> None:
+    store = MusicStore(tmp_path / "config.json")
+    assert "Standardausgabe" in first_amp(store, "192.0.2.5", "Yamaha")
+    assert MusicStore(tmp_path / "config.json").config.default == "yamaha"
+    assert "schon etwas" in first_amp(store, "192.0.2.6", "Andere")
+    assert store.config.amps[0].host == "192.0.2.5"

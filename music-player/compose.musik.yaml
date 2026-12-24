@@ -13,8 +13,8 @@ services:
     security_opt:
       - no-new-privileges:true
     pids_limit: 600
-    # Im Leerlauf klein. Mit Musik läuft Google Chrome, die Grenze schützt den Rest des Servers.
-    mem_limit: 1200m
+    # Gemessen auf dem Server: 27 MB im Leerlauf, mit Apples Seite 345 MB, in der Spitze 483 MB.
+    mem_limit: 700m
     cpus: 2.0
     tmpfs:
       - /tmp:size=256m,mode=1777

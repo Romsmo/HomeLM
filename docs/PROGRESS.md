@@ -827,8 +827,9 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Abnahme**
 - Automatische Tests für Player, Backend und Oberfläche grün.
 - Kette in der Bauumgebung: Webseite im Browser, echter Chrome mit **nachgebauter** Apple-Seite, Ton per AirPlay an shairport-sync 4.3.7. Der Testton kam unverfälscht an.
+- Auf dem Server: Image gebaut (1,94 GB), Probelauf ohne Anmeldung. Apples Seite lädt, der Yamaha antwortet aus dem Docker-Netz, Chrome braucht rund 345 MB, in der Spitze 483 MB. Grenze deshalb 700 MB.
 - Dabei gefunden: pyatv kündigt rohes PCM widersprüchlich an, shairport-sync machte daraus Rauschen. Der Player sendet jetzt ALAC.
-- **Nicht geprüft:** echte Apple-Seite und Anmeldung mit Code, echter Yamaha, echter Echo, echtes openHAB, Bau des Docker-Images, Speicherverbrauch auf dem Server. AirPlay 2 und "AirPlay 1 mit Prüfung" liefen gegen keinen Empfänger. Nicht ausgerollt.
+- **Nicht geprüft:** echte Apple-Seite und Anmeldung mit Code, echter Yamaha, echter Echo, echtes openHAB. AirPlay 2 und "AirPlay 1 mit Prüfung" liefen gegen keinen Empfänger. Nicht ausgerollt.
 
 **Rollback:** Cat: `CAT_MUSIC_URL` leeren und neu starten. Player: siehe `music-player/README.md`.
 

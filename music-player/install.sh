@@ -2,7 +2,8 @@
 # Richtet den Musik-Player auf dem Server ein (README.md). Als root ausführen.
 #
 #   bash install.sh             Player bauen und starten, Caddy-Block anhängen
-#   bash install.sh openhab     danach: Player in openHAB eintragen (nach Passwort und Anlage)
+#   bash install.sh openhab     Player in openHAB eintragen, nach neuen Anlagen noch einmal
+#   bash install.sh alles <Adresse> <Name>   beides, mit dieser Anlage als Standardausgabe
 #
 # Fremde Container werden nicht neu gestartet. Von geänderten Dateien liegt eine Sicherung daneben.
 set -euo pipefail
@@ -25,7 +26,7 @@ codes() { for name in $OTHERS; do printf '%s %s\n' "$name" "$(code "$name")"; do
 cd "$BASE"
 [ -f .env ] && [ -f "$CADDYFILE" ] || fail "In $BASE fehlt .env oder das Caddyfile."
 
-if [ "${1:-}" = openhab ]; then
+openhab() {
   say "Player in openHAB eintragen"
   for kind in things items; do
     [ -d "$CONF/$kind" ] || fail "$CONF/$kind gibt es nicht."
@@ -37,8 +38,15 @@ if [ "${1:-}" = openhab ]; then
     echo "geschrieben: $file"
   done
   echo "openHAB liest die Dateien von selbst ein. Dort erscheint die Gruppe Musikplayer."
-  exit 0
-fi
+}
+
+MODE="${1:-}"
+case "$MODE" in
+  "") ;;
+  openhab) openhab; exit 0 ;;
+  alles) [ $# = 3 ] || fail "Aufruf: bash install.sh alles <Adresse der Anlage> <Name>" ;;
+  *) fail "Unbekannt: $MODE" ;;
+esac
 
 say "Prüfen"
 free -h
@@ -47,7 +55,7 @@ docker network inspect docker_proxy >/dev/null 2>&1 || fail "Das Netz docker_pro
 if ss -Hlnu 'sport = :6001 or sport = :6002' | grep -q . || ss -Hltn 'sport = :8098' | grep -q .; then
   docker ps --format '{{.Names}}' | grep -qx musik-player || fail "Port 8098, 6001 oder 6002 ist schon belegt."
 fi
-getent hosts "$DOMAIN" >/dev/null || fail "$DOMAIN hat noch keinen DNS-Eintrag. Lege ihn bei Cloudflare an wie bei kalender, dann noch einmal starten."
+getent hosts "$DOMAIN" >/dev/null || fail "$DOMAIN lässt sich nicht auflösen. Der Platzhalter-Eintrag der Domain sollte das tun."
 before="$(codes)"
 
 say "Dateien ablegen"
@@ -68,6 +76,10 @@ fi
 
 say "Bauen (dauert ein paar Minuten)"
 nice docker compose build musik-player
+if [ "$MODE" = alles ]; then
+  say "Anlage eintragen"
+  docker compose run --rm --no-deps -T musik-player /app/.venv/bin/python -m musicplayer anlage "$2" "$3"
+fi
 say "Starten"
 docker compose up -d --no-deps musik-player
 state=""
@@ -105,6 +117,8 @@ else
   printf 'ANDERS ALS VORHER. Vorher:\n%s\nJetzt:\n' "$before"
 fi
 echo "$after"
+
+if [ "$MODE" = alles ]; then openhab; fi
 
 say "Fertig"
 echo "https://$DOMAIN/ antwortet mit: $(code "$DOMAIN") (beim ersten Mal braucht das Zertifikat etwas)"

@@ -23,6 +23,8 @@ Der Player ist ein Compose-Modul in `/srv/docker`, hinter Caddy im Netz `docker_
 | `compose.musik.yaml` | `/srv/docker/compose.musik.yaml`, angehängt an `COMPOSE_FILE` in `/srv/docker/.env` |
 | `Caddyfile.musik` | an das Caddyfile angehängt (mit `>>`, nicht mit `sed -i`) |
 
+Alles in einem Schritt, mit Anlage und openHAB: `bash install.sh alles <Adresse der Anlage> <Name>`.
+
 Danach auf der Webseite:
 
 1. **Passwort festlegen.** Dafür braucht es einmal den Einrichtungscode aus `docker compose logs musik-player`.
@@ -51,7 +53,7 @@ Danach gibt es die Gruppe `Musikplayer` mit Player, Lautstärke, Titel, Interpre
 
 Nach draußen spricht der Player mit Apple. Die Webseite verlangt https und ein Passwort, nach fünf falschen Versuchen ist eine Minute Pause.
 
-Speicher: höchstens 1200 MB. Chrome startet erst mit der Musik und schließt nach 15 Minuten ohne Musik.
+Speicher: höchstens 700 MB, gemessen rund 345 MB mit Apples Seite ohne Musik. Chrome startet erst mit der Musik und schließt nach 15 Minuten ohne Musik.
 
 ## Wenn etwas nicht geht
 
