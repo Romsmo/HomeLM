@@ -14,6 +14,7 @@ Solange die Verwaltung offen ist, hört das Mikrofon im Browser nicht zu. Satell
 | Szenarien | Szenarien aus openHAB starten |
 | Automationen | Regeln aus openHAB ansehen |
 | Skills | mündlich beschriebene Abläufe ansehen, starten, abschalten, löschen (`docs/skills.md`) |
+| Musik | Apple Music anmelden, Anlagen und Standardausgabe festlegen, abspielen, Dateien für openHAB (`docs/music.md`) |
 | Satelliten | Raspberry Pis und Echo Dots anlegen, umziehen, Durchsage sprechen, Zugang erneuern, entfernen |
 | Gelerntes | Kurzbefehle, die Cat gelernt hat |
 | Einstellungen | Gerätesteuerung, Sprache, Antworten, Claude, Lernen und Gedächtnis |
@@ -29,6 +30,7 @@ Szenarien und Automationen legst du weiter in openHAB an, Cat liest sie nur. Eig
 | `overrides.json` | Name, Raum und Sperren je Gerät |
 | `settings.json` | geänderte Einstellungen |
 | `satellites.yaml` | Raspberry-Pi-Satelliten, Token nur als Hash (`docs/satellite.md`) |
+| `music.json` | Anlagen und Ausgabe der Musik (`docs/music.md`) |
 | `esphome.yaml`, `esphome-keys/` | Echo Dots und ihre Geräteschlüssel (`docs/echo-dot.md`) |
 
 - **openHAB bleibt unverändert.** Namen und Räume gelten nur in Cat.
