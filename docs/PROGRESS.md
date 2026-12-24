@@ -843,6 +843,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Abnahme**
 - Automatische Tests grün, dazu das echte Modell zusammen mit Piper in einem Prozess. Eine Spracherkennung verstand Uhrzeit, Datum, Minusgrade und Tausender richtig.
 - Tempo auf dem Server gemessen, in einem eigenen Container.
-- **Nicht geprüft:** Klang am Echo Dot, Tempo während das lokale Modell rechnet. Noch nicht ausgerollt.
+- Auf dem Server seit 24.12.2026 (d00b976): Stimme `supertonic-mann-2` geladen, Echo und openHAB verbunden, Cat belegt 1,1 GiB, danach 1,5 GB verfügbar. Sicherung `~/homelm-backup-20261224-191036`, Image `homelm-backend:rollback-20261224-191036`.
+- **Nicht geprüft:** Klang am Echo Dot, Tempo während das lokale Modell rechnet.
 
 **Rollback:** In der Verwaltung "Piper" wählen und Cat neu starten. Vor einer älteren Version die Einstellungen "Sprachausgabe" und "Supertonic-Stimme" zurücksetzen: Sie kennt die beiden in `settings.json` nicht und schaltet dann die Gerätesteuerung auf "nur lesen".
