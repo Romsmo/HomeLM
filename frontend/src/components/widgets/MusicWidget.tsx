@@ -1,13 +1,85 @@
 import { mdiPause, mdiPlay, mdiSkipNext, mdiSkipPrevious } from "@mdi/js";
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Icon } from "../../admin/ui";
 import { useAction } from "../../hooks/useAction";
-import { type MusicAction, musicApi } from "../../lib/music";
+import { type MusicAction, type MusicHit, musicApi } from "../../lib/music";
 import type { WidgetState } from "../../state/store";
 import { HudPanel } from "../hud/Hud";
 import { num } from "./format";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+const KINDS: Record<MusicHit["kind"], string> = {
+  songs: "Titel",
+  albums: "Album",
+  playlists: "Playlist",
+  artists: "Künstler",
+  stations: "Station",
+};
+
+const BUTTON =
+  "rounded border border-cyan-400/20 px-2 py-1 text-xs text-cyan-100 hover:border-cyan-300 disabled:opacity-50";
+
+/** Suche in Apple Music und in der eigenen Mediathek, ein Klick spielt den Treffer. */
+function MusicSearch({ run }: { run: (action: Promise<void>) => Promise<boolean> }) {
+  const [term, setTerm] = useState("");
+  const [hits, setHits] = useState<MusicHit[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const wait = async (work: Promise<void>) => {
+    setBusy(true);
+    await run(work);
+    setBusy(false);
+  };
+  const find = (e: FormEvent) => {
+    e.preventDefault();
+    if (term.trim()) void wait(musicApi.search(term.trim()).then(setHits));
+  };
+
+  return (
+    <div className="mt-3 border-t border-cyan-400/10 pt-2">
+      <form onSubmit={find} className="flex flex-wrap gap-2">
+        <input
+          type="search"
+          aria-label="Musik suchen"
+          placeholder="Titel, Künstler, Playlist"
+          maxLength={120}
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+          className="min-w-0 flex-[1_1_8rem] rounded border border-cyan-400/20 bg-transparent px-2 py-1 text-xs text-cyan-50 placeholder:text-cyan-200/50"
+        />
+        <button type="submit" disabled={busy} className={BUTTON}>
+          Suchen
+        </button>
+        <button type="button" disabled={busy} onClick={() => void wait(musicApi.playlists().then(setHits))} className={BUTTON}>
+          Meine Playlists
+        </button>
+      </form>
+      {busy && <p className="mt-2 text-xs text-cyan-200/70">Einen Moment …</p>}
+      {!busy && hits?.length === 0 && <p className="mt-2 text-xs text-cyan-200/70">Nichts gefunden.</p>}
+      {hits && hits.length > 0 && (
+        <ul aria-label="Treffer" className="mt-2 space-y-1">
+          {hits.map((hit) => (
+            <li key={`${hit.kind}:${hit.id}`}>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={`${hit.title} abspielen`}
+                onClick={() => void wait(musicApi.play(hit).then(() => undefined))}
+                className="w-full rounded px-1 py-1 text-left hover:bg-cyan-400/10 disabled:opacity-50"
+              >
+                <span className="block text-xs break-words text-cyan-50">{hit.title}</span>
+                <span className="block text-[11px] break-words text-cyan-200/70">
+                  {[KINDS[hit.kind], hit.artist].filter(Boolean).join(", ")}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /** Was gerade läuft und wo, mit den wichtigsten Tasten. */
 export default function MusicWidget({ widget }: { widget: WidgetState }) {
@@ -75,6 +147,7 @@ export default function MusicWidget({ widget }: { widget: WidgetState }) {
           className="mt-2 w-full accent-cyan-300"
         />
       )}
+      <MusicSearch run={run} />
     </HudPanel>
   );
 }

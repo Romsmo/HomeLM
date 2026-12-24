@@ -15,6 +15,11 @@ const mk = {
     mk.calls.push([path, params]);
     if (path.includes("/view/top-songs")) return { data: { data: [song("1", "Top 1"), song("2", "Top 2")] } };
     if (path.endsWith("catalog/de/search")) return { data: { results: { top: { data: [song("11", "Bohemian Rhapsody")] }, songs: { data: [song("11", "Bohemian Rhapsody"), song("12", "Bohemian")] } } } };
+    if (path.endsWith("library/playlists")) {
+      const n = params.offset || 0; // zwei Seiten zu 100 und 3
+      const data = Array.from({ length: n ? 3 : 100 }, (_, i) => ({ id: `p.${n + i}`, type: "library-playlists", attributes: { name: `Playlist ${n + i}` } }));
+      return { data: { data, next: n ? undefined : "/mehr" } };
+    }
     if (path.includes("library/search")) return { data: { results: { "library-playlists": { data: [{ id: "p.abc", type: "library-playlists", attributes: { name: "Sport" } }] } } } };
     if (path.includes("filter") || path.endsWith("/stations")) return { data: { data: [] } };
     if (path.endsWith("library/songs")) return { data: { data: [song("i.1", "Eigenes")] } };

@@ -126,23 +126,23 @@ function playerSection() {
 
   const results = h("ul");
   const words = h("input", { type: "search", required: true, maxLength: 120, ariaLabel: "Was möchtest du hören?", placeholder: "Queen, Album Thriller, meine Playlist Sport …" });
-  const find = async (el) => {
-    if (!words.value.trim()) return;
-    const found = await run(el, () => api("GET", `search?term=${encodeURIComponent(words.value)}`));
+  const list = async (el, path, empty) => {
+    const found = await run(el, () => api("GET", path));
     if (!found) return;
-    const rows = [...found.library, ...found.results].slice(0, 20);
     results.replaceChildren(
-      ...rows.map((row) =>
+      ...found.rows.map((row) =>
         h(
           "li",
           {},
-          h("div", { className: "grow" }, row.title, h("div", { className: "muted" }, [KINDS[row.kind], row.artist].filter(Boolean).join(", "))),
+          h("div", { className: "grow" }, row.title, h("div", { className: "muted" }, [KINDS[row.kind], row.artist, row.library && "Mediathek"].filter(Boolean).join(", "))),
           button("Abspielen", (b) => run(b, () => post("play", { kind: row.kind, id: row.id })).then((s) => s && show(s)), { ariaLabel: `${row.title} abspielen` }),
         ),
       ),
     );
-    if (!rows.length) toast("Dazu finde ich nichts.");
+    if (!found.rows.length) toast(empty);
   };
+  const find = (el) => words.value.trim() && list(el, `search?term=${encodeURIComponent(words.value)}`, "Dazu finde ich nichts.");
+  const mine = (el) => list(el, "playlists", "In deiner Mediathek sind keine Playlists.");
   const go = h("button", { type: "submit", className: "main" }, "Abspielen");
   const form = h(
     "form",
@@ -157,6 +157,7 @@ function playerSection() {
     h("div", { className: "grow" }, words),
     go,
     button("Suchen", find),
+    button("Meine Playlists", mine),
   );
   playerView = show;
   return h(
@@ -421,6 +422,8 @@ function connectionSection() {
       part("openHAB", "Zwei Dateien, dann erscheint der Player in openHAB. Nötig ist nur das HTTP-Binding.", [
         ["conf/things/musikplayer.things", c.things],
         ["conf/items/musikplayer.items", c.items],
+        ["Widget: Entwicklerwerkzeuge, Widgets, Plus. Alles durch diesen Text ersetzen, speichern.", c.widget],
+        ["Seite: Einstellungen, Seiten, Plus, Layout. Page ID Apple_Player, dann im Reiter „Code“ alles ersetzen, speichern.", c.page],
       ]),
       part("Cat", "Diese Zeile gehört in die .env von Cat. Dann geht „Spiel Queen“.", [[".env", c.cat]]),
     );

@@ -9,6 +9,8 @@ import httpx
 SLOW = httpx.Timeout(100.0, connect=3.0)
 FAST = httpx.Timeout(6.0, connect=2.0)
 
+Row = dict[str, Any]  # kind, id, title, artist, library, ...
+
 
 class MusicError(RuntimeError):
     """Text für den Nutzer."""
@@ -21,10 +23,14 @@ class PlayerClient:
     async def close(self) -> None:
         await self._http.aclose()
 
-    async def _request(self, method: str, path: str, body: Any = None) -> dict[str, Any]:
+    async def _request(
+        self, method: str, path: str, body: Any = None, query: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         limit = FAST if path in ("status", "duck", "volume") else SLOW
         try:
-            resp = await self._http.request(method, f"/api/{path}", json=body, timeout=limit)
+            resp = await self._http.request(
+                method, f"/api/{path}", json=body, params=query, timeout=limit
+            )
             data = resp.json()
         except httpx.TimeoutException as exc:
             raise MusicError("Der Musik-Player antwortet nicht.") from exc
@@ -38,6 +44,14 @@ class PlayerClient:
 
     async def status(self) -> dict[str, Any]:
         return await self._request("GET", "status")
+
+    async def search(self, term: str) -> list[Row]:
+        """Titel, Alben, Playlists und mehr, auch aus der eigenen Mediathek."""
+        return list((await self._request("GET", "search", query={"term": term}))["rows"])
+
+    async def playlists(self) -> list[Row]:
+        """Alle eigenen Playlists."""
+        return list((await self._request("GET", "playlists"))["rows"])
 
     async def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", path, body)

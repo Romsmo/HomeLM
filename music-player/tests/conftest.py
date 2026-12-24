@@ -54,6 +54,8 @@ class FakeBrowser:
         self.asked.append((command, args))
         if command == "search":
             return {"results": ROWS, "library": MINE}
+        if command == "playlists":
+            return {"results": [MINE[0] | {"id": "p.2", "title": "Zug"}, *MINE]}
         if command == "play" or args.get("action") == "play":
             self.state = "playing"
         if args.get("action") in ("pause", "stop"):

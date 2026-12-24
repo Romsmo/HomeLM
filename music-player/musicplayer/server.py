@@ -11,13 +11,13 @@ from collections.abc import Awaitable, Callable
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from aiohttp import web
 
 from musicplayer import openhab
 from musicplayer.browser import BrowserError
-from musicplayer.jukebox import Jukebox
+from musicplayer.jukebox import MINE, Jukebox
 from musicplayer.player import Player, PlayerError
 from musicplayer.store import MusicConfig, parse_config
 from musicplayer.wish import Wish, from_text
@@ -99,7 +99,11 @@ async def search(request: web.Request) -> web.Response:
     term = request.query["term"].strip()[:120]
     if not term:
         raise ValueError
-    return web.json_response(await request.app[PLAYER].search(term))
+    return web.json_response({"rows": await request.app[JUKEBOX].search(term)})
+
+
+async def playlists(request: web.Request) -> web.Response:
+    return web.json_response({"rows": await request.app[JUKEBOX].search(MINE)})
 
 
 async def wish(request: web.Request) -> web.Response:
@@ -108,11 +112,15 @@ async def wish(request: web.Request) -> web.Response:
     return web.json_response(await request.app[JUKEBOX].wish(wanted, data.get("output")))
 
 
-async def play(request: web.Request) -> web.Response:
-    data = await _body(request)
-    kind, item = str(data["kind"]), str(data["id"])
+def _choice(kind: str, item: str) -> tuple[str, str]:
     if kind not in KINDS or not item or not all(c.isalnum() or c in "._-" for c in item):
         raise ValueError
+    return kind, item
+
+
+async def play(request: web.Request) -> web.Response:
+    data = await _body(request)
+    kind, item = _choice(str(data["kind"]), str(data["id"]))
     return web.json_response(await request.app[JUKEBOX].item(kind, item, data.get("output")))
 
 
@@ -185,6 +193,8 @@ def remote_files(config: MusicConfig) -> dict[str, str]:
         "cat": f"CAT_MUSIC_URL={FOR_CAT_URL}\n",
         "things": openhab.things(FOR_OPENHAB_URL),
         "items": openhab.items(config),
+        "widget": (openhab.UI / "widget.yaml").read_text(encoding="utf-8"),
+        "page": (openhab.UI / "page.yaml").read_text(encoding="utf-8"),
     }
 
 
@@ -243,7 +253,8 @@ async def sign_out(request: web.Request) -> web.Response:
 
 
 async def openhab_state(request: web.Request) -> web.Response:
-    text = openhab.value(request.match_info["field"], request.app[JUKEBOX].status())
+    jukebox = request.app[JUKEBOX]
+    text = openhab.value(request.match_info["field"], jukebox.status(), jukebox.listing)
     if text is None:
         raise web.HTTPNotFound
     return web.Response(text=text)
@@ -251,7 +262,8 @@ async def openhab_state(request: web.Request) -> web.Response:
 
 async def openhab_command(request: web.Request) -> web.Response:
     jukebox = request.app[JUKEBOX]
-    text = (request.query.get("value") or (await request.text()))[:200].strip()
+    # openHAB schreibt "&" unverschlüsselt in die Adresse: Alles nach value= gehört zum Befehl.
+    text = unquote(request.rel_url.raw_query_string.partition("value=")[2])[:200].strip()
     match request.match_info["field"]:
         case "player" if text.upper() in openhab.PLAYER:
             await jukebox.control(openhab.PLAYER[text.upper()])
@@ -263,7 +275,11 @@ async def openhab_command(request: web.Request) -> web.Response:
         case "output" if text:
             await jukebox.move(text)
         case "wish" if text:
-            await jukebox.wish(from_text(text))
+            jukebox.later(jukebox.wish(from_text(text)))
+        case "search" if text:
+            jukebox.search_later(text)
+        case "pick":
+            jukebox.later(jukebox.item(*_choice(*text.split(":", 1))))
         case _:
             raise ValueError
     return web.Response(text="OK")
@@ -285,8 +301,8 @@ def build_app(player: Player, jukebox: Jukebox, hosts: frozenset[str]) -> web.Ap
     app.cleanup_ctx.append(life)
     gets = {
         "/": page, "/health": health, "/stream/{token}.mp3": stream,
-        "/api/status": status, "/api/search": search, "/api/config": config,
-        "/api/connections": connections, "/api/login/picture": login_picture,
+        "/api/status": status, "/api/search": search, "/api/playlists": playlists,
+        "/api/config": config, "/api/connections": connections, "/api/login/picture": login_picture,
         "/openhab/{field}": openhab_state,
     }  # fmt: skip
     posts = {

@@ -139,7 +139,7 @@ class MusicService:
         )
 
     async def publish(self) -> None:
-        """Karte in der Oberfläche. Sie erscheint erst, wenn einmal Musik lief."""
+        """Karte in der Oberfläche. Sie erscheint, sobald der Player erreichbar war."""
         shown = {k: self.status.get(k) for k in FIELDS}
         shown |= {
             "playing": self.playing,
@@ -148,7 +148,7 @@ class MusicService:
             "error": self.status.get("error"),
         }
         key = tuple(v for k, v in shown.items() if k != "position")
-        if key == self._published or not (shown["title"] or "music" in self._state.widgets):
+        if key == self._published or not (self.reachable or "music" in self._state.widgets):
             return
         self._published = key
         update = WidgetUpdate(
@@ -260,6 +260,12 @@ class MusicService:
         status = await self._start(target, "wish", body)
         label = status.get("label") or self.now() or "Musik"
         return f"Okay, {label}{self._heard_at(target, room)}."
+
+    async def play_item(self, kind: str, item: str, title: str, room: str | None) -> str:
+        """Ein Treffer aus der Suche."""
+        target = await self._ready(room)
+        await self._start(target, "play", {"kind": kind, "id": item})
+        return f"Okay, {title}{self._heard_at(target, room)}."
 
     async def play_url(self, url: str, title: str, room: str | None) -> str:
         """Radiosender über die gewählte Anlage."""

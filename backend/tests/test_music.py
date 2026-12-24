@@ -20,7 +20,7 @@ from cat.music import talk as talk_module
 from cat.music.client import PlayerClient
 from cat.music.service import MusicService
 from cat.music.talk import MusicTalk
-from cat.music.words import Wish, asks_now, parse_wish
+from cat.music.words import Wish, asks_now, parse_search, parse_wish
 from cat.state import AppState
 from tests.test_assistant import FakeDevice
 
@@ -65,6 +65,14 @@ def test_asks_what_is_playing() -> None:
     assert not asks_now(flat("Was läuft im Fernsehen"))
 
 
+FOUND = [
+    {"kind": "songs", "id": "1", "title": "Innuendo", "artist": "Queen"},
+    {"kind": "albums", "id": "2", "title": "Innuendo", "artist": "Queen"},
+    {"kind": "playlists", "id": "p.3", "title": "Queen Essentials", "artist": "Apple Music"},
+]
+MINE = [{"kind": "playlists", "id": f"p.{t}", "title": t, "artist": ""} for t in ("Sport", "Zug")]
+
+
 class FakePlayer:
     """Der Musik-Player: merkt sich Aufrufe und verhält sich wie der echte."""
 
@@ -98,7 +106,11 @@ class FakePlayer:
             self.calls.append((path, body))
         if self.refuse and path in ("wish", "play-url"):
             return httpx.Response(409, json={"error": self.refuse})
+        if path in ("search", "playlists"):
+            return httpx.Response(200, json={"rows": FOUND if path == "search" else MINE})
         extra = {}
+        if path == "play":
+            self.play(next(r["title"] for r in FOUND if r["id"] == body["id"]), body["output"])
         if path in ("wish", "play-url"):
             if self.wait:
                 await self.wait.wait()
@@ -254,6 +266,40 @@ async def test_spoken_place_beats_the_default(home: Home) -> None:
     assert home.links["Wohnzimmer"].did("media") == [("stop",)]
 
 
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("Such Lieder von Queen", ("Queen", "songs")),
+        ("Suche nach Queen bei Apple Music", ("Queen", None)),
+        ("Such mir die Playlist Reine Entspannung", ("Reine Entspannung", "playlists")),
+        ("Finde Musik zum Kochen", ("Kochen", None)),
+        ("Such das Album Thriller", ("Thriller", "albums")),
+        ("Such im Internet nach Rezepten", None),
+        ("Such mir ein Rezept für Lasagne", None),
+        ("Finde heraus, wer Queen ist", None),
+    ],
+)
+def test_parse_search(text: str, found: Any) -> None:
+    assert parse_search(text) == found
+
+
+async def test_search_reads_hits_and_plays_the_chosen_one(home: Home) -> None:
+    assert await home.say("Spiel Nummer zwei") != "Okay, das Album Innuendo von Queen."
+    assert await home.say("Such Queen bei Apple Music") == (
+        "Eins: Innuendo von Queen. Zwei: das Album Innuendo von Queen. "
+        "Drei: die Playlist Queen Essentials. Sag zum Beispiel: Spiel Nummer eins."
+    )
+    assert await home.say("Spiel das zweite") == "Okay, das Album Innuendo von Queen."
+    assert home.player.did("play") == [{"kind": "albums", "id": "2", "output": "yamaha"}]
+    assert await home.say("Nummer drei") == "Okay, die Playlist Queen Essentials."
+    assert await home.say("Such Songs von Queen") == (
+        "Eins: Innuendo von Queen. Sag zum Beispiel: Spiel Nummer eins."
+    )
+    # In einem anderen Raum hat niemand gesucht.
+    assert await home.say("Nummer eins", room="Küche") is None
+    assert await home.say("Welche Playlists habe ich?") == "Du hast 2 Playlists: Sport und Zug."
+
+
 async def test_problems_are_said_in_plain_words(home: Home) -> None:
     home.player.refuse = "Du bist noch nicht angemeldet."
     assert await home.say("Spiel Queen") == "Du bist noch nicht angemeldet."
@@ -333,3 +379,10 @@ def test_card_controls_the_player_after_login(
         assert client.post("/api/music/control", json={"action": "play"}).status_code == 200
         assert client.post("/api/music/volume", json={"volume": 80}).json() == {"volume": 50}
         assert player.did("control") == [{"action": "play"}]
+        found = client.get("/api/music/search", params={"term": "Queen & Co"}).json()
+        assert found[1]["title"] == "Innuendo"
+        assert [r["title"] for r in client.get("/api/music/playlists").json()] == ["Sport", "Zug"]
+        choice = {"kind": "playlists", "id": "p.3", "title": "Queen Essentials"}
+        assert client.post("/api/music/play", json=choice).status_code == 200
+        assert player.did("play") == [{"kind": "playlists", "id": "p.3", "output": "yamaha"}]
+        assert client.post("/api/music/play", json=choice | {"id": "../x"}).status_code == 422

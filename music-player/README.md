@@ -40,7 +40,14 @@ Nötig ist nur das HTTP-Binding. Zwei Dateien von der Webseite anlegen:
 - `conf/things/musikplayer.things`
 - `conf/items/musikplayer.items`
 
-Danach gibt es die Gruppe `Musikplayer` mit Player, Lautstärke, Titel, Interpret, Album, Cover, Ausgabe und Musikwunsch. openHAB fragt alle 5 Sekunden nach.
+Danach gibt es die Gruppe `Musikplayer` mit Player, Lautstärke, Titel, Interpret, Album, Cover, Ausgabe, Musikwunsch, Suche, Trefferliste und Auswahl. openHAB fragt alle 5 Sekunden nach.
+
+Für die Oberfläche liegen in `musicplayer/ui/` ein Widget und eine Seite. Die Texte zeigt auch die Webseite des Players unter "Fernsteuern":
+
+1. Entwicklerwerkzeuge, Widgets, Plus: alles durch `widget.yaml` ersetzen, speichern.
+2. Einstellungen, Seiten, Plus, Layout: Page ID `Apple_Player` eintragen, im Reiter "Code" alles durch `page.yaml` ersetzen, speichern.
+
+Das Widget `Apple_Music_Player` passt auch auf jede andere Seite. Seiten und Widgets kann openHAB 4 nicht aus dem Ordner `conf` laden, darum dieser Weg.
 
 ## Netz
 

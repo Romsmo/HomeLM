@@ -1,14 +1,18 @@
 """Die Anwendung von außen: Zugang, Webseite, Cat, openHAB. Browser und Anlage sind nachgestellt."""
 
+import asyncio
+import json
 import logging
 from ipaddress import ip_address
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import aiohttp
 import pytest
 from aiohttp import web
 from conftest import MINE, ROWS
+from yarl import URL
 
 from musicplayer.pick import pick
 from musicplayer.server import create
@@ -113,13 +117,20 @@ async def test_openhab_works_without_cat(app, amp):
     assert (await app.call("GET", "/openhab/output"))[1] == "yamaha"  # Standard, bevor etwas läuft
 
     async def send(field, value):
-        params = {"value": value}
-        return (await app.call("POST", f"/openhab/{field}", params=params))[0]
+        # So schreibt openHAB die Adresse: Leerzeichen verschlüsselt, "&" nicht.
+        url = URL(f"/openhab/{field}?value={quote(value, safe='&')}", encoded=True)
+        return (await app.call("POST", str(url)))[0]
 
     async def read(field):
         return (await app.call("GET", f"/openhab/{field}"))[1]
 
+    async def results():
+        await asyncio.sleep(0.05)  # läuft im Hintergrund, openHAB fragt später nach
+        listing = json.loads(await read("results"))
+        return listing["text"], listing["rows"]
+
     assert await send("wish", "Queen") == 200
+    await results()
     assert app.player.browser.asked[-1][1]["id"] == "3"
     assert [await read(f) for f in ("player", "title", "output")] == ["PLAY", "Lied", "yamaha"]
     assert await send("volume", "20") == 200 and await send("volume", "INCREASE") == 200
@@ -127,6 +138,35 @@ async def test_openhab_works_without_cat(app, amp):
     assert await send("player", "PAUSE") == 200 and await read("player") == "PAUSE"
     assert await send("player", "FORMAT") == 422 and await send("volume", "laut") == 422
     assert (await app.call("GET", "/openhab/x"))[0] == 404
+
+    assert await send("search", "Simon & Garfunkel") == 200
+    assert (await results())[0] == "7 Treffer für „Simon & Garfunkel“"
+    # Suchen, auswählen, eigene Playlists
+    assert await send("search", "Bohemian Rhapsody") == 200
+    text, rows = await results()
+    assert text == "7 Treffer für „Bohemian Rhapsody“"
+    # Apples beste Treffer, dann Eigenes, dann der Rest
+    assert [r["pick"] for r in rows[:4]] == ["songs:1", "songs:4", "playlists:p.1", "songs:2"]
+    assert rows[0] == {"pick": "songs:1", "title": "Bohemian Rhapsody", "sub": "Titel, Queen"}
+    assert await send("search", "Meine Playlists") == 200
+    text, rows = await results()
+    assert text == "2 eigene Playlists" and [r["title"] for r in rows] == ["Sport", "Zug"]
+    assert await send("pick", rows[1]["pick"]) == 200
+    assert (await results())[0] == text
+    assert app.player.browser.asked[-1] == (
+        "play", {"kind": "playlists", "id": "p.2", "shuffle": False},
+    )  # fmt: skip
+    assert await send("pick", "../x") == 422 and await send("pick", "songs:a/b") == 422
+    app.player.browser.signed_in = False
+    app.player._page = {}
+    assert await send("pick", "songs:1") == 200
+    assert "noch nicht angemeldet" in (await results())[0]
+
+
+async def test_wish_knows_every_own_playlist(app, amp):
+    """Apples Suche liefert "Zug" nicht, in der Mediathek gibt es die Playlist aber."""
+    _, status = await app.call("POST", "/api/wish", json={"text": "Playlist Zug"})
+    assert status["label"] == "Zug"
 
 
 async def test_settings_are_checked_and_kept(app):

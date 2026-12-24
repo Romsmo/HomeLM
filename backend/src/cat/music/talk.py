@@ -2,14 +2,15 @@
 
 import asyncio
 import logging
+import time
 from typing import TYPE_CHECKING
 
 from cat.assistant.echo_words import EVERYWHERE, EchoCommand
 from cat.assistant.speakers import same_room
 from cat.assistant.turn import Done, Turn
-from cat.assistant.words import german
-from cat.music.client import MusicError
-from cat.music.words import Wish, asks_now, parse_wish
+from cat.assistant.words import german, join
+from cat.music.client import MusicError, Row
+from cat.music.words import Wish, asks_now, asks_playlists, parse_search, parse_wish, picked
 
 if TYPE_CHECKING:
     from cat.music.service import MusicService
@@ -17,6 +18,9 @@ if TYPE_CHECKING:
 log = logging.getLogger("cat.music")
 
 PATIENCE_S = 7.0
+READ_OUT = 4  # so viele Treffer nennt Cat
+OFFER_S = 180.0  # so lange gilt "Nummer zwei"
+_NUMBERS = ("Eins", "Zwei", "Drei", "Vier")
 # "Lauter" ist an einer Anlage in kleineren Schritten sinnvoll als am kleinen Echo.
 STEP_SHARE = 0.4
 _ACTIONS = {
@@ -36,6 +40,7 @@ class MusicTalk:
         self._music = music if music and music.enabled else None
         self._probe = probe  # nur prüfen, ob der Satz verstanden wird
         self._jobs: set[asyncio.Task[str]] = set()
+        self._offered: dict[str, tuple[float, list[Row]]] = {}  # Raum -> vorgelesene Treffer
 
     @property
     def enabled(self) -> bool:
@@ -55,7 +60,7 @@ class MusicTalk:
         return await self._patient(self._music.play_url(url, title, turn.room), turn, "radio")
 
     async def handle(self, turn: Turn) -> Done | None:
-        """ "Spiel ..." und "Was läuft gerade?" """
+        """ "Spiel ...", "Such ..." und "Was läuft gerade?" """
         music = self._music
         if music is None:
             return None
@@ -65,6 +70,15 @@ class MusicTalk:
             return Done(
                 f"Das ist {music.now()}." if music.now() else "Das weiß ich nicht.", "music"
             )
+        if row := self._chosen(turn):
+            work = music.play_item(row["kind"], row["id"], _spoken(row), turn.room)
+            return await self._patient(work, turn, "music")
+        search = parse_search(turn.text)
+        if search or asks_playlists(turn.plain):
+            if self._probe:
+                return Done("Okay.", "music_search")
+            work = self._find(*search, turn) if search else self._own_playlists(turn)
+            return await self._patient(work, turn, "music_search", tell=True)
         wish = parse_wish(turn.text, music.places())
         if wish is None:
             return None
@@ -76,8 +90,44 @@ class MusicTalk:
         assert self._music is not None
         return await self._patient(self._music.play(wish, turn.room), turn, "music")
 
-    async def _patient(self, work, turn: Turn, action: str) -> Done:  # type: ignore[no-untyped-def]
-        """Beim ersten Mal startet der Browser. Dann antwortet Cat schon, bevor Musik läuft."""
+    # --- Suchen und auswählen ---
+
+    def _chosen(self, turn: Turn) -> Row | None:
+        number = picked(turn.plain)
+        at, rows = self._offered.get(turn.room or "", (0.0, []))
+        if number is None or number > len(rows) or time.monotonic() - at > OFFER_S:
+            return None
+        return rows[number - 1]
+
+    def _offer(self, rows: list[Row], turn: Turn) -> str:
+        """Liest die ersten Treffer vor und merkt sie sich für "Nummer zwei"."""
+        rows = rows[:READ_OUT]
+        self._offered[turn.room or ""] = (time.monotonic(), rows)
+        return " ".join(f"{n}: {_spoken(r)}." for n, r in zip(_NUMBERS, rows, strict=False))
+
+    async def _find(self, term: str, kind: str | None, turn: Turn) -> str:
+        assert self._music is not None
+        rows = await self._music.client.search(term)
+        rows = [r for r in rows if kind in (None, r["kind"])]
+        if not rows:
+            return f"Zu {term} finde ich bei Apple Music nichts."
+        return f"{self._offer(rows, turn)} Sag zum Beispiel: Spiel Nummer eins."
+
+    async def _own_playlists(self, turn: Turn) -> str:
+        assert self._music is not None
+        rows = await self._music.client.playlists()
+        if not rows:
+            return "In deiner Mediathek sind keine Playlists."
+        if len(rows) == 1:
+            return f"Du hast eine Playlist: {rows[0]['title']}."
+        names = join([r["title"] for r in rows[:8]])
+        if len(rows) > 8:
+            return f"Du hast {len(rows)} Playlists, zum Beispiel {names}."
+        return f"Du hast {len(rows)} Playlists: {names}."
+
+    async def _patient(self, work, turn: Turn, action: str, tell: bool = False) -> Done:  # type: ignore[no-untyped-def]
+        """Beim ersten Mal startet der Browser. Dann antwortet Cat schon, bevor Musik läuft.
+        `tell`: Das Ergebnis selbst ist die Antwort und wird nachgereicht."""
         music = self._music
         assert music is not None
         job: asyncio.Task[str] = asyncio.create_task(work)
@@ -91,7 +141,9 @@ class MusicTalk:
 
             async def report() -> None:
                 try:
-                    await job
+                    text = await job
+                    if tell:
+                        await music._state.announce(text, turn.room)
                 except MusicError as exc:
                     log.info("Musik: %s", exc)
                     await music._state.announce(str(exc), turn.room)
@@ -157,3 +209,10 @@ class MusicTalk:
                 await self._music.control("pause")
             except MusicError as exc:
                 log.info("Sleeptimer: %s", exc)
+
+
+def _spoken(row: Row) -> str:
+    """ "Innuendo von Queen", "das Album Innuendo von Queen" """
+    what = {"albums": "das Album ", "playlists": "die Playlist "}.get(row["kind"], "")
+    by = f" von {row['artist']}" if row.get("artist") and row["kind"] in ("songs", "albums") else ""
+    return f"{what}{row['title']}{by}"

@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -10,6 +10,7 @@ from cat.api_learned import _same_origin
 from cat.auth import require_auth
 from cat.music.client import MusicError
 from cat.music.service import MusicService
+from cat.music.words import Kind
 from cat.state import AppState
 
 router = APIRouter(prefix="/api/music", dependencies=[Depends(require_auth), Depends(_same_origin)])
@@ -20,6 +21,14 @@ device_router = APIRouter(prefix="/api/music")
 
 class Control(BaseModel):
     action: Literal["play", "pause", "next", "previous"]
+
+
+class Item(BaseModel):
+    """Ein Treffer aus der Suche."""
+
+    kind: Kind
+    id: str = Field(pattern=r"^[\w.-]{1,100}$")
+    title: str = Field(default="", max_length=300)
 
 
 class Volume(BaseModel):
@@ -56,6 +65,34 @@ async def volume(body: Volume, request: Request) -> dict[str, float]:
         raise HTTPException(503, str(exc)) from exc
     await _audit(request, "volume", {"volume": level})
     return {"volume": level}
+
+
+@router.get("/search")
+async def search(
+    term: Annotated[str, Query(min_length=1, max_length=120)], request: Request
+) -> list[dict[str, Any]]:
+    try:
+        return await _music(request).client.search(term)
+    except MusicError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@router.get("/playlists")
+async def playlists(request: Request) -> list[dict[str, Any]]:
+    try:
+        return await _music(request).client.playlists()
+    except MusicError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@router.post("/play")
+async def play(body: Item, request: Request) -> dict[str, bool]:
+    try:
+        await _music(request).play_item(body.kind, body.id, body.title, None)
+    except MusicError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    await _audit(request, "play", body.model_dump())
+    return {"ok": True}
 
 
 @device_router.get("/stream/{name}.mp3")

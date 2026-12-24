@@ -30,4 +30,20 @@ describe("Musikkarte", () => {
     await act(async () => fireEvent.pointerUp(slider));
     expect(volume).toHaveBeenCalledWith(42);
   });
+
+  it("sucht, zeigt eigene Playlists und spielt einen Treffer", async () => {
+    const hit = { kind: "songs", id: "1", title: "Innuendo", artist: "Queen" } as const;
+    const mine = { kind: "playlists", id: "p.1", title: "Sport", artist: "" } as const;
+    const search = vi.spyOn(musicApi, "search").mockResolvedValue([hit]);
+    vi.spyOn(musicApi, "playlists").mockResolvedValue([mine]);
+    const play = vi.spyOn(musicApi, "play").mockResolvedValue({});
+    render(renderWidget(widget({}), () => {}));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Musik suchen" }), { target: { value: " Queen " } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Suchen" })));
+    expect(search).toHaveBeenCalledWith("Queen");
+    expect(screen.getByText("Titel, Queen")).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Meine Playlists" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sport abspielen" })));
+    expect(play).toHaveBeenCalledWith(mine);
+  });
 });

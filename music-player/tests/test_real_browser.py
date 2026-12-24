@@ -62,6 +62,7 @@ async def test_sign_in_play_and_hear(player):
     assert typed["result"]["value"] == "Äpfel@"
 
     found = await player.search("Bohemian Rhapsody")
+    assert len((await player.playlists())["results"]) == 103  # alle, nicht nur die erste Seite
     assert [r["id"] for r in found["results"]] == ["11", "12"]
     assert found["results"][0]["top"] and found["library"][0]["title"] == "Sport"
 

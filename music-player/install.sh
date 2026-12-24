@@ -34,7 +34,7 @@ openhab() {
     chown --reference="$CONF/$kind" "$file"
     echo "geschrieben: $file"
   done
-  echo "openHAB liest die Dateien von selbst ein. Dort erscheint die Gruppe Musikplayer."
+  echo "openHAB liest die Dateien von selbst ein. Widget und Seite: siehe README.md, Abschnitt openHAB."
 }
 
 MODE="${1:-}"

@@ -52,7 +52,7 @@
   if (command === "search") {
     const types = "songs,artists,albums,playlists,stations";
     const found = await api("/v1/catalog/{front}/search", {
-      term: args.term, types, limit: 5, with: "topResults", l: "de-DE",
+      term: args.term, types, limit: args.limit, with: "topResults", l: "de-DE",
     });
     const results = found.results || {};
     const rows = [];
@@ -67,7 +67,7 @@
     if (mk.isAuthorized) {
       try {
         const mine = await api("/v1/me/library/search", {
-          term: args.term, types: "library-playlists,library-albums,library-songs", limit: 5,
+          term: args.term, types: "library-playlists,library-albums,library-songs", limit: args.limit,
         });
         own = Object.values(mine.results || {}).flatMap((list) => list.data.map(row));
       } catch {
@@ -77,8 +77,13 @@
     return { results: rows, library: own };
   }
   if (command === "playlists") {
-    const mine = await api("/v1/me/library/playlists", { limit: 100 });
-    return { results: (mine.data || []).map(row) };
+    const all = [];
+    for (let more = mk.isAuthorized, offset = 0; more && offset < 2000; offset += 100) {
+      const part = await api("/v1/me/library/playlists", { limit: 100, offset });
+      all.push(...(part.data || []).map(row));
+      more = Boolean(part.next);
+    }
+    return { results: all };
   }
   if (command === "play") {
     const { kind, id, shuffle } = args;

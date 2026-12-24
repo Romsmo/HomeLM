@@ -15,6 +15,10 @@ Cat steuert ihn von außen. Fällt Cat aus, spielt die Musik weiter. Fällt der 
 | "Spiel Queen auf dem Echo", "... auf der Anlage", "... auf dem Yamaha" | für dieses eine Mal woanders |
 | "Pause", "Weiter", "Nächstes Lied", "Lauter", "Stopp" | gilt der Musik, wenn welche läuft |
 | "Was läuft gerade?" | Titel und Künstler |
+| "Such Lieder von Queen", "Such Queen bei Apple Music" | liest vier Treffer vor, danach "Spiel Nummer zwei" (3 Minuten lang) |
+| "Welche Playlists habe ich?" | eigene Playlists |
+
+Die Musikkarte hat eine Suche mit allen Treffern und eine Liste aller eigenen Playlists. Ein Klick spielt.
 
 Die Sätze laufen fest vor dem Modell. Spricht jemand mit dem Echo, wird die Musik auf der Anlage so lange leiser. Radiosender laufen über dieselbe Ausgabe wie die Musik.
 

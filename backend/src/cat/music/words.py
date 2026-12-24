@@ -72,6 +72,58 @@ ECHO_NAMES = ("echo", "echo dot", "alexa", "dir")
 AMP_NAMES = ("anlage", "stereoanlage", "musikanlage", "verstarker", "receiver")
 
 
+_PLAYLISTS = re.compile(
+    r"^(?:(?:welche|was fur|wie viele) playlists? (?:habe ich|hab ich|gibt es|kennst du)|"
+    r"(?:zeig(?:e)?|nenn(?:e)?|sag(?:e)?|lies)(?: mir)?(?: alle)? meine playlists?(?: vor)?|"
+    r"was sind meine playlists?)(?: (?:denn|alles|bei apple music|in apple music))*$"
+)
+_SEARCH = re.compile(r"^(?:such(?:e|st du)?|find(?:e|est du)?)\s+(?:(?:mir|mal|bitte|nach)\s+)*")
+_SOUGHT = re.compile(
+    r"^(?:(?:das|dem|den|die|der|ein|eine|einem|einer|einen)\s+)?"
+    r"(?:(?P<songs>lied(?:er|ern)?|songs?|titeln?)|(?P<albums>album|alben)|"
+    r"(?P<playlists>playlists?|wiedergabelisten?)|(?P<music>musik))\b\s*"
+    r"(?:(?:von(?: der| den)?|zum|fur|mit|namens)\s+)?"
+)
+_NTH = {
+    "erste": 1, "zweite": 2, "dritte": 3, "vierte": 4, "funfte": 5,
+    "eins": 1, "zwei": 2, "drei": 3, "vier": 4, "funf": 5,
+}  # fmt: skip
+_PICK = re.compile(
+    r"^(?:(?:spiele?|nimm|ich nehme)\s+)?(?:(?:das|die|den)\s+)?(?:(?:nummer|nr\.?|treffer)\s+)?"
+    rf"(?P<n>{'|'.join(_NTH)}|[1-5])[ns]?(?:\s+(?:lied|album|playlist|treffer|bitte))*$"
+)
+
+
+def asks_playlists(plain: str) -> bool:
+    return _PLAYLISTS.match(plain) is not None
+
+
+def parse_search(text: str) -> tuple[str, Kind | None] | None:
+    """ "Such Lieder von Queen" -> ("Queen", "songs"). None, wenn es nicht um Musik geht."""
+    start = _SEARCH.match(flat(text))
+    if start is None:
+        return None
+    rest, apple = _cut(_APPLE, text[start.end() :])
+    rest = re.sub(r"(?i)^nach\s+", "", rest)
+    sort = _SOUGHT.match(flat(rest))
+    if sort is None and not apple:
+        return None  # "Such mir ein Rezept"
+    kind: Kind | None = None
+    if sort:
+        kind = next((k for k in ("songs", "albums", "playlists") if sort[k]), None)  # type: ignore
+        rest = rest[sort.end() :]
+    rest = tidy(rest)
+    return (rest, kind) if rest else None
+
+
+def picked(plain: str) -> int | None:
+    """ "Nummer zwei", "Spiel das dritte": gilt nur kurz nach einer Trefferliste."""
+    found = _PICK.match(plain)
+    if found is None:
+        return None
+    return int(found["n"]) if found["n"].isdigit() else _NTH[found["n"]]
+
+
 def asks_now(plain: str) -> bool:
     return _NOW.match(plain) is not None
 

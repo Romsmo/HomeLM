@@ -120,9 +120,10 @@ class Player:
 
     # --- Quelle ---
 
-    async def search(self, term: str) -> dict[str, Any]:
+    async def search(self, term: str, limit: int = 5) -> dict[str, Any]:
+        """`limit`: Treffer je Art (Titel, Album, ...), Apple erlaubt 25."""
         await self._open()
-        return await self._ask("search", term=term)
+        return await self._ask("search", term=term, limit=limit)
 
     async def playlists(self) -> dict[str, Any]:
         await self._open()

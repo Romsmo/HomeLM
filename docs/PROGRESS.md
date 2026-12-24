@@ -831,6 +831,12 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Dabei gefunden: pyatv kündigt rohes PCM widersprüchlich an, shairport-sync machte daraus Rauschen. Der Player sendet jetzt ALAC.
 - **Nicht geprüft:** echte Apple-Seite und Anmeldung mit Code, echter Yamaha, echter Echo, echtes openHAB. AirPlay 2 und "AirPlay 1 mit Prüfung" liefen gegen keinen Empfänger. Die erste Fassung (hinter Caddy, mit Passwort) lief ab 24.12.2026, 19:16 Uhr, auf dem Server, `install.sh` nimmt ihren Caddy-Block wieder heraus.
 
+**Nachtrag: suchen und auswählen.** Auftrag: "in openhab/ cat jede Playlist/ song spielen/ suchen", als Widget "Apple Music Player" auf einer Seite "Apple_Player".
+- Player: Suche mit bis zu 12 Treffern je Art, alle eigenen Playlists (alle Seiten von Apple). openHAB bekommt die Trefferliste als JSON in einem Item, weil das HTTP-Binding nur abfragen kann.
+- Cat: Suche in der Musikkarte, "Such Lieder von Queen", "Spiel Nummer zwei", "Welche Playlists habe ich?".
+- Geprüft an einem echten openHAB 4.2.2 mit HTTP-Binding in der Bauumgebung, Apple-Seite nachgebaut. Dabei gefunden: openHAB schreibt "&" unverschlüsselt in die Adresse.
+- Widget und Seite fügt der Nutzer in der Oberfläche ein, dafür braucht es die Rechte eines Administrators.
+
 **Rollback:** Cat: `CAT_MUSIC_URL` leeren und neu starten. Player: siehe `music-player/README.md`.
 
 ## Phase 38: Familienkalender über openHAB (2026-12-24)

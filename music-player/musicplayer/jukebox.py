@@ -1,15 +1,20 @@
 """Verbindet Wunsch, Einstellungen und Player: was läuft und wo."""
 
 import asyncio
+import contextlib
 import secrets
+from collections.abc import Coroutine
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from musicplayer.pick import pick
+from musicplayer.pick import Row, pick
 from musicplayer.player import Output, Player, PlayerError
 from musicplayer.store import ECHO, MusicConfig, MusicStore
-from musicplayer.wish import Wish
+from musicplayer.wish import Wish, flat
+
+LISTED = 12  # Treffer je Art in einer Liste zum Auswählen
+MINE = "Meine Playlists"  # als Suchwort: alle eigenen Playlists
 
 
 class Jukebox:
@@ -18,6 +23,10 @@ class Jukebox:
         self.store = MusicStore(config)
         # Neu bei jedem Start der Wiedergabe: Daran erkennt Cat, dass der Echo neu holen soll.
         self._stream = ""
+        # Für openHAB, das Trefferliste und Fehler nur abfragen kann.
+        self.listing: dict[str, Any] = {"text": "", "rows": []}
+        self._asked = object()
+        self._jobs: set[asyncio.Task[None]] = set()
 
     # --- Zustand ---
 
@@ -83,7 +92,12 @@ class Jukebox:
         else:
             term = " ".join(p for p in (wish.term, wish.artist) if p)
             found = await self.player.search(term)
-            row = pick(wish, found.get("results") or [], found.get("library") or [])
+            library = found.get("library") or []
+            if wish.kind == "playlists":
+                # Apples Suche findet eigene Playlists nur bei gleicher Schreibweise.
+                with contextlib.suppress(PlayerError):
+                    library = (await self.player.playlists()).get("results") or library
+            row = pick(wish, found.get("results") or [], library)
             if row is None:
                 what = "deiner Mediathek" if wish.mine else "Apple Music"
                 raise PlayerError(f"„{term}“ finde ich in {what} nicht.")
@@ -92,6 +106,41 @@ class Jukebox:
             label = f"{row['title']}{by}"
         await self.player.play(kind, item, wish.shuffle, output)
         return self._started() | {"label": label}
+
+    async def search(self, term: str) -> list[Row]:
+        """Alles zum Auswählen: Apples beste Treffer, dann Eigenes, dann der Rest."""
+        if term == MINE:
+            rows = (await self.player.playlists()).get("results") or []
+            return sorted(rows, key=lambda r: flat(r["title"]))
+        found = await self.player.search(term, LISTED)
+        rows = found.get("results") or []
+        top = [r for r in rows if r.get("top")]
+        return [*top, *(found.get("library") or []), *(r for r in rows if not r.get("top"))]
+
+    def search_later(self, term: str) -> None:
+        async def look() -> None:
+            rows = await self.search(term)
+            if self._asked is not mark:
+                return  # inzwischen wurde etwas anderes gesucht
+            what = "eigene Playlists" if term == MINE else f"Treffer für „{term}“"
+            self.listing = {"text": f"{len(rows) or 'Keine'} {what}", "rows": rows}
+
+        mark = self._asked = object()
+        self.listing = {"text": "Sucht …", "rows": []}
+        self.later(look())
+
+    def later(self, work: Coroutine[Any, Any, Any]) -> None:
+        """openHAB wartet nur 3 Sekunden, beim ersten Mal startet aber erst der Browser."""
+
+        async def run() -> None:
+            try:
+                await work
+            except PlayerError as exc:
+                self.listing = {**self.listing, "text": str(exc)}
+
+        job = asyncio.create_task(run())
+        self._jobs.add(job)
+        job.add_done_callback(self._jobs.discard)
 
     async def item(self, kind: str, item: str, choice: str | None = None) -> dict[str, Any]:
         """Ein Treffer aus der Suche."""

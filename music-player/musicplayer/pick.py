@@ -19,7 +19,8 @@ def pick(wish: Wish, results: list[Row], library: list[Row]) -> Row | None:
     own = [r for r in library if wish.kind in (None, r["kind"])]
     own.sort(key=lambda r: _like(wish.term, r["title"]), reverse=True)
     if own and (wish.mine or own[0]["kind"] == "playlists"):
-        if _like(wish.term, own[0]["title"]) >= (55.0 if wish.mine else 90.0):
+        needed = 55.0 if wish.mine else GOOD if wish.kind == "playlists" else 90.0
+        if _like(wish.term, own[0]["title"]) >= needed:
             return own[0]
     if wish.mine:
         return None
