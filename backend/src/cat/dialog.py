@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from cat.claude.text import is_explicit_request, needs_claude
 from cat.intents.fillers import category_for
 from cat.intents.smalltalk import is_cancelled, self_repair
+from cat.intents.text import awning_terms
 from cat.people.echo import QuestionFilter
 from cat.people.service import NONE
 from cat.state import AppState
@@ -101,6 +102,7 @@ async def handle_user_text(
     heard, text = text, self_repair(text)  # "Licht an, äh nein, aus": das Letzte gilt
     if heard != text:
         log.info("Selbstkorrektur: %r -> %r", heard, text)
+    text = awning_terms(text)
     try:
         # Sprache wartet, bis ein laufendes Gespräch (z. B. ein anderer Satellit) fertig ist.
         # Der Chat hat eine kurze Gnadenfrist: Ein gelernter Kurzbefehl meldet "fertig", bevor er

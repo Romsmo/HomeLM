@@ -916,6 +916,6 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Stufe 1 in der Bauumgebung mit 190 Geräten: 1 bis 11 ms.
 - **Nicht geprüft:** echte Geräte (auch Farben an echten Lampen), echte Sprache, Tempo auf dem Server, Antwortqualität des lokalen Modells mit dem längeren Verlauf.
 
-**Offen:** Heißt "Markisen schließen" einfahren oder ausfahren? Cat fährt sie bis zur Antwort aus wie bisher (Befehl "runter").
+**Geklärt:** "Markisen schließen = ausfahren" (Nutzer, 24.12.2026), öffnen ist einfahren.
 
 **Rollback:** Älteres Image starten, Daten bleiben verträglich. Einzeln: `CAT_VOICE_EARLY=false`, Bereiche unter Quick-Response abschalten.

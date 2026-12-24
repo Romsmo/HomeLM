@@ -100,6 +100,15 @@ Rollläden und Markisen:
       - Zieh {rollo} hoch
       - Alle Rollos runter
       - Mach alle Rollläden zu
+  - id: markisen
+    titel: Markisen (schließen heißt ausfahren, öffnen heißt einfahren)
+    quelle: hc
+    say:
+      - Markisen schließen
+      - Markisen öffnen
+      - Fahr die Markisen aus
+      - Markisen einfahren
+      - Sind die Markisen ausgefahren?
   - id: rollo_position
     titel: Auf eine Stellung fahren
     quelle: ah

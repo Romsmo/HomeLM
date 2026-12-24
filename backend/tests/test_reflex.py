@@ -12,6 +12,7 @@ import pytest
 
 from cat.agent.context import recent_exchanges
 from cat.claude.text import build_prompt
+from cat.intents.text import awning_terms
 from cat.quick.stage import who_answers
 from cat.reflex import facts, help
 from cat.reflex.help import catalogue
@@ -176,6 +177,36 @@ async def test_follow_ups_use_the_last_device(env: Env) -> None:
         ("lese", "on"), ("lese", "40"), ("lese", "60"), ("lese", "color:blau"),
     ]  # fmt: skip
     assert not env.asked_model
+
+
+@pytest.mark.parametrize(
+    ("text", "way"),
+    [
+        ("Markisen schließen", "down"),
+        ("Fahr die Markisen aus", "down"),
+        ("Kannst du die Markisen bitte ausfahren?", "down"),
+        ("Markisen raus", "down"),
+        ("Markisen öffnen", "up"),
+        ("Fahr die Markisen wieder ein", "up"),
+        ("Markisen einfahren", "up"),
+    ],
+)
+async def test_closing_an_awning_means_extending_it(env: Env, text: str, way: str) -> None:
+    await env.say(text)
+    assert env.house.sent == [("mark_n", way), ("mark_o", way)] and not env.asked_model
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Soll man Markisen bei Regen einfahren?",
+        "Markisen hoch und Licht aus",
+        "Fahr das Auto aus der Garage",
+        "Meine Markise hat einen Riss, was kostet es, sie reparieren zu lassen, ohne sie auszufahren?",
+    ],
+)
+def test_other_sentences_keep_their_words(text: str) -> None:
+    assert awning_terms(text) == text
 
 
 # --- Rückfragen ---

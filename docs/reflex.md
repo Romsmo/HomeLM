@@ -47,6 +47,8 @@ Statt ganzer Sätze liest Cat bei Geräten die **einzelnen Bausteine** in belieb
 
 Die vollständige Liste der Befehle steht in `docs/befehle.md`. Sie ist zugleich Prüfliste der Tests und Quelle für "Was kannst du?".
 
+**Markisen** (Entscheidung des Nutzers): schließen heißt ausfahren (runter), öffnen heißt einfahren (hoch). "Ausfahren" und "einfahren" werden vor Stufe 1 übersetzt (`intents/text.py`), deshalb verstehen alle drei Stufen dasselbe.
+
 ## Ein Chat für alle Stufen
 
 - Alle Antworten stehen im selben Verlauf. Cat merkt sich intern, welche Stufe geantwortet hat.
@@ -64,7 +66,7 @@ Amazon rechnet mit großen Rechenzentren. **Gesprochen wird Cat auf diesem Serve
 
 | Satzsammlung | vorher | jetzt |
 |---|---|---|
-| Befehlskatalog, 360 Sätze | 200 | 348 |
+| Befehlskatalog, 360 Sätze (ohne die später ergänzten Markisen) | 200 | 348 |
 | 81 frei formulierte Alltagssätze (10 davon gehören zum Modell) | 25 | 64 |
 | 620 zufällige Sätze aus den Mustern von Home Assistant | 209 | 325 |
 

@@ -2,7 +2,7 @@
 
 Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catalogue.yaml`. Bitte nicht von Hand ändern.
 
-82 Funktionen mit 360 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
+83 Funktionen mit 365 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
 
 **Woher:** Amazon veröffentlicht keine vollständige Liste. Die Funktionen sind aus öffentlichen Übersichten der deutschen Alexa-Befehle und aus der Satzsammlung von Home Assistant zusammengetragen, die Sätze selbst formuliert (Quellen: `docs/reflex.md`).
 
@@ -26,6 +26,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Funktion | Beispiele | Stufe | Herkunft |
 |---|---|---|---|
 | Hoch, runter, öffnen, schließen | Fahr das Rollo Büro runter<br>Das Rollo Büro hoch<br>Öffne das Rollo Büro<br>Schließ bitte das Rollo Büro<br>Mach das Rollo Büro zu<br>Lass das Rollo Büro herunter<br>Zieh das Rollo Büro hoch<br>Alle Rollos runter<br>Mach alle Rollläden zu | sofort | Alexa, Home Assistant |
+| Markisen (schließen heißt ausfahren, öffnen heißt einfahren) | Markisen schließen<br>Markisen öffnen<br>Fahr die Markisen aus<br>Markisen einfahren<br>Sind die Markisen ausgefahren? | sofort | Home Assistant, Cat |
 | Auf eine Stellung fahren | Das Rollo Büro auf 50 Prozent<br>Fahr das Rollo Büro auf 30 Prozent<br>Mach das Rollo Büro halb zu<br>Das Rollo Büro zur Hälfte runter<br>Stell das Rollo Büro auf 80 Prozent | sofort | Alexa, Home Assistant |
 | Anhalten | Stopp das Rollo Büro<br>Halt das Rollo Büro an<br>Das Rollo Büro stopp | sofort | Alexa, Home Assistant |
 | Türen, Schlösser, Garage (nur mit Bestätigung) | Öffne die Haustür<br>Schließ die Haustür auf | Modell oder Claude. Stufe 1 schaltet sie nie, das Modell fragt vorher nach einem Ja. | Alexa, Home Assistant |
