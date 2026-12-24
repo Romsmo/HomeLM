@@ -38,3 +38,14 @@ def client(settings: Settings) -> Iterator[TestClient]:
 def authed(client: TestClient) -> TestClient:
     assert client.post("/api/login", json={"password": PASSWORD}).status_code == 200
     return client
+
+
+@pytest.fixture(autouse=True)
+def fixed_acknowledgements(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gesprochene Antworten wechseln sonst zufällig zwischen "Okay", "Gut" und "Alles klar"."""
+
+    class Fixed:
+        def vary(self, text: str) -> str:
+            return text
+
+    monkeypatch.setattr("cat.state.Acknowledger", Fixed)
