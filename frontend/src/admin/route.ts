@@ -13,6 +13,7 @@ export const PAGES = [
   "szenarien",
   "automationen",
   "skills",
+  "musik",
   "satelliten",
   "gelerntes",
   "einstellungen",

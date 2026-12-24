@@ -6,6 +6,7 @@ import {
   mdiFloorPlan,
   mdiHeartPulse,
   mdiMenu,
+  mdiMusic,
   mdiPalette,
   mdiRobot,
   mdiScriptTextOutline,
@@ -26,6 +27,7 @@ import Home from "./pages/Home";
 import Learned from "./pages/Learned";
 import Logbook from "./pages/Logbook";
 import Rooms from "./pages/Rooms";
+import Music from "./pages/Music";
 import Satellites from "./pages/Satellites";
 import Scenes from "./pages/Scenes";
 import SettingsPage from "./pages/Settings";
@@ -50,6 +52,7 @@ const NAV: { title: string | null; items: { page: Page; label: string; icon: str
     title: "Cat",
     items: [
       { page: "skills", label: "Skills", icon: mdiScriptTextOutline },
+      { page: "musik", label: "Musik", icon: mdiMusic },
       { page: "satelliten", label: "Satelliten", icon: mdiAccountVoice },
       { page: "gelerntes", label: "Gelerntes", icon: mdiSchool },
       { page: "einstellungen", label: "Einstellungen", icon: mdiCog },
@@ -71,6 +74,7 @@ const VIEWS: Record<Page, (props: { query: URLSearchParams }) => React.ReactNode
   szenarien: Scenes,
   automationen: Automations,
   skills: Skills,
+  musik: Music,
   satelliten: Satellites,
   gelerntes: Learned,
   einstellungen: SettingsPage,

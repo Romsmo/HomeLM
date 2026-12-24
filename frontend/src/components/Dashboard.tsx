@@ -103,6 +103,7 @@ export default function Dashboard({
     // Erscheinen erst, wenn etwas gestellt oder notiert wurde.
     timers: state.widgets.timers ? widget("timers", "Timer und Wecker") : null,
     lists: state.widgets.lists ? widget("lists", "Listen") : null,
+    music: state.widgets.music ? widget("music", "Musik") : null,
     devices: (
       <DevicesCard
         devices={state.devices}
@@ -208,6 +209,7 @@ export default function Dashboard({
             </section>
             <div className="mx-auto h-44 w-full">{content.date}</div>
             <div className="grid gap-3 sm:grid-cols-2">
+              {content.music && <div className="min-h-[8rem]">{content.music}</div>}
               {content.timers && <div className="min-h-[8rem]">{content.timers}</div>}
               {content.lists && <div className="min-h-[8rem]">{content.lists}</div>}
               <div className="min-h-[12rem]">{content.system}</div>
