@@ -24,7 +24,7 @@ Alles hier läuft ohne Sprachmodell: sofort und exakt. Cat erkennt die Sätze an
 | Auskunft | Uhrzeit (auch "in New York"), Datum, Kalenderwoche, Tage bis zu einem Datum, Feiertage, Rechnen, Prozent, Umrechnen, Würfeln, Münze |
 | Wetter | "Regnet es morgen?", "Brauche ich einen Schirm?", "Wann geht die Sonne unter?", bis 7 Tage |
 | Nachrichten | "Lies die Nachrichten vor" |
-| Kalender | "Welche Termine habe ich morgen?", "Trag am Montag um 9 Uhr Zahnarzt in den Kalender ein" |
+| Kalender | "Welche Termine habe ich morgen?", "Trag am Montag um 9 Uhr Zahnarzt in den Kalender ein", "Verschieb den Zahnarzt auf Dienstag", "Lösch den Termin Zahnarzt" |
 | Überblick | "Was steht heute an?", "Tagesüberblick" |
 | Wiederholen | "Was hast du gesagt?" |
 
@@ -58,13 +58,15 @@ Diese Teile sind ab Werk aus. Du trägst die Zeilen selbst in die `.env` auf dem
 
 ## Kalender
 
+Der Familienkalender läuft über openHAB: `docs/kalender.md`. Der direkte Weg hier ist die Alternative ohne openHAB.
+
 Cat spricht CalDAV, also auch mit deiner Nextcloud. Am Server der Nextcloud wird nichts geändert.
 
 1. In Nextcloud unter "Einstellungen", "Sicherheit" ein App-Passwort für Cat erzeugen.
 2. In der `.env` eintragen: `CAT_CALDAV_URL` (`https://<nextcloud>/remote.php/dav/calendars/<benutzer>/`), `CAT_CALDAV_USER`, `CAT_CALDAV_PASSWORD`.
 3. Soll Cat auch eintragen dürfen: `CAT_CALDAV_WRITE=true`, bei mehreren Kalendern dazu `CAT_CALDAV_CALENDAR` (Teil der Adresse, z. B. `personal`).
 
-Cat ändert und löscht keine Termine und trägt keine wiederkehrenden ein.
+Serientermine liest Cat, trägt sie aber nicht ein und ändert sie nicht.
 
 ## Abgleich mit Alexa
 
