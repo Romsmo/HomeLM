@@ -371,6 +371,11 @@ class DeviceLink:
         """Stellt etwas ein, z. B. das Hintergrundgeräusch (Auswahl), Bass (Zahl) oder Mikrofon."""
         command(self._online(), self._setting(object_id)[1], value)()
 
+    def force_number(self, object_id: str, value: float) -> None:
+        """Wie `choose`, aber auch außerhalb des Bereichs, den das Gerät für seine Regler nennt."""
+        info = self._setting(object_id)[1]
+        self._online().number_command(info.key, value, device_id=info.device_id)
+
     def _setting(self, object_id: str) -> tuple[str, EntityInfo]:
         for key, info in self._entities.items():
             if info.object_id == object_id:

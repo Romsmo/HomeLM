@@ -1,7 +1,8 @@
 """Leiserstellen am Echo selbst (Musik und Radio, die er abspielt).
 
 Das macht dort die Software des Geräts, sie hat dafür einen Regler in Dezibel. Ist das Leiserstellen
-in Cat aus, steht er auf 0. Den Wert davor merkt sich Cat, auch über einen Neustart hinweg.
+in Cat aus, steht er auf 0: So versteht techo5 "gar nicht leiser", auch wenn es als Bereich nur
+-40 bis -3 nennt. Den Wert davor merkt sich Cat, auch über einen Neustart hinweg.
 """
 
 import json
@@ -52,10 +53,14 @@ class EchoDucking:
                     link.choose(LEVEL, self._before[name])
                     del self._before[name]
                     self._save()
-            elif now < (off := min(0.0, link.limits(LEVEL)[1])):
+                return
+            most = min(0.0, link.limits(LEVEL)[1])
+            if now < most or (now < 0 and name not in self._before):
                 self._before[name] = float(now)
                 self._save()
-                link.choose(LEVEL, off)
+                # Lehnt das Gerät die 0 ab, bleibt wenigstens der höchste erlaubte Wert.
+                link.choose(LEVEL, most)
+                link.force_number(LEVEL, 0.0)
         except (DeviceOffline, EntityError, APIConnectionError):
             pass  # nicht verbunden (dann beim nächsten Mal) oder ein Gerät ohne diesen Regler
         except OSError as exc:

@@ -699,7 +699,7 @@ async def test_music_on_the_echo_stays_loud_when_ducking_is_off(hub: Any) -> Non
     state, link = hub._state, next(iter(hub.links.values()))
     state.esphome, device = hub, FakeDevice.instances[0]
     level = NumberInfo(
-        key=31, object_id="media_duck_level", name="Music ducking", min_value=-40, max_value=0,
+        key=31, object_id="media_duck_level", name="Music ducking", min_value=-40, max_value=-3,
         step=1,
     )  # fmt: skip
     link._entities[entity_key(level)] = level
@@ -707,12 +707,13 @@ async def test_music_on_the_echo_stays_loud_when_ducking_is_off(hub: Any) -> Non
     assert device.commands == []  # eingeschaltet: Cat rührt den Regler nicht an
 
     state.music.set_ducking(False)
+    device.on_state(NumberState(key=31, state=-3))
     device.on_state(NumberState(key=31, state=0))
     device.on_state(NumberState(key=31, state=-20))  # am Gerät verstellt: bleibt aus
-    device.on_state(NumberState(key=31, state=0))
+    device.on_state(NumberState(key=31, state=-3))  # hier lehnt das Gerät die 0 ab: kein Dauerlauf
     # Auch nach einem Neustart von Cat weiß es den alten Wert.
     state.music.echo_ducking = EchoDucking(state)
     state.music.set_ducking(True)
     device.on_state(NumberState(key=31, state=-20))
     state.music.duck_changed()
-    assert [c[2] for c in device.commands] == [0, 0, -20]
+    assert [c[2] for c in device.commands] == [-3, 0, -3, 0, -20]
