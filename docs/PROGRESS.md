@@ -760,7 +760,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Rollback:** Commit zurückdrehen, es gibt keine neuen Daten.
 
-## Phase 36: Familienkalender über openHAB (2026-12-24)
+## Phase 38: Familienkalender über openHAB (2026-12-24)
 
 **Auftrag:** "Binde meinen Familienkalender in Openhab ein und gib dann Cat darüber zugriff zum lesen und schreiben". Gelesen als: Die Nextcloud hinter der Website bekommt openHAB als Teilnehmer, und Cat geht über openHAB, nicht direkt. Eingebunden ist der gemeinsame Kalender "Familie", nicht die persönlichen.
 
