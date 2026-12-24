@@ -827,3 +827,22 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - **Nicht geprüft:** Schreiben auf dem Server, echte Sprache.
 
 **Rollback:** `CAT_CALENDAR_OPENHAB=false`, Rest in `docs/kalender.md`.
+
+## Phase 39: Neue Stimme Supertonic (2026-12-24)
+
+**Auftrag:** Bessere Stimme als Thorsten. CosyVoice fiel weg, weil es eine Grafikkarte braucht. Nach Hörproben: "Supertonic, Mann 2 mach den".
+
+**Gebaut:** `voice/supertonic.py`, Auswahl in der Verwaltung. Beschreibung und Messwerte: `docs/voice.md`.
+
+**Entscheidungen**
+- `sherpa-onnx` mit dem int8-Modell statt des Pakets `supertonic`: Prüfsumme und Quelle liegen fest (GitHub), wenig Speicher. Neue Abhängigkeiten: `sherpa-onnx`, `num2words`.
+- Piper bleibt geladen, damit Cat nie stumm ist.
+- Ton mit 22050 Hz wie bisher, damit sich für Echo und Satelliten nichts ändert.
+- `mem_limit` von Cat 1920 statt 1536 MB.
+
+**Abnahme**
+- Automatische Tests grün, dazu das echte Modell zusammen mit Piper in einem Prozess. Eine Spracherkennung verstand Uhrzeit, Datum, Minusgrade und Tausender richtig.
+- Tempo auf dem Server gemessen, in einem eigenen Container.
+- **Nicht geprüft:** Klang am Echo Dot, Tempo während das lokale Modell rechnet. Noch nicht ausgerollt.
+
+**Rollback:** In der Verwaltung "Piper" wählen und Cat neu starten. Vor einer älteren Version die Einstellungen "Sprachausgabe" und "Supertonic-Stimme" zurücksetzen: Sie kennt die beiden in `settings.json` nicht und schaltet dann die Gerätesteuerung auf "nur lesen".
