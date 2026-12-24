@@ -784,3 +784,25 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - **Nicht geprüft:** echter Server, echter Echo Dot, echte Rollläden, wie gut das lokale Modell die Zeile "Eben im Gespräch" nutzt und vorhandene Titel wiederverwendet. Nicht ausgerollt.
 
 **Rollback:** Commits zurückdrehen. `usage.json` und die neuen Felder in `people.json` stören eine ältere Version nicht. Eine ältere Version schreibt `people.json` aber ohne `mics` und `asked` zurück.
+
+## Phase 36: Quick-Response und Python-Skripte (2026-12-24)
+
+**Auftrag:** Cat dreistufig machen: zuerst feste Sätze mit Aktion und Antwort wie bei Alexa, dann das lokale Modell, dann Claude. Dazu eine eigene Seite in der Verwaltung mit Claude-Chat und einfache Python-Skripte ohne Rechte mit Übergabewerten für Quick-Response und Skills.
+
+**Gebaut**
+- Quick-Response: `docs/quick.md`. Python-Skripte: `docs/scripts.md`.
+- Skills lassen sich in der Verwaltung auch anlegen und bearbeiten (`docs/skills.md`).
+- Die Sandbox schaut öfter nach neuen Aufträgen, ein kurzes Skript braucht dadurch etwa 0,15 statt bis zu 0,5 Sekunden.
+
+**Entscheidungen**
+- Die Anweisung vom 2026-10-17 "keine vorgefertigten Befehlssätze" ist damit ersetzt.
+- Geräte schaltet die erste Stufe nur, wenn jedes Wort verstanden ist. Türen, Schlösser und Garagen nie.
+- Das Modell schreibt neue Formulierungen nur im Leerlauf dazu, damit niemand darauf wartet.
+- Skripte laufen in der vorhandenen Sandbox, es gibt keinen neuen Container und keine neue Abhängigkeit.
+
+**Abnahme**
+- Automatische Tests, ruff und TypeScript grün. Verwaltung im Browser am PC- und Handyformat durchgespielt, mit nachgestellten Geräten und nachgestelltem Claude.
+- Erkennung mit 312 Geräten und 200 eigenen Satzmustern: höchstens 5 ms in der Bauumgebung. Skripte liefen mit dem echten Sandbox-Programm (ohne Container), eine Endlosschleife bricht nach 15 Sekunden ab.
+- **Nicht geprüft:** echter Server, echte Geräte, echtes Claude im Chat, Qualität der Formulierungen des lokalen Modells. Nicht ausgerollt.
+
+**Rollback:** Commits zurückdrehen oder `CAT_QUICK=false`. Skills mit dem Schritt "Python-Skript" kennt eine ältere Version nicht, vorher `data/skills.json` sichern. `quick.json` und `scripts.json` stören sie nicht.
