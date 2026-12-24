@@ -102,7 +102,7 @@ def test_stage_history_replayed_on_reconnect_and_clearable(settings: Settings) -
 def test_model_error_becomes_chat_answer(settings: Settings) -> None:
     provider = FakeProvider(LLMError("Kein API-Schlüssel gesetzt."))
     with client_with(provider, settings) as c, c.websocket_connect("/ws") as ws:
-        send(ws, "hallo")
+        send(ws, "hallo, bist du da?")
         events = recv_until(ws, "chat.done")
         text = "".join(e["delta"] for e in events if e["type"] == "chat.delta")
         assert "Kein API-Schlüssel" in text

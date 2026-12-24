@@ -19,8 +19,10 @@ from cat.intents.fillers import FillerBank
 from cat.intents.learned import Learner
 from cat.intents.lexicon import Lexicon
 from cat.intents.scenes import SceneService
+from cat.intents.smalltalk import Acknowledger
 from cat.intents.teach import TeachService
 from cat.intents.text import has_control_cue, is_question
+from cat.memory.actions import ActionLog
 from cat.memory.reflect import Fact, Reflector
 from cat.memory.service import MemoryService
 from cat.people.service import PeopleService
@@ -94,10 +96,13 @@ class AppState:
         self.pending_plugins = PendingPlugins(settings.plugins_dir)
         self.fillers = FillerBank(settings.fillers_file, settings.filler)
         self.reflector = Reflector(settings.reflect_idle_s)
+        self.reflector.known = self.memory.fact_titles
         self.lexicon = Lexicon(settings.lexicon_file)
         self.devices.lexicon = self.lexicon
         self.devices.context_ttl_s = settings.context_ttl_s
         self.current_speaker: Person | None = None  # wer in der laufenden Runde spricht
+        self.actions = ActionLog()  # Kurzzeitgedächtnis: Timer, Listen, Notizen (Rückgängig)
+        self.acknowledger = Acknowledger()
         self.teach = TeachService(
             self.devices,
             self.lexicon,
@@ -106,6 +111,7 @@ class AppState:
             self.audit,
             lambda: self.current_speaker.name if self.current_speaker else None,
             settings.teach,
+            self.actions,
         )
         self.scenes = SceneService(self.devices, self.audit)
         self.skills = SkillService(
@@ -221,7 +227,10 @@ class AppState:
     async def save_fact(self, fact: Fact, speaker: str | None = None) -> bool:
         """Einen selbst erkannten Fakt als Notiz ablegen und dem Nutzer sagen, was gemerkt wurde."""
         tags = ["auto", *([speaker] if speaker else [])]
-        await asyncio.to_thread(self.memory.remember, fact.title, fact.text, fact.topic, tags)
+        if not await asyncio.to_thread(
+            self.memory.learn_fact, fact.title, fact.text, fact.topic, tags
+        ):
+            return False  # wusste Cat schon
         note = ChatMessage(
             id=uuid.uuid4().hex,
             role="system",

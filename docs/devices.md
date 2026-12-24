@@ -111,6 +111,9 @@ Bei einem Befehl ("Schließe die Markisen") sucht Cat den Namen in **allen** ope
 - **Neue Geräte sofort:** Findet Cat einen Namen nicht (oder nur einen Sensor), liest es die Item-Liste von openHAB **sofort** neu und sucht noch einmal (höchstens alle 15 Sekunden; die regelmäßige Erkennung alle 10 Minuten bleibt). Ein gerade in openHAB angelegtes Item ist so gleich ansprechbar. Das gilt für Befehle und Zustandsfragen.
 - Was Cat nie steuert, bleibt wie oben beschrieben nur lesbar (Schlösser, Tore, Alarm, Technik).
 
+- **Art und Ort** (seit 2026-12-24): "Rollladen Treppenhaus" findet das "Treppenrollo", wenn genau ein Rollladen dort passt.
+- **Raum des Satelliten:** Hängt das Modell ihn von selbst an ("Terrassenlicht Wohnzimmer"), obwohl ihn niemand gesagt hat, gilt zuerst der Name ohne Raum.
+
 ### Szenarien, Gruppen und "alle Rollos" (seit 2026-12-11)
 
 Anlass war der Chat vom 11.12.2026 (Terrassenlicht, Rollos, Weihnachtsbeleuchtung, Wetter).

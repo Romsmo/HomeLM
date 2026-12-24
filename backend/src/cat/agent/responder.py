@@ -54,6 +54,7 @@ class AgentResponder:
         messages = to_llm_messages([(m.role, m.text) for m in history])
         ctx = ToolContext(emit=self._state.emit, stage=self._state.stage)
         question = next((m.text for m in reversed(history) if m.role == "user"), "")
+        ctx.user_text, ctx.room = question, room or ""
         previous = self._state.devices.last_device
         ctx.device_related = self._state.devices.mentions_device(question)
         context = [(m.role, m.text) for m in history[:-1]][-4:]

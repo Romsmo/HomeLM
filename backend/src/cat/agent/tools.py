@@ -47,6 +47,8 @@ class ToolContext:
     # Wer spricht (erkannt an der Stimme oder vorgestellt), sonst leer: "mein Rollo" meint
     # dann das Gerät dieser Person (devices/tools.py).
     speaker: str = ""
+    # Raum des Satelliten. Das Modell hängt ihn gern an jeden Namen ("Terrassenlicht Wohnzimmer").
+    room: str = ""
     # Ein Schaltbefehl wurde abgewiesen, weil der Text keiner war: Der Agent fragt nach.
     blocked: bool = False
     # Wie oft set_state bei "Sonstiges" (weder Befehl noch Frage) abgewiesen wurde: beim ersten

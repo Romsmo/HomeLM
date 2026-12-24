@@ -31,6 +31,9 @@ class ChatMessage(_Event):
     # Runde mit Werkzeugen/Kurzbefehl: bleibt aus dem Verlauf des lokalen Modells (es ahmt sonst
     # "Okay, Licht ist aus" nach, statt das Werkzeug aufzurufen).
     tooled: bool = False
+    # Die Antwort ohne "Hallo Roman!" und "Bist du Roman?", falls Cat das angefügt hat. Im Verlauf
+    # des Modells steht nur sie: Es stellte die Frage sonst selbst bei jeder zweiten Antwort.
+    model_text: str = Field(default="", exclude=True)
 
 
 class ChatDelta(_Event):

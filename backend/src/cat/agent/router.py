@@ -19,6 +19,7 @@ import re
 import time
 from collections.abc import AsyncIterator
 
+from cat.agent.context import current_conversation, recent_exchanges, refers_back
 from cat.agent.loop import Agent, to_llm_messages
 from cat.agent.prompt import build_context
 from cat.agent.tools import Escalation, Tool, ToolContext, ToolError
@@ -179,7 +180,13 @@ class RoutedResponder:
         ctx.device_related = self._state.devices.mentions_device(question)
         speaker = self._state.current_speaker
         ctx.speaker = speaker.name if speaker else ""
-        hint = self._state.devices.last_device_hint()
+        ctx.room = room or ""
+        # Ausdrücklich Früheres ("Was habe ich gestern gesagt?"): alles, sonst das laufende Gespräch
+        back = refers_back(question)
+        if not back:
+            history = current_conversation(history)
+        just_now = recent_exchanges(history[:-1], 1 if ctx.device_related else 2)
+        hint = "\n".join(p for p in (self._state.devices.last_device_hint(), just_now) if p)
         if ctx.device_related:
             # Geräteanfragen brauchen weder Uhrzeit noch Erinnerungen: Jedes Token davon kostet
             # auf der CPU Prompt-Zeit (ca. 130 bis 500 Token je Sekunde), und die Uhrzeit am
@@ -195,6 +202,9 @@ class RoutedResponder:
                 speaker.name if speaker else None,
                 brief=spoken,
             )
+            if back:
+                past = await asyncio.to_thread(self._state.memory.sessions.recall, question)
+                memory = "\n\n".join(p for p in (memory, past) if p)
             extra = "\n\n".join(
                 p
                 for p in (
@@ -355,6 +365,7 @@ class RoutedResponder:
         ctx.device_related = self._state.devices.mentions_device(question)
         speaker = self._state.current_speaker
         ctx.speaker = speaker.name if speaker else ""
+        ctx.room = room or ""
         self._budget.record()
         await self._state.set_provider(f"claude/{self._claude.model}", False)
         try:

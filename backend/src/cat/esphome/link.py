@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import time
-import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -66,7 +65,7 @@ class DeviceLink:
         self._turn: Turn | None = None
         self._turn_task: asyncio.Task[None] | None = None
         self._push_task: asyncio.Task[None] | None = None  # Ersatzweg, siehe _push_audio
-        self._channel = f"esphome:{uuid.uuid4().hex[:8]}"
+        self._channel = f"esphome:{device.id}"  # fest: eine kurze Trennung vergisst nichts
         self._entities: dict[str, EntityInfo] = {}
         self._states: dict[str, EntityState] = {}
         self._wake: VoiceAssistantConfigurationResponse | None = None
@@ -149,7 +148,6 @@ class DeviceLink:
             for job in list(self._jobs):
                 job.cancel()
             await asyncio.gather(*self._jobs, return_exceptions=True)
-            self._state.people.drop_channel(self._channel)
             client.force_disconnect()
 
     def _spawn(self, coro: Any) -> asyncio.Task[None]:
