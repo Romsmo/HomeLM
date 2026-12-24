@@ -56,5 +56,3 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 "src/cat/quick/prompts.py" = ["E501"]
 # Testdaten (YAML-Zeilen) dürfen lang sein.
 "tests/*" = ["E501"]
-"src/cat/music/words.py" = ["E501"]
-"src/cat/music/openhab.py" = ["E501"]

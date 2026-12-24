@@ -807,26 +807,6 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Rollback:** Commits zurückdrehen oder `CAT_QUICK=false`. Skills mit dem Schritt "Python-Skript" kennt eine ältere Version nicht, vorher `data/skills.json` sichern. `quick.json` und `scripts.json` stören sie nicht.
 
-## Phase 37: Apple Music über Echo, Anlage und openHAB (2026-12-24)
-
-**Auftrag:** Apple Music (Abo) als Player in openHAB, notfalls über einen simulierten Web-Player mit Anmeldung per Apple-ID und Code. Ausgabe per AirPlay auf dem Yamaha oder direkt auf dem Echo, einstellbar, auch so, dass der Echo nur zum Sprechen da ist. Sauber in Cat eingebunden.
-
-**Gebaut:** Container `music-player/`, Paket `cat/music/`, Schnittstelle `api_music.py`, Seite "Musik" und Musikkarte. Bedienung, Einrichtung und Grenzen: `docs/music.md`.
-
-**Entscheidungen**
-- Echter Chrome mit Apples Webseite, weil Apple für Linux nichts anderes anbietet und der Kopierschutz unangetastet bleibt.
-- Kein Java-Add-on für openHAB: Das vorhandene HTTP-Binding reicht und übersteht Updates von openHAB.
-- Ton per AirPlay statt über den Netzwerkplayer des Yamaha, weil er AirPlay ohne Einrichtung annimmt.
-- Neue Abhängigkeit `pyatv` (AirPlay), Version festgenagelt, weil Cat innere Klassen benutzt.
-
-**Abnahme**
-- Automatische Tests grün, ruff und TypeScript sauber.
-- Ganze Kette in der Bauumgebung: Verwaltung im Browser, Anmeldebild mit Klicks und Text, echter Chrome mit **nachgebauter** Apple-Seite, Ton per AirPlay an shairport-sync 4.3.7. Der Testton kam dort unverfälscht an.
-- Dabei gefunden: pyatv kündigt rohes PCM widersprüchlich an, shairport-sync machte daraus Rauschen. Cat sendet jetzt ALAC.
-- **Nicht geprüft:** echte Apple-Seite und Anmeldung mit Code, echter Yamaha, echter Echo, echtes openHAB, Bau des Docker-Images, Speicherverbrauch auf dem Server. AirPlay 2 und "AirPlay 1 mit Prüfung" liefen gegen keinen Empfänger. Nicht ausgerollt.
-
-**Rollback:** `CAT_MUSIC_URL` leeren und Cat neu starten, `docker compose --profile music stop music`. In openHAB die zwei Dateien `catmusic.*` entfernen. `data/music` enthält nur die Apple-Anmeldung.
-
 ## Phase 38: Familienkalender über openHAB (2026-12-24)
 
 **Auftrag:** "Binde meinen Familienkalender in Openhab ein und gib dann Cat darüber zugriff zum lesen und schreiben". Gelesen als: Die Nextcloud hinter der Website bekommt openHAB als Teilnehmer, und Cat geht über openHAB, nicht direkt. Eingebunden ist der gemeinsame Kalender "Familie", nicht die persönlichen.

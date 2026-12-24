@@ -17,7 +17,6 @@ from cat import (
     api_learned,
     api_lexicon,
     api_memory,
-    api_music,
     api_people,
     api_quick,
     api_scripts,
@@ -223,7 +222,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             asyncio.create_task(lan_policy.run()) if lan_policy and lan_policy.hosts else None
         )
         await plugins.start()
-        state.music.start()
         await state.assistant.start()  # vor den Satelliten: Sie bekommen beim Verbinden die Timer
         if hub:
             await hub.start()
@@ -257,7 +255,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await state.skills.stop()
             if hub:
                 await hub.stop()
-            await state.music.stop()
             await state.assistant.stop()
             await plugins.stop()
 
@@ -287,8 +284,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_learned.router)
     app.include_router(api_fillers.router)
     app.include_router(api_memory.router)
-    app.include_router(api_music.device_router)
-    app.include_router(api_music.router)
     app.include_router(api_people.router)
     app.include_router(api_quick.router)
     app.include_router(api_scripts.router)

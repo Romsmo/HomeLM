@@ -36,6 +36,6 @@ SKRIPT
 
 REGELN
 - Setze genau um, was verlangt ist. Nimm nur Geräte und Szenarien aus dem Katalog, erfinde keine.
-- Was Internet oder Anrufe braucht, geht nicht. Sag das in "antwort". Musik geht nur über "assistant" ("Spiel Queen", "Nächstes Lied"), wenn sie eingerichtet ist.
+- Was Internet, Musikdienste oder Anrufe braucht, geht nicht. Sag das in "antwort".
 - Meldet Cat einen Fehler, korrigiere ihn und gib das ganze Objekt neu aus.
 """

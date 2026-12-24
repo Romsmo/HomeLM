@@ -8,7 +8,6 @@ import {
   mdiLanguagePython,
   mdiLightningBolt,
   mdiMenu,
-  mdiMusic,
   mdiPalette,
   mdiRobot,
   mdiScriptTextOutline,
@@ -30,7 +29,6 @@ import Learned from "./pages/Learned";
 import Logbook from "./pages/Logbook";
 import QuickResponses from "./pages/QuickResponses";
 import Rooms from "./pages/Rooms";
-import Music from "./pages/Music";
 import Satellites from "./pages/Satellites";
 import Scenes from "./pages/Scenes";
 import Scripts from "./pages/Scripts";
@@ -58,7 +56,6 @@ const NAV: { title: string | null; items: { page: Page; label: string; icon: str
       { page: "quick", label: "Quick-Response", icon: mdiLightningBolt },
       { page: "skills", label: "Skills", icon: mdiScriptTextOutline },
       { page: "skripte", label: "Python-Skripte", icon: mdiLanguagePython },
-      { page: "musik", label: "Musik", icon: mdiMusic },
       { page: "satelliten", label: "Satelliten", icon: mdiAccountVoice },
       { page: "gelerntes", label: "Gelerntes", icon: mdiSchool },
       { page: "einstellungen", label: "Einstellungen", icon: mdiCog },
@@ -82,7 +79,6 @@ const VIEWS: Record<Page, (props: { query: URLSearchParams }) => React.ReactNode
   quick: QuickResponses,
   skills: Skills,
   skripte: Scripts,
-  musik: Music,
   satelliten: Satellites,
   gelerntes: Learned,
   einstellungen: SettingsPage,

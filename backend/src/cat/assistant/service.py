@@ -34,7 +34,6 @@ from cat.devices.commands import DeviceError
 from cat.devices.models import DeviceSpec
 from cat.intents.replies import confirm_many
 from cat.intents.text import is_abort
-from cat.music.talk import MusicTalk
 from cat.people.parse import parse_yes_no
 from cat.plugins.weather import WeatherPlugin
 from cat.ws.protocol import WidgetUpdate
@@ -82,7 +81,7 @@ _AND_THEN = re.compile(r"^und\s+(?:wie (?:wird|ist) es\s+)?(?P<when>[^?.!]{2,40}
 # Ändert etwas, lässt sich aber nicht (oder nicht so) zurücknehmen.
 _FINAL = frozenset(
     "announce volume calendar_add timer_shift timer_pause timer_resume alarm_move sleep_timer "
-    "do_not_disturb radio music media_stop media_play media_pause media_noise "
+    "do_not_disturb radio media_stop media_play media_pause media_noise "
     "media_skip microphone sound".split()
 )
 ECHO_COMMANDS = (
@@ -133,7 +132,6 @@ class AssistantService:
             radio,
             lambda text: self._names_device(text, whole=False),
             state.spawn,
-            MusicTalk(state.music),
         )
         self.time = TimeTalk(self.clock)
         self._calendar_http: httpx.AsyncClient | None = None
@@ -370,15 +368,7 @@ class AssistantService:
         clock = Clock(NullStore(), speakers, zone, nothing, nothing, nothing)
         radio = self.house.radio
         is_device = self.house.is_device
-        house = HouseTalk(
-            speakers,
-            clock,
-            NullStore(),
-            radio,
-            is_device,
-            state.spawn,
-            MusicTalk(state.music, probe=True),
-        )
+        house = HouseTalk(speakers, clock, NullStore(), radio, is_device, state.spawn)
         # Gefüllt, damit "Leere die Einkaufsliste" auffällt: Das braucht ein Ja, das ein Skill
         # nicht geben kann.
         lists = Lists(NullStore())
