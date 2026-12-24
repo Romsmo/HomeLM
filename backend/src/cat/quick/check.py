@@ -1,5 +1,7 @@
 """Prüft eine Quick-Response, bevor sie gespeichert wird (docs/quick.md)."""
 
+import re
+
 from cat.devices.service import DeviceService
 from cat.intents.text import FILLERS, tokenize
 from cat.quick.model import Draft
@@ -30,6 +32,14 @@ def read_phrases(phrases: list[str]) -> list[Pattern]:
     return out
 
 
+def _title(phrase: str) -> str:
+    """Lesbarer Name aus dem ersten Satz: "Wirf [einen] (Würfel|Dobble)" wird "Wirf Würfel"."""
+    text = re.sub(r"\[[^\[\]]*\]", " ", phrase)
+    text = re.sub(r"\(([^()|]*)[^()]*\)", r"\1", text)
+    text = " ".join(re.sub(r"[()\[\]|]", " ", text).split()).strip(" .!?")
+    return (text[:1].upper() + text[1:])[:60] or phrase[:60]
+
+
 def compile_draft(draft: Draft, devices: DeviceService, scripts: ScriptLibrary | None) -> Draft:
     """Übersetzter Entwurf (Geräte und Skripte als id). Wirft SkillError mit allen Fehlern."""
     patterns = read_phrases(draft.phrases)
@@ -47,5 +57,5 @@ def compile_draft(draft: Draft, devices: DeviceService, scripts: ScriptLibrary |
                 errors.append(f"In der Antwort „{reply}“ hat {{{name}}} keinen Wert.")
     if errors:
         raise SkillError(" ".join(dict.fromkeys(errors)))
-    name = " ".join(draft.name.split()) or example(patterns[0].nodes).capitalize()[:60]
+    name = " ".join(draft.name.split()) or _title(draft.phrases[0])
     return draft.model_copy(update={"steps": steps, "name": name})

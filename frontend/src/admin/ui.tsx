@@ -1,5 +1,5 @@
 import { mdiAlertCircleOutline, mdiClose, mdiMagnify } from "@mdi/js";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 export function Icon({ path, size = 22 }: { path: string; size?: number }) {
   return (
@@ -228,12 +228,15 @@ export function Dialog({
   children,
   footer,
   onSubmit,
+  wide,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   onSubmit?: () => void;
+  /** Für Editoren mit vielen Feldern. */
+  wide?: boolean;
 }) {
   const box = useRef<HTMLFormElement>(null);
   const titleId = useId();
@@ -273,7 +276,7 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="adm-dialog"
+        className={`adm-dialog ${wide ? "adm-dialog-wide" : ""}`}
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit?.();
@@ -285,9 +288,140 @@ export function Dialog({
           </h2>
           <Button icon={mdiClose} label="Schließen" onClick={onClose} />
         </div>
-        <div className="grid min-h-0 gap-4 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 px-5 pb-5">{footer}</div>}
       </form>
     </div>
+  );
+}
+
+/** Mehrere Sätze, einer pro Zeile. */
+export function Lines({
+  value,
+  onChange,
+  placeholder,
+  rows = 3,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  rows?: number;
+}) {
+  return (
+    <textarea
+      className="adm-input adm-area"
+      rows={rows}
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
+export const linesOf = (text: string): string[] =>
+  text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+/** Python-Code. Enter übernimmt die Einrückung, damit man auch am Handy schreiben kann. */
+export function CodeInput({
+  value,
+  onChange,
+  label,
+  rows = 12,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+  rows?: number;
+}) {
+  return (
+    <textarea
+      aria-label={label}
+      className="adm-input adm-code"
+      rows={rows}
+      value={value}
+      spellCheck={false}
+      autoCapitalize="off"
+      autoCorrect="off"
+      maxLength={12000}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        const box = e.currentTarget;
+        const before = value.slice(0, box.selectionStart);
+        const line = before.slice(before.lastIndexOf("\n") + 1);
+        const indent = (/^ */.exec(line)?.[0] ?? "") + (line.trimEnd().endsWith(":") ? "    " : "");
+        const at = box.selectionStart + 1 + indent.length;
+        onChange(`${before}\n${indent}${value.slice(box.selectionEnd)}`);
+        requestAnimationFrame(() => box.setSelectionRange(at, at));
+      }}
+    />
+  );
+}
+
+/**
+ * Fenster zum Bearbeiten. Mit ungespeicherten Änderungen fragt Schließen (auch Escape) erst nach.
+ */
+export function EditorDialog({
+  title,
+  dirty,
+  error,
+  onClose,
+  onSave,
+  children,
+}: {
+  title: string;
+  dirty: boolean;
+  error: string | null;
+  onClose: () => void;
+  onSave: () => Promise<void>;
+  children: ReactNode;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    setAsking(false);
+    await onSave();
+    setBusy(false);
+  };
+  return (
+    <Dialog
+      wide
+      title={title}
+      onClose={() => (dirty && !asking ? setAsking(true) : onClose())}
+      onSubmit={() => void save()}
+      footer={
+        <>
+          {error && (
+            <div className="w-full">
+              <Notice>{error}</Notice>
+            </div>
+          )}
+          {asking ? (
+            <>
+              <span className="mr-auto self-center text-sm">Änderungen verwerfen?</span>
+              <Button onClick={() => setAsking(false)}>Weiter bearbeiten</Button>
+              <Button tone="danger" onClick={onClose}>
+                Verwerfen
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={() => (dirty ? setAsking(true) : onClose())}>Abbrechen</Button>
+              <Button tone="primary" type="submit" disabled={busy}>
+                {busy ? "Speichert …" : "Speichern"}
+              </Button>
+            </>
+          )}
+        </>
+      }
+    >
+      {children}
+    </Dialog>
   );
 }

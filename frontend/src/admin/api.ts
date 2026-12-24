@@ -84,6 +84,102 @@ export interface SceneRow {
   trigger: string;
 }
 
+/** Schritte wie im Backend (skills/model.py). Geräte und Skripte stehen als id oder Name darin. */
+export type Step =
+  | { do: "set"; device: string | string[]; command: string }
+  | { do: "get"; device: string; into: string }
+  | { do: "say"; text: string }
+  | { do: "wait"; seconds: number }
+  | { do: "scene"; name: string }
+  | { do: "weather" }
+  | { do: "assistant"; command: string }
+  | { do: "python"; code: string; into: string; note?: string }
+  | { do: "script"; script: string; args: Record<string, string>; into: string }
+  | { do: "write"; prompt: string; into: string }
+  | { do: "if"; left: string; op: Op; right: string; then: Step[]; else: Step[] }
+  | { do: "repeat"; times: number; steps: Step[] };
+export type Op = "==" | "!=" | "<" | "<=" | ">" | ">=";
+export type Trigger =
+  | { kind: "time"; at: string; days: string[] }
+  | { kind: "device"; device: string; op: Op; value: string };
+
+export interface SkillEdit {
+  name: string;
+  phrases: string[];
+  triggers: Trigger[];
+  steps: Step[];
+}
+
+export interface QuickEdit {
+  name: string;
+  phrases: string[];
+  replies: string[];
+  steps: Step[];
+  creative: boolean;
+}
+
+export interface QuickRow extends QuickEdit {
+  id: string;
+  enabled: boolean;
+  origin: "user" | "claude";
+  variants: string[];
+  uses: number;
+  last_used: number | null;
+  does: string[];
+  needs_value: boolean;
+}
+
+export interface QuickBuiltin {
+  areas: { key: string; label: string; examples: string[]; fixed: boolean; on: boolean }[];
+  creative: boolean;
+  replies: { kind: string; label: string; texts: string[]; changed: boolean; variants: string[] }[];
+}
+
+export interface QuickProposal {
+  status: "open" | "accepted" | "rejected";
+  entries: { name: string; phrases: string[]; replies: string[]; does: string[]; trial: string }[];
+  scripts: { name: string; description: string; code: string; trial: string }[];
+  delete: string[];
+}
+
+export interface QuickChat {
+  busy: boolean;
+  /** Warum Claude gerade nicht gefragt werden kann, sonst null. */
+  blocked: string | null;
+  used: number;
+  limit: number;
+  messages: { id: string; role: "user" | "claude" | "error"; text: string; proposal: QuickProposal | null }[];
+}
+
+export interface ScriptParam {
+  name: string;
+  kind: "text" | "zahl" | "janein";
+  required: boolean;
+  default: string;
+}
+
+export interface ScriptEdit {
+  name: string;
+  description: string;
+  code: string;
+}
+
+export interface ScriptRow extends ScriptEdit {
+  id: string;
+  origin: "user" | "claude";
+  params: ScriptParam[];
+  updated: number;
+  used_by: string[];
+}
+
+export interface ScriptTrial {
+  ok: boolean;
+  text: string;
+  fields: Record<string, string>;
+  printed: string;
+  duration_ms: number;
+}
+
 export interface SkillRow {
   id: string;
   name: string;
@@ -95,6 +191,7 @@ export interface SkillRow {
   origin: "local" | "claude";
   status: "active" | "paused" | "wish";
   running: boolean;
+  edit: SkillEdit;
   needs_value: boolean;
   runs: number;
   last_run: number | null;
@@ -163,6 +260,33 @@ export const api = {
   stopSkill: (id: string) => call<unknown>("POST", `/api/skills/${seg(id)}/stop`),
   enableSkill: (id: string, enabled: boolean) => call<unknown>("PATCH", `/api/skills/${seg(id)}`, { enabled }),
   deleteSkill: (id: string) => call<unknown>("DELETE", `/api/skills/${seg(id)}`),
+  createSkill: (body: SkillEdit) => call<SkillRow>("POST", "/api/skills", body),
+  saveSkill: (id: string, body: SkillEdit) => call<SkillRow>("PUT", `/api/skills/${seg(id)}`, body),
+  quick: () => call<{ enabled: boolean; entries: QuickRow[]; builtin: QuickBuiltin }>("GET", "/api/quick"),
+  createQuick: (body: QuickEdit) => call<QuickRow>("POST", "/api/quick", body),
+  saveQuick: (id: string, body: QuickEdit) => call<QuickRow>("PUT", `/api/quick/${seg(id)}`, body),
+  enableQuick: (id: string, enabled: boolean) => call<QuickRow>("PATCH", `/api/quick/${seg(id)}`, { enabled }),
+  deleteQuick: (id: string) => call<unknown>("DELETE", `/api/quick/${seg(id)}`),
+  runQuick: (id: string) => call<{ message: string }>("POST", `/api/quick/${seg(id)}/run`),
+  testQuick: (text: string) =>
+    call<{ stage: "quick" | "ki"; by: string; detail: string }>("POST", "/api/quick/test", { text }),
+  saveBuiltin: (body: { off: string[]; creative: boolean; replies: Record<string, string[]> }) =>
+    call<QuickBuiltin>("PUT", "/api/quick/builtin", body),
+  dropVariant: (where: string, text: string) =>
+    call<unknown>("POST", "/api/quick/variants/delete", { where, text }),
+  quickChat: () => call<QuickChat>("GET", "/api/quick-chat"),
+  sendQuickChat: (text: string) => call<QuickChat>("POST", "/api/quick-chat", { text }),
+  clearQuickChat: () => call<QuickChat>("DELETE", "/api/quick-chat"),
+  decideQuickChat: (id: string, verdict: "accept" | "reject") =>
+    call<QuickChat>("POST", `/api/quick-chat/${seg(id)}/${verdict}`),
+  scripts: () => call<{ scripts: ScriptRow[]; sandbox: boolean }>("GET", "/api/scripts"),
+  createScript: (body: ScriptEdit) => call<ScriptRow>("POST", "/api/scripts", body),
+  saveScript: (id: string, body: ScriptEdit) => call<ScriptRow>("PUT", `/api/scripts/${seg(id)}`, body),
+  deleteScript: (id: string) => call<unknown>("DELETE", `/api/scripts/${seg(id)}`),
+  scriptParams: (code: string) =>
+    call<{ params: ScriptParam[]; error: string | null }>("POST", "/api/scripts/params", { code }),
+  runScript: (code: string, args: Record<string, string>) =>
+    call<ScriptTrial>("POST", "/api/scripts/run", { code, args }),
   automations: () =>
     call<{ error: string | null; automations: AutomationRow[] }>("GET", "/api/admin/automations"),
   satellites: () =>

@@ -444,9 +444,9 @@ async def test_script_in_quick_response_and_skill(env: Env) -> None:
     }
     await env.state.skills.save_plan(Plan.model_validate(plan), None)
     assert await env.say("Glücksspiel starten") == "Summe 6"
-    assert env.quick.users_of(script) == ["Wirf {zahl} zauberwuerfel", "Glück"]
+    assert env.quick.users_of(script) == ["Wirf {zahl} Zauberwürfel", "Glück"]
     changed = script.model_copy(update={"code": "def main(seiten): return seiten"})
-    assert env.quick.broken_by(changed) == ["Wirf {zahl} zauberwuerfel", "Glück"]
+    assert env.quick.broken_by(changed) == ["Wirf {zahl} Zauberwürfel", "Glück"]
 
 
 async def test_no_script_without_the_sandbox(env: Env) -> None:

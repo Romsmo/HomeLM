@@ -163,6 +163,7 @@
 .adm-dialog {
   display: flex;
   width: 100%;
+  min-width: 0;
   max-width: 32rem;
   max-height: calc(100dvh - 2rem);
   flex-direction: column;
@@ -170,6 +171,54 @@
   border-radius: 1rem;
   background: var(--adm-card);
 }
+
+.adm-dialog-wide { max-width: 46rem; }
+
+.adm-area { resize: vertical; line-height: 1.5; }
+.adm-code {
+  resize: vertical;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  white-space: pre;
+  overflow-x: auto;
+}
+pre.adm-code { max-height: 22rem; overflow-y: auto; }
+
+.adm-tabs { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--adm-line); }
+.adm-tabs a {
+  border-bottom: 2px solid transparent;
+  padding: 0.6rem 0.9rem;
+  color: var(--adm-muted);
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+.adm-tabs a:hover { color: var(--adm-text); }
+.adm-tabs a[aria-current="page"] { border-color: var(--adm-accent); color: var(--adm-accent); }
+
+.adm-step {
+  border: 1px solid var(--adm-line);
+  border-radius: 0.7rem;
+  background: var(--adm-raise);
+  padding: 0.6rem 0.75rem 0.75rem;
+}
+.adm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--adm-line);
+  border-radius: 1rem;
+  background: var(--adm-raise);
+  padding: 0.15rem 0.7rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.adm-chip button { padding: 0.2rem; color: var(--adm-muted); }
+.adm-chip button:hover { color: var(--adm-bad); }
+
+.adm-say { max-width: min(36rem, 92%); border-radius: 0.9rem; padding: 0.65rem 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.adm-say-user { justify-self: end; background: rgb(34 211 238 / 0.14); }
+.adm-say-claude { justify-self: start; background: var(--adm-raise); }
 
 /* Kacheln wie im Dashboard von Home Assistant */
 .adm-tiles {
