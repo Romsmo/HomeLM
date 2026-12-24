@@ -29,8 +29,10 @@ from cat.devices.models import DeviceSpec
 from cat.devices.service import DeviceService
 from cat.intents.fillers import CATEGORIES, FillerBank, user_phrase
 from cat.intents.lexicon import Lexicon
-from cat.intents.replies import confirm_many, state_line
+from cat.intents.replies import confirm_many, done_line, state_line
+from cat.intents.revise import Reviser, carry, opposite
 from cat.intents.text import FILLERS, fold, is_question, negated_or_reported, tokenize
+from cat.memory.actions import ActionLog
 from cat.memory.notes import NoteError
 from cat.memory.service import MemoryService
 from cat.people.parse import parse_yes_no
@@ -109,11 +111,6 @@ _REFERENT_WORDS = frozenset("sie es ihn alle alles beide beiden dieselben diese 
 _ALL_WORDS = frozenset("alle alles beide beiden".split())
 _GLUE_WORDS = frozenset("von bei mit noch dort da hier".split())
 _PERSONAL = frozenset("ich mein meine meinen meinem meiner wir uns unser unsere".split())
-_UNDO = re.compile(
-    r"r(?:ü|ue)ckg(?:ä|ae)ngig|stell\w*\s+(?:es|das|sie|ihn)\s+wieder\s+(?:so\s+)?(?:hin|her|zur(?:ü|ue)ck)|"
-    r"\bmach\w*\s+(?:es|das)\s+wieder\s+zur(?:ü|ue)ck\b",
-    re.IGNORECASE,
-)
 _COMPLAINT = re.compile(
     r"nie\s+gesagt|nicht\s+gesagt|(?:das\s+)?wollte\s+ich\s+nicht|nicht\s+gemeint|"
     r"das\s+war\s+(?:falsch|nicht\s+richtig)|\b(?:warum|wieso|weshalb)\s+hast\s+du\b",
@@ -122,6 +119,36 @@ _COMPLAINT = re.compile(
 _CLOSE = ("schliess", "runter", "herunter", "zumach")
 _OPEN = ("oeffn", "hoch", "rauf", "aufmach")
 MAX_TARGETS = 8
+CORRECT_S = 120.0  # "Nein, ..." berichtigt nur, was gerade eben war
+_NO_WORDS = frozenset("nein ne nee noe quatsch falsch sondern nicht".split())
+_WRONG_LEAD = frozenset("das die der den doch lieber bitte ich in im war mach mache".split())
+_ELLIPSIS = (
+    frozenset(
+        "wieder zurueck umgekehrt andersrum andersherum hoch runter herunter rauf auf zu an aus "
+        "bitte doch mach mache fahr fahre ganz jetzt lieber".split()
+    )
+    | FILLERS
+)
+_NUDGE_FILL = frozenset(
+    "ein mal kleines bisschen etwas noch weiter stueck wenig mach mache fahr fahre stell stelle dreh wieder "
+    "bitte nochmal".split()
+)
+# Wort -> (Gerätetyp, Richtung, braucht "etwas" oder "weiter")
+_NUDGES: dict[str, tuple[str, int, bool]] = {
+    "heller": ("dimmer", 1, False),
+    "dunkler": ("dimmer", -1, False),
+    "waermer": ("thermostat", 1, False),
+    "kaelter": ("thermostat", -1, False),
+    "kuehler": ("thermostat", -1, False),
+    "runter": ("shutter", 1, True),
+    "herunter": ("shutter", 1, True),
+    "tiefer": ("shutter", 1, False),
+    "zu": ("shutter", 1, True),
+    "hoch": ("shutter", -1, True),
+    "rauf": ("shutter", -1, True),
+    "hoeher": ("shutter", -1, False),
+    "auf": ("shutter", -1, True),
+}
 SUGGESTION_TTL_S = 180  # so lange gilt "ja, das meine ich" nach einem Vorschlag
 
 
@@ -140,6 +167,7 @@ class TeachService:
         audit: Any | None = None,
         speaker_name: Callable[[], str | None] = lambda: None,
         enabled: bool = True,
+        actions: ActionLog | None = None,
     ) -> None:
         self._devices = devices
         self._lexicon = lexicon
@@ -148,7 +176,8 @@ class TeachService:
         self._audit = audit
         self._speaker = speaker_name
         self.enabled = enabled
-        self._undo_offer = -1e9  # Zeit der Frage "Soll ich das rückgängig machen?"
+        self._actions = actions or ActionLog()
+        self.reviser = Reviser(devices, self._actions, audit)  # "revidiere das", "brich ab"
 
     async def intercept(self, text: str) -> str | None:
         """Eine feste Antwort, wenn der Text etwas beibringt oder klarstellt, sonst None."""
@@ -157,22 +186,15 @@ class TeachService:
         clean = " ".join(text.split()).strip()
         if not clean:
             return None
-        if (
-            time.monotonic() - self._undo_offer < 90
-        ):  # Antwort auf "Soll ich das rückgängig machen?"
-            self._undo_offer = -1e9
-            answer = parse_yes_no(clean)
-            if answer is True:
-                return await self._undo()
-            if answer is False:
-                return "Okay, ich lasse es so."
         for handler in (
+            self.reviser.intercept,
             self._suggestion,
-            self._undo_request,
             self._complaint,
             self._filler,
             self._explain,
             self._correction,
+            self._contradiction,
+            self._nudge,
             self._followup,
             self._remember,
             self._alias,
@@ -214,7 +236,7 @@ class TeachService:
         done: list[tuple[DeviceSpec, str]] = []
         errors: list[str] = []
         for spec in specs if offer.command else []:
-            command = _carry(spec, offer.command or "")
+            command = carry(spec, offer.command or "")
             if command is None or spec.effective_risk == "high":
                 continue
             try:
@@ -232,49 +254,17 @@ class TeachService:
             )
         return "\n".join([reply, *confirm_many(done), *errors])
 
-    # --- Rückgängig und Entschuldigung ---
-
-    def _undo_request(self, text: str):  # type: ignore[no-untyped-def]
-        return self._undo() if _UNDO.search(text) else None
-
-    async def _undo(self) -> str:
-        group = self._devices.undo_group()
-        if not group:
-            return "Ich weiß gerade nicht, was ich rückgängig machen soll."
-        lines: list[str] = []
-        done: list[tuple[DeviceSpec, str]] = []
-        for spec, before in group:
-            if spec.effective_risk == "high":
-                return (
-                    "Bei Türen, Schlössern und Toren brauche ich immer einen vollständigen Befehl."
-                )
-            wanted = _restore_command(spec, before)
-            if wanted is None:
-                continue
-            try:
-                result = await self._devices.command_detailed(spec.id, wanted, source="undo")
-            except DeviceError as exc:
-                lines.append(str(exc))
-                continue
-            done.append((result.spec, result.command))
-        lines += confirm_many(done)
-        if not lines:
-            return "Den vorherigen Zustand kenne ich nicht, deshalb kann ich es nicht zurücksetzen."
-        if self._audit is not None:
-            await self._audit.record("undo", {}, " ".join(lines), source="teach")
-        return "\n".join(lines)
+    # --- Entschuldigung ---
 
     def _complaint(self, text: str) -> str | None:
         if _COMPLAINT.search(text) is None:
             return None
-        group = self._devices.undo_group()
-        if not group:
+        specs = self.reviser.offer_undo()
+        if not specs:
             return "Entschuldige, das war ein Missverständnis. Ich habe zuletzt nichts geschaltet."
-        self._undo_offer = time.monotonic()
-        names = _join([s.name for s, _ in group])
         return (
-            f"Entschuldige, das war ein Missverständnis. Zuletzt habe ich {names} geschaltet. "
-            "Soll ich das rückgängig machen?"
+            "Entschuldige, das war ein Missverständnis. Zuletzt habe ich "
+            f"{_join([s.name for s in specs])} geschaltet. Soll ich das rückgängig machen?"
         )
 
     # --- Füllsatz aufnehmen ---
@@ -329,9 +319,15 @@ class TeachService:
         )
         tags = ["gemerkt", *([who] if who else [])]
         try:
-            self._memory.remember(title, f"{who or 'Der Nutzer'} sagt: {fact}.", topic, tags)
+            before = {n.path for n in self._memory.list_notes()}
+            path = self._memory.remember(title, f"{who or 'Der Nutzer'} sagt: {fact}.", topic, tags)
         except NoteError as exc:
             return str(exc)
+
+        async def forget() -> None:
+            self._memory.delete(path)
+
+        self._actions.add(f"die Notiz „{title}“", None if path in before else forget)
         extra = ""
         if re.search(r"rollo|rollladen|rolladen|markise|prozent", fact, re.I):
             extra = " Für Rollläden gilt bei mir: 0 Prozent ist offen, 100 Prozent ist zu."
@@ -382,9 +378,14 @@ class TeachService:
             if not specs:
                 continue
             try:
-                self._lexicon.add(term, [s.id for s in specs])
+                key = self._lexicon.add(term, [s.id for s in specs]).key
             except ValueError as exc:
                 return str(exc)
+
+            async def unlearn(key: str = key) -> None:
+                self._lexicon.remove(key)
+
+            self._actions.add(f"den Begriff „{term}“", unlearn)
             names = _join([s.name for s in specs])
             return f"Okay, ab jetzt verstehe ich „{term}“ als {names}."
         return None
@@ -435,9 +436,11 @@ class TeachService:
             return None
         if set(tokens) & _ALSO_WORDS:
             return await self._also(text, tokens, group)
-        referent = bool(set(tokens) & _REFERENT_WORDS)
         command = command_word(tokens, text)
-        again = bool(set(tokens) & {"wieder", "zurueck", "umgekehrt"})
+        again = bool(set(tokens) & {"wieder", "zurueck", "umgekehrt", "andersrum"})
+        # "Wieder hoch" ohne "es": Menschen lassen weg, was gerade klar ist.
+        bare = again and set(tokens) <= _ELLIPSIS
+        referent = bool(set(tokens) & _REFERENT_WORDS) or bare
         if (
             not referent
             or not (command or again)
@@ -448,8 +451,67 @@ class TeachService:
         group = self._scope(group, tokens)
         pairs: list[tuple[DeviceSpec, str | None]] = []
         for spec, last in group:
-            wanted = fit_command(spec, command) if command else _opposite(spec, last)
+            wanted = fit_command(spec, command) if command else opposite(spec, last)
             pairs.append((spec, wanted))
+        return await self._run(pairs, "followup", text)
+
+    # --- Widerspruch und Nachstellen ---
+
+    async def _contradiction(self, text: str) -> str | None:
+        """ "Nein, hoch!", "Nein, andersrum", "Nein, Marius Rollo": gleich nach einer Schaltung
+        ohne "ich meinte". Beim falschen Gerät wird es zurückgesetzt und das richtige geschaltet."""
+        tokens = tokenize(text)
+        if len(tokens) < 2 or len(tokens) > 8 or tokens[0] not in _NO_WORDS or "?" in text:
+            return None
+        group = self._devices.last_group(CORRECT_S)
+        if not group or any(s.effective_risk == "high" for s, _ in group):
+            return None
+        rest = [t for t in tokens[1:] if t not in _NO_WORDS]
+        command = command_word(rest, text)
+        if set(rest) <= _ELLIPSIS | _REFERENT_WORDS:
+            if command is None and not set(rest) & {"andersrum", "umgekehrt", "andersherum"}:
+                return None
+            pairs = [(s, fit_command(s, command) if command else opposite(s, c)) for s, c in group]
+            return await self._run(pairs, "correction", text)
+        name = " ".join(
+            w
+            for w in re.findall(r"[\wäöüÄÖÜß-]+", text)[1:]
+            if fold(w) not in _NO_WORDS | _WRONG_LEAD
+        )
+        specs = self._targets(name) if name and command is None else None
+        if not specs or any(s.effective_risk == "high" for s in specs):
+            return None
+        if {s.id for s in specs} & {s.id for s, _ in group}:
+            return None
+        last = group[0][1]
+        batch = self._devices.last_batch(CORRECT_S)
+        undone = await self.reviser.undo_devices(batch)
+        done = await self._run([(s, carry(s, last)) for s in specs], "correction", text)
+        return f"{done}\n{done_line(undone)}" if done else undone
+
+    async def _nudge(self, text: str) -> str | None:
+        """ "Etwas heller", "Noch ein bisschen runter": vom jetzigen Stand aus nachstellen."""
+        tokens = tokenize(text)
+        if not tokens or len(tokens) > 7 or "?" in text or re.search(r"\d", text):
+            return None
+        rest = set(tokens) - _NUDGE_FILL - _REFERENT_WORDS - FILLERS
+        if len(rest) != 1 or (step := _NUDGES.get(rest.pop())) is None:
+            return None
+        kind, sign, needs_more = step
+        if needs_more and not set(tokens) & {"bisschen", "etwas", "weiter", "stueck", "wenig"}:
+            return None  # "Runter" allein ist ein ganzer Befehl
+        group = [(s, c) for s, c in self._devices.last_group() if s.type == kind]
+        if not group:
+            return None
+        pairs: list[tuple[DeviceSpec, str | None]] = []
+        for spec, _ in group:
+            info = await self._devices.refresh_one(spec, notify=False)
+            try:
+                now = float(info.state or "")
+            except ValueError:
+                return None
+            low, high, size = (5, 30, 1) if kind == "thermostat" else (0, 100, 20)
+            pairs.append((spec, f"{min(high, max(low, now + sign * size)):g}"))
         return await self._run(pairs, "followup", text)
 
     async def _and_read(self, tokens: list[str]) -> str | None:
@@ -501,7 +563,7 @@ class TeachService:
         if not targets:
             return None
         last = group[0][1]
-        pairs = [(s, fit_command(s, command) if command else _carry(s, last)) for s in targets]
+        pairs = [(s, fit_command(s, command) if command else carry(s, last)) for s in targets]
         return await self._run(pairs, "followup", text)
 
     async def _run(
@@ -630,22 +692,6 @@ def command_word(tokens: list[str], text: str) -> str | None:
     return None
 
 
-def _restore_command(spec: DeviceSpec, before: str | None) -> str | None:
-    """Der Befehl, der den Zustand vor der Schaltung wiederherstellt (sonst None)."""
-    if before is None:
-        return None
-    raw = before.strip().upper()
-    if raw in ("ON", "OFF") and spec.type in ("light", "switch", "dimmer"):
-        return raw.lower()
-    try:
-        number = float(before.replace(",", "."))
-    except ValueError:
-        return None
-    if spec.type in ("shutter", "dimmer", "thermostat"):
-        return str(int(number)) if number == int(number) else str(number)
-    return None
-
-
 def fit_command(spec: DeviceSpec, command: str) -> str | None:
     """Das Wort als Befehl, der zum Gerätetyp passt (sonst None)."""
     if command.isdigit():
@@ -661,24 +707,3 @@ def _names_match(spec: DeviceSpec, words: list[str]) -> bool:
     """Passen alle Wörter ("Ost", "Markise") zum Gerätenamen oder Raum (auf den Anfang genau)?"""
     have = tokenize(f"{spec.name} {spec.room}")
     return all(any(h.startswith(w) or w.startswith(h) for h in have) for w in words)
-
-
-def _carry(spec: DeviceSpec, last: str) -> str | None:
-    """Den Befehl von eben für dieses Gerät, wenn er zum Typ passt (up/down, on/off, Zahl)."""
-    if last in ("up", "down"):
-        return last if spec.type == "shutter" else None
-    if last in ("on", "off"):
-        return last if spec.type in ("light", "switch", "dimmer") else None
-    if last.replace(".", "", 1).isdigit():
-        return last if spec.type in ("shutter", "dimmer", "thermostat") else None
-    return None
-
-
-def _opposite(spec: DeviceSpec, last: str) -> str | None:
-    """Das Gegenteil des letzten Befehls ("wieder auf" nach "zu")."""
-    flip = {"up": "down", "down": "up", "on": "off", "off": "on"}
-    if last in flip:
-        return _carry(spec, flip[last])
-    if spec.type == "shutter" and last.replace(".", "", 1).isdigit():
-        return "up" if float(last) >= 50 else "down"
-    return None

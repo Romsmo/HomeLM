@@ -120,6 +120,27 @@ _NOT_A_COMMAND = frozenset(
 )
 
 
+# "Brich das ab", "Stopp", "Halt an", "Lass das": etwas Laufendes beenden oder eine Frage abwehren.
+ABORT_WORDS = frozenset(
+    "stopp stop stoppe stoppen halt halte anhalten abbrechen abbruch brich brech breche hoer auf "
+    "an lass lasse sein bleiben gut vergiss damit".split()
+)
+_ABORT = re.compile(
+    r"^(?:(?:nein|ne|nee|ach|oh|aeh|moment|warte|cat|bitte|halt|stopp?|sofort) )*(?:"
+    r"(?:brich|brech|breche|brichst) (?:\w+ ){0,4}ab|(?:\w+ ){0,3}(?:abbrechen|abbruch)|"
+    r"(?:stopp?|stoppe|stoppen|halt|anhalten)(?: (?:das|es|sie|ihn|mal|sofort|an))*|"
+    r"(?:stopp?|stoppe|halte?) (?:\w+ ){1,4}?(?:an|stopp?)|(?:stopp?|stoppe) (?:\w+ ?){1,4}|"
+    r"halte? (?:es|das|sie|ihn) (?:mal )?an|hoer (?:sofort )?auf(?: damit)?|"
+    r"lass(?:e)? (?:das|es|mal|gut sein)(?: (?:sein|bleiben|gut sein))?|vergiss es(?: wieder)?"
+    r")(?: (?:bitte|jetzt|sofort|wieder|nochmal|cat))*$"
+)
+
+
+def is_abort(text: str) -> bool:
+    """Will der Nutzer abbrechen? "Mach halt das Licht an" zählt nicht."""
+    return bool(_ABORT.match(" ".join(tokenize(text))))
+
+
 def has_control_cue(text: str) -> bool:
     """Klingt der Text nach einem Schaltbefehl (an, aus, auf, zu, hoch, runter, Prozent, Zahl)?"""
     tokens = tokenize(text)

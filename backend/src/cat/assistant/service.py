@@ -5,6 +5,7 @@ braucht das Modell viele Sekunden. Im Zweifel gibt `intercept` None zurück, dan
 dran. Es kann umständliche Sätze über das Werkzeug `assistant` in einen klaren Befehl umschreiben.
 """
 
+import copy
 import logging
 import re
 import time
@@ -28,6 +29,7 @@ from cat.assistant.store import JsonStore, NullStore
 from cat.assistant.time_talk import TimeTalk
 from cat.assistant.turn import Done, Turn
 from cat.assistant.words import count, flat, join, strip_lead
+from cat.intents.text import is_abort
 from cat.people.parse import parse_yes_no
 from cat.plugins.weather import WeatherPlugin
 from cat.ws.protocol import WidgetUpdate
@@ -67,6 +69,13 @@ EXAMPLES = (
     "Essen fertig ist; Lautstärke 5; Wie wird das Wetter morgen"
 )
 TOOL_NAME = "assistant"
+ELLIPSIS_S = 180.0
+_AND_THEN = re.compile(r"^und\s+(?:wie (?:wird|ist) es\s+)?(?P<when>[^?.!]{2,40}?)\s*[?.!]*$", re.I)
+# Ändert etwas, lässt sich aber nicht (oder nicht so) zurücknehmen.
+_FINAL = frozenset(
+    "announce volume calendar_add timer_shift timer_pause timer_resume alarm_move sleep_timer "
+    "do_not_disturb radio media_stop media_play media_pause media_noise".split()
+)
 
 
 # Diese Wörter können auch in einem Gerätenamen stehen.
@@ -128,6 +137,7 @@ class AssistantService:
             else None
         )
         self._asked: dict[str, tuple[float, Callable[[Turn], Awaitable[Done | None]]]] = {}
+        self._weather_at: dict[str, float] = {}
         self._current: tuple[str, str | None] = ("chat", None)
 
     def _names_device(self, text: str, whole: bool = True) -> bool:
@@ -209,7 +219,11 @@ class AssistantService:
         if not self.enabled or len(text) > MAX_CHARS:
             return None
         asked = self._asked.pop(channel, None)
+        if asked and asked[0] > time.monotonic() and is_abort(text):
+            return await self._finish(text, Done("Okay, dann nicht.", "ask_cancelled"))
+        text = self._continued(text, channel)
         turn = Turn(strip_lead(text) or " ".join(text.split()).rstrip(" .!?"), channel, room)
+        entries, lists = list(self.clock.entries), copy.deepcopy(self.lists.lists)
         try:
             done = await asked[1](turn) if asked and asked[0] > time.monotonic() else None
             done = done or await self._answer(turn)
@@ -224,7 +238,46 @@ class AssistantService:
             return None
         if done.ask:
             self._asked[channel] = (time.monotonic() + ASK_TTL_S, done.ask)
+        if done.action == "weather":
+            self._weather_at[channel] = time.monotonic()
+        self._remember_undo(done, entries, lists)
         return await self._finish(text, done)
+
+    def _continued(self, text: str, channel: str) -> str:
+        """ "Und morgen?" kurz nach einer Wetterfrage meint wieder das Wetter."""
+        if time.monotonic() - self._weather_at.get(channel, -1e9) > ELLIPSIS_S:
+            return text
+        found = _AND_THEN.match(text.strip())
+        if found is None:
+            return text
+        full = f"Wie wird das Wetter {found['when']}"
+        when = weather_talk.asks_weather(full, self.clock.now())
+        return full if when is not None and not when.empty else text
+
+    def _remember_undo(self, done: Done, entries: list[Entry], lists: dict[str, list[str]]) -> None:
+        """Was dieser Satz an Timern, Weckern und Listen geändert hat, lässt sich mit "mach das
+        rückgängig" zurücknehmen. Bei allem anderen sagt Cat, dass es nicht geht."""
+        added = [e for e in self.clock.entries if e not in entries]
+        removed = [e for e in entries if e not in self.clock.entries]
+        label = done.text.removeprefix("Okay, ").rstrip(".")
+        if added or removed:
+
+            async def restore_clock() -> None:
+                await self.clock.remove(added)
+                await self.clock.restore(removed)
+                await self.publish()
+
+            self._state.actions.add(label, restore_clock)
+        elif self.lists.lists != lists:
+
+            async def restore_lists() -> None:
+                self.lists.lists = lists
+                await self.lists.save()
+                await self.publish()
+
+            self._state.actions.add(label, restore_lists)
+        elif done.action in _FINAL:
+            self._state.actions.add(label)
 
     async def command(self, text: str, room: str | None) -> str | None:
         """Ein vollständiger Befehl aus einem Skill. Rückfragen gibt es dort nicht: Fehlt etwas,

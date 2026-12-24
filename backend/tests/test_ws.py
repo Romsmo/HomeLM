@@ -36,12 +36,12 @@ def test_ws_rejects_foreign_origin(authed: TestClient) -> None:
 def test_echo_streams_live(authed: TestClient) -> None:
     with authed.websocket_connect("/ws") as ws:
         drain_replay(ws)
-        ws.send_text(json.dumps({"type": "chat.message", "text": "Hallo Cat"}))
+        ws.send_text(json.dumps({"type": "chat.message", "text": "Bist du da"}))
         first = json.loads(ws.receive_text())
         assert first["type"] == "chat.message" and first["role"] == "user"
         events = _recv_until(ws, "chat.done")
         deltas = "".join(e["delta"] for e in events if e["type"] == "chat.delta")
-        assert deltas == "Echo: Hallo Cat"
+        assert deltas == "Echo: Bist du da"
         assert _recv_until(ws, "voice.state")[-1]["state"] == "idle"
 
 

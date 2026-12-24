@@ -4,9 +4,10 @@ import asyncio
 import logging
 import re
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from rapidfuzz import fuzz
 
@@ -31,6 +32,20 @@ from cat.ws.protocol import DeviceList, DeviceStateEvent, ServerEvent
 log = logging.getLogger("cat.devices")
 
 SETTLE_DELAY_S = 0.4
+
+
+HISTORY = 40  # so viele Schaltungen für "rückgängig" und "was hast du gemacht?"
+MOVING_S = 75.0  # so lange kann ein Rollladen noch unterwegs sein
+
+
+class Recent(NamedTuple):
+    """Eine ausgeführte Schaltung im Kurzzeitgedächtnis."""
+
+    device: str
+    command: str
+    at: float  # time.monotonic()
+    before: str | None  # Zustand davor
+    turn: int = 0  # Runde des Gesprächs: was der Nutzer mit einem Satz geschaltet hat
 
 
 @dataclass(frozen=True)
@@ -103,8 +118,10 @@ class DeviceService:
         self.lexicon: Lexicon | None = None  # vom Nutzer erklärte Begriffe (intents/lexicon.py)
         # Meldungen des Backends mitlesen (Gerät, Zustand davor, Zustand danach): skills/service.py
         self.state_listeners: list[Callable[[DeviceSpec, RawState | None, RawState], None]] = []
-        # (id, Befehl, Zeit, Zustand davor) der zuletzt ausgeführten Befehle
-        self.recent: list[tuple[str, str, float, str | None]] = []
+        self.recent: list[Recent] = []  # verfällt nach `context_ttl_s`
+        # Verfällt nicht nach Zeit: Älteres nimmt Cat nur nach einer Rückfrage zurück.
+        self.history: deque[Recent] = deque(maxlen=HISTORY)
+        self.turn = 0  # zählt dialog.py mit jeder Nutzernachricht hoch
         # Kurzzeit-Gedächtnis des Gesprächs: Folgeanfragen ("mach sie wieder auf", "Ost auch")
         # beziehen sich auf die letzte Schaltung. Es verfällt nach `context_ttl_s` Sekunden.
         self.context_ttl_s = 600.0
@@ -356,12 +373,13 @@ class DeviceService:
     def forget_context(self) -> None:
         """Vergisst das Kurzzeit-Gedächtnis (letzte Schaltungen und letztes Gerät)."""
         self.recent = []
+        self.history.clear()
         self._last_device = None
 
     def _prune_context(self) -> None:
         """Wirft Schaltungen weg, die länger als `context_ttl_s` her sind."""
         now = time.monotonic()
-        self.recent = [r for r in self.recent if now - r[2] <= self.context_ttl_s]
+        self.recent = [r for r in self.recent if now - r.at <= self.context_ttl_s]
 
     def context_family(self, group: list[tuple[DeviceSpec, str]]) -> list[DeviceSpec]:
         """Geräte "derselben Sorte" wie die der letzten Schaltung: gleicher Typ und Raum
@@ -377,24 +395,26 @@ class DeviceService:
         self._prune_context()
         now = time.monotonic()
         limit = self.context_ttl_s if max_age_s is None else max_age_s
-        if not self.recent or now - self.recent[-1][2] > limit:
+        if not self.recent or now - self.recent[-1].at > limit:
             return []
-        newest = self.recent[-1][2]
         known = {s.id: s for s in self._all}
-        return [(known[i], c) for i, c, t, _ in self.recent if newest - t < 8.0 and i in known]
+        return [(known[r.device], r.command) for r in _batch(self.recent) if r.device in known]
 
-    def undo_group(self, max_age_s: float | None = None) -> list[tuple[DeviceSpec, str | None]]:
-        """Die Geräte der letzten Schaltung mit ihrem Zustand VOR dem Befehl (für "rückgängig")."""
-        self._prune_context()
-        now = time.monotonic()
-        limit = self.context_ttl_s if max_age_s is None else max_age_s
-        if not self.recent or now - self.recent[-1][2] > limit:
+    def spec(self, device_id: str) -> DeviceSpec | None:
+        return next((s for s in self._all if s.id == device_id), None)
+
+    def is_name(self, text: str) -> bool:
+        """Heißt ein Gerät genau so ("Terrassenlicht" oder "Terrassen Licht")?"""
+        key = "".join(tokenize(text))
+        return any(key == "".join(tokenize(n)) for s in self._all for n in (s.name, *s.synonyms))
+
+    def last_batch(self, max_age_s: float) -> list[Recent]:
+        """Die letzte Schaltung zum Zurücknehmen (alle Geräte eines Satzes). Ein Anhalten zählt
+        nicht: Nach "Stopp" meint "rückgängig" die Fahrt davor."""
+        rows = [r for r in self.history if r.command != "stop"]
+        if not rows or time.monotonic() - rows[-1].at > max_age_s:
             return []
-        newest = self.recent[-1][2]
-        known = {s.id: s for s in self._all}
-        return [
-            (known[i], prev) for i, _, t, prev in self.recent if newest - t < 8.0 and i in known
-        ]
+        return _batch(rows)
 
     def has_item(self, backend: str, item: str) -> bool:
         return (backend, item) in self._by_item
@@ -596,6 +616,10 @@ class DeviceService:
             primary = [s for s in contained if s.item not in hidden] or contained
             if len(primary) == 1:
                 return primary
+            pool = self._all if candidates is None else candidates
+            by_kind = [s for s in pool if s.item not in hidden and _kind_and_place(s, key)]
+            if len(by_kind) == 1:
+                return by_kind
         scored = sorted(
             ((max(fuzz.WRatio(key, n) for n in names), spec) for spec, names in folded),
             key=lambda x: -x[0],
@@ -669,6 +693,16 @@ class DeviceService:
         """Wie `command_detailed`, gibt nur den Ergebnistext zurück."""
         return (await self.command_detailed(ref, raw_command, source)).text
 
+    def _before(self, spec: DeviceSpec) -> str | None:
+        """Der Zustand vor einem Befehl. Fährt ein Rollladen noch, zählt sein Ziel und nicht die
+        Stelle, an der er gerade zufällig ist."""
+        if spec.type == "shutter":
+            last = next((r for r in reversed(self.history) if r.device == spec.id), None)
+            if last and last.command != "stop" and time.monotonic() - last.at <= MOVING_S:
+                return {"up": "0", "down": "100"}.get(last.command, last.command)
+        raw = self._states.get(spec.id)
+        return raw.state if raw else None
+
     async def command_detailed(
         self, ref: str, raw_command: str, source: str = "agent"
     ) -> CommandResult:
@@ -716,12 +750,11 @@ class DeviceService:
                     f"Nicht ausgeführt: Bestätigung für '{spec.name}' fehlt oder wurde abgelehnt."
                 )
 
-        before = self._states.get(spec.id)
+        before = self._before(spec)
         await backend.send(spec, command)
-        self.recent = [
-            *self.recent[-7:],
-            (spec.id, command, time.monotonic(), before.state if before else None),
-        ]
+        entry = Recent(spec.id, command, time.monotonic(), before, self.turn)
+        self.recent = [*self.recent[-15:], entry]
+        self.history.append(entry)
         await asyncio.sleep(self.settle_delay)
         info = await self.refresh_one(spec)
         shown = f"{info.state} {info.unit or ''}".strip() if info.state is not None else "unbekannt"
@@ -747,6 +780,25 @@ _AREA_WORDS = frozenset(
     "aussen außen draussen draußen aussenbereich außenbereich drinnen innen haus im der die das "
     "den bei auf in am".split()
 )
+
+
+def _kind_and_place(spec: DeviceSpec, key: str) -> bool:
+    """ "Rollladen Treppenhaus" ist das "Treppenrollo": Die Art stimmt (jedes Wort für Rollladen
+    ist gleich gut), und der Rest des Namens nennt seinen Ort."""
+    words = [t for t in tokenize(key) if len(t) >= 4]
+    kinds = [w for w in words if w[:5] in SHUTTER_STEMS and not w.startswith("marki")]
+    places = {w[:5] for w in words if w not in kinds}
+    if spec.type != "shutter" or not kinds or not places or "marki" in fold(spec.name):
+        return False
+    have = _stems(f"{spec.name} {spec.room}")
+    return places <= have
+
+
+def _batch(rows: list[Recent]) -> list[Recent]:
+    """Was zusammen mit der letzten Schaltung kam: dieselbe Runde, kurz hintereinander."""
+    last = rows[-1]
+    span = 15.0 if last.turn else 8.0  # das Modell braucht zwischen zwei Geräten manchmal Zeit
+    return [r for r in rows if r.turn == last.turn and last.at - r.at < span]
 
 
 def _stems(text: str) -> set[str]:

@@ -341,13 +341,13 @@ def test_memory_survives_restart_and_model_change(tmp_path: Path) -> None:
 
 def test_chat_is_logged_per_session_and_clear_starts_a_new_one(tmp_path: Path) -> None:
     app = make_app(tmp_path)
-    chat(app, "Hallo Cat", FakeProvider([TextDelta("Hallo!")]))
+    chat(app, "Bist du da?", FakeProvider([TextDelta("Hallo!")]))
     first = app.state.cat.memory.sessions.session_id
     files = list((tmp_path / "sessions").glob("*.jsonl"))
     assert len(files) == 1
     rows = [json.loads(x) for x in files[0].read_text(encoding="utf-8").splitlines()]
     assert [(r["role"], r["text"]) for r in rows] == [
-        ("user", "Hallo Cat"),
+        ("user", "Bist du da?"),
         ("assistant", "Hallo!"),
     ]
     with TestClient(app) as client:

@@ -5,7 +5,7 @@ Cat lernt die Menschen im Haus kennen, damit es persönlicher antworten kann: mi
 ## Ablauf (ohne Sprachmodell, mit festen kurzen Sätzen)
 
 1. **Erkennen.** Bei jeder Sprachäußerung, die Cat betrifft (nach der Aktivierungsphrase), wird ein Stimm-Fingerabdruck berechnet und mit den gespeicherten verglichen: **erkannt**, **unsicher** ("Bist du Roman?") oder **unbekannt**.
-2. **Fragen.** Cat hängt an seine Antwort **eine** Frage an, nie davor (die Anfrage wird nicht aufgehalten): bei unbekannter Stimme "Übrigens, ich kenne deine Stimme noch nicht. Wie heißt du?", im Chat ohne bekannte Person "Übrigens, mit wem spreche ich eigentlich? Wie heißt du?". Höchstens alle 20 Minuten, nach "Nein" 6 Stunden gar nicht, und wer stattdessen etwas anderes fragt, wird nicht weiter bedrängt.
+2. **Fragen.** Cat hängt an seine Antwort **eine** Frage an, nie davor (die Anfrage wird nicht aufgehalten): bei unbekannter Stimme "Übrigens, ich kenne deine Stimme noch nicht. Wie heißt du?", im Chat ohne bekannte Person "Übrigens, mit wem spreche ich eigentlich? Wie heißt du?". Dieselbe Frage höchstens einmal am Tag, dann mit jedem Mal doppelt so spät (höchstens 30 Tage Pause), nach "Nein" eine Woche gar nicht, und wer stattdessen etwas anderes fragt, wird nicht weiter bedrängt.
 3. **Kennenlernen.** Wer seinen Namen sagt ("Roman", "Ich heiße Roman", "Mein Name ist Roman"), wird angelegt. Bei Sprache fragt Cat danach: "Darf ich mir deine Stimme merken, damit ich dich nächstes Mal erkenne? Das bleibt nur hier im Haus." **Ohne ausdrückliches Ja wird keine Stimme gespeichert.**
 4. **Begrüßen.** Die erste Äußerung nach längerer Pause (6 Stunden) beginnt mit "Hallo Roman!".
 5. **Personalisieren.** Wer spricht, steht im Kontext des Modells ("Du sprichst gerade mit Roman"), und die Notizen dieser Person kommen zuerst aus dem Gedächtnis (Profil-Notiz `personen/<name>.md`, selbst gemerkte Fakten mit dem Namen als Tag). Der Chat übernimmt, wer in den letzten 10 Minuten per Stimme erkannt wurde, sonst gilt ein im Chat genannter Name 6 Stunden.
@@ -34,3 +34,14 @@ Ausdrückliche Vorstellungen ("Ich heiße ...") gelten jederzeit. "Ich bin ..." 
 - **"Wer bin ich?"**, "Kennst du mich?", "Erkennst du meine Stimme?" werden fest beantwortet ("Du bist Christian, ich habe dich an der Stimme erkannt", "Ich glaube, du bist Christian. Stimmt das?" bei unsicherer Stimme, sonst die Frage nach dem Namen).
 - **Lernphase:** Nach dem Ja zur Stimme lernen die nächsten 3 Äußerungen der Sitzung mit (eine einzige kurze Probe reicht nicht, um Stimmen zu unterscheiden). Der Fingerabdruck ignoriert Ausreißer (eine fremde Stimme im Gespräch zieht ihn nicht weg).
 - **Schwellen:** erkannt ab 0,60 (und 0,08 Abstand zur zweitähnlichsten Person), "unsicher" ab 0,50 (vorher 0,45), darunter unbekannt. Jede Zuordnung steht im Log (`Stimme: bester Treffer ... 0.52 (zweiter ...)`), damit sich die Schwellen an echten Werten einstellen lassen.
+
+## Seltener fragen, sicherer erkennen (Phase 34)
+
+Auf dem Server fragte Cat am 24.12. dreimal in zehn Minuten "Bist du Roman?". Nur die erste Frage kam von der Stimmerkennung, die anderen hatte sehr wahrscheinlich das Sprachmodell aus dem Verlauf nachgeahmt.
+
+- **Die Frage steht nicht mehr im Verlauf des Modells**, und `people/echo.py` entfernt sie, falls das Modell sie doch schreibt.
+- **Merken über Neustarts:** Wann welche Frage wieder erlaubt ist, steht in `data/people.json` (`asked`).
+- **Fester Kanal je Echo Dot:** Vorher war jede Verbindung ein neuer Fremder, und der Echo galt nicht als Mikrofon. Deshalb lernte er nie dazu.
+- **Fingerabdruck je Mikrofon:** bis zu 8 je Mikrofon, höchstens 6 Mikrofone. Verglichen wird mit dem Mikrofon, das am besten passt. Nach "Ja" auf "Bist du Roman?" lernen die nächsten 5 Äußerungen mit.
+- **Großer Abstand zählt:** Ab 0,50 reicht es, wenn die zweitähnlichste Person mindestens 0,25 dahinter liegt (gemessen am Echo: 0,52 zu 0,19). Wer eben sicher erkannt wurde, bleibt es auch mit einem mittleren Wert.
+- Für Freigaben zählt die Stimme weiterhin nie.

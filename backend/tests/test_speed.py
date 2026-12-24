@@ -382,7 +382,7 @@ async def test_tool_turns_are_marked_so_the_local_model_does_not_copy_them(
     await handle_user_text(state, "Licht an")
     assert [m.tooled for m in state.chat] == [True, True]
     state.responder = None  # Echo-Antwort ohne Werkzeuge
-    await handle_user_text(state, "Hallo")
+    await handle_user_text(state, "Erzähl mir etwas")
     assert [m.tooled for m in state.chat][2:] == [False, False]
 
 

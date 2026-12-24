@@ -306,6 +306,15 @@ class Clock:
                             speaker.device.cancel_timer(entry.id)
         await self.changed()
 
+    async def restore(self, entries: list[Entry]) -> None:
+        """Gelöschte Einträge zurückholen, soweit ihre Zeit noch nicht vorbei ist."""
+        for entry in entries:
+            if entry not in self.entries and (entry.left is not None or entry.due > time.time()):
+                self.entries.append(entry)
+                self._mirror(entry)
+        self.entries.sort(key=lambda e: e.due)
+        await self.changed()
+
     async def shift(self, entry: Entry, seconds: float) -> bool:
         """Verlängern oder verkürzen. False, wenn danach nichts übrig bliebe."""
         if self.left(entry) + seconds <= 0:

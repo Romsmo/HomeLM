@@ -90,6 +90,11 @@ def confirm_many(items: list[tuple[DeviceSpec, str]]) -> list[str]:
     return lines
 
 
+def done_line(line: str) -> str:
+    """ "Okay, Rollo Küche fährt runter." -> "Rollo Küche fährt runter." """
+    return line.removeprefix("Okay, ")
+
+
 def state_line(spec: DeviceSpec, info: DeviceInfo) -> str:
     n = spec.name
     if not info.online:

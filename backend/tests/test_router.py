@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -317,3 +318,23 @@ def test_only_pure_time_questions_count_as_such() -> None:
         assert only_asks_time(text), text
     for text in ("Welche Termine habe ich heute?", "Wann kommt Oma?", "Was ist das?"):
         assert not only_asks_time(text), text
+
+
+async def test_the_model_knows_what_das_refers_to_but_not_yesterdays_talk(make) -> None:  # type: ignore[no-untyped-def]
+    env = make([TextDelta("Ein Rollladen.")], claude=FakeClaude())
+    now = time.time()
+
+    def row(role: str, text: str, ts: float, tooled: bool = False) -> ChatMessage:
+        return ChatMessage(id=str(ts), role=role, text=text, ts=ts, tooled=tooled)  # type: ignore[arg-type]
+
+    history = [
+        row("user", "Wer war Goethe?", now - 90000),
+        row("assistant", "Ein Dichter.", now - 89990),
+        row("user", "Fahr das Treppenrollo runter", now - 20, True),
+        row("assistant", "Okay, Treppenrollo fährt runter.", now - 18, True),
+        row("user", "Was ist das?", now),
+    ]
+    "".join([d async for d in env.responder.reply(history)])
+    sent = str(env.provider.calls[0]["messages"])
+    assert "Eben im Gespräch" in sent and "Treppenrollo" in sent
+    assert "Goethe" not in sent

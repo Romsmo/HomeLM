@@ -5,7 +5,10 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from cat.claude.text import is_explicit_request, needs_claude
+from cat.intents import smalltalk
 from cat.intents.fillers import category_for
+from cat.intents.smalltalk import is_cancelled, self_repair
+from cat.people.echo import QuestionFilter
 from cat.people.service import NONE
 from cat.state import AppState
 from cat.voice.pipeline import Reply
@@ -96,6 +99,9 @@ async def handle_user_text(
     """
     started = time.perf_counter()
     state.touch()
+    heard, text = text, self_repair(text)  # "Licht an, äh nein, aus": das Letzte gilt
+    if heard != text:
+        log.info("Selbstkorrektur: %r -> %r", heard, text)
     try:
         # Sprache wartet, bis ein laufendes Gespräch (z. B. ein anderer Satellit) fertig ist.
         # Der Chat hat eine kurze Gnadenfrist: Ein gelernter Kurzbefehl meldet "fertig", bevor er
@@ -110,13 +116,14 @@ async def handle_user_text(
         await state.emit(ErrorEvent(message="Cat ist gerade beschäftigt, bitte noch einmal."))
         return Reply("")
     try:
-        user = ChatMessage(id=uuid.uuid4().hex, role="user", text=text, ts=_now())
+        user = ChatMessage(id=uuid.uuid4().hex, role="user", text=heard, ts=_now())
         state.chat.append(user)
-        state.memory.sessions.append("user", text)
+        state.memory.sessions.append("user", heard)
         await state.emit(user)
         if manage_voice_state:
             await state.emit(VoiceState(state="thinking"))
 
+        state.devices.turn += 1  # was dieser Satz schaltet, gehört beim Rückgängigmachen zusammen
         checked = time.perf_counter()
         hushed = await state.assistant.hush(text)
         if hushed is not None:  # Es klingelt gerade: "Stopp" oder "Schlummern"
@@ -129,6 +136,11 @@ async def handle_user_text(
                 user.tooled = True
                 return await _say_directly(state, reply, on_delta, started, manage_voice_state)
         state.current_speaker = state.people.speaker_for(channel)
+        if is_cancelled(text):  # "Mach das Licht an, ach, doch nicht"
+            user.tooled = True
+            return await _say_directly(
+                state, "Okay, dann nicht.", on_delta, started, manage_voice_state
+            )
         skill = await state.skills.intercept(
             text, channel, room, lambda note: _say_progress(state, note, on_filler)
         )
@@ -149,7 +161,7 @@ async def handle_user_text(
             return await _say_directly(state, scene, on_delta, started, manage_voice_state)
 
         if state.learner.enabled:
-            fast = await _try_learned(state, text, room)
+            fast = await _try_learned(state, text, room, spoken=on_delta is not None)
             if fast is not None:
                 user.tooled = True
                 if on_delta:
@@ -157,6 +169,11 @@ async def handle_user_text(
                 if manage_voice_state:
                     await state.emit(VoiceState(state="idle"))
                 return Reply(fast, time.perf_counter() - started, fastpath=True)
+
+        who = state.current_speaker
+        if (polite := smalltalk.answer(text, who.name if who else "")) is not None:
+            user.tooled = True
+            return await _say_directly(state, polite, on_delta, started, manage_voice_state)
 
         responding = time.perf_counter()
         state.turn_tooled = False
@@ -168,6 +185,7 @@ async def handle_user_text(
         first_output: float | None = None
         answered = asyncio.Event()
         greeting = state.people.greeting(channel, identity)
+        core: list[str] = []  # nur, was das Modell gesagt hat
         if greeting:
             parts.append(greeting)
             await state.emit(ChatDelta(id=assistant_id, delta=greeting))
@@ -180,14 +198,25 @@ async def handle_user_text(
         )
         try:
             responder = state.responder or EchoResponder()
-            async for delta in responder.reply(list(state.chat), spoken=spoken, room=room):
-                if first_output is None:
-                    first_output = time.perf_counter() - started
-                    answered.set()
+            questions = QuestionFilter(p.name for p in state.people.store.all())
+
+            async def say(delta: str) -> None:
+                if on_delta and not core:
+                    delta = state.acknowledger.vary(delta)
+                core.append(delta)
                 parts.append(delta)
                 await state.emit(ChatDelta(id=assistant_id, delta=delta))
                 if on_delta:
                     await on_delta(delta)
+
+            async for delta in responder.reply(_history(state, text), spoken=spoken, room=room):
+                if first_output is None:
+                    first_output = time.perf_counter() - started
+                    answered.set()
+                if delta := questions.feed(delta):
+                    await say(delta)
+            if rest := questions.flush():
+                await say(rest)
             # Nicht mitten im Befehl nach dem Namen fragen: nur nach Antworten ohne Werkzeug.
             question = (
                 state.people.follow_up(channel, identity)
@@ -209,6 +238,8 @@ async def handle_user_text(
                 filler_task.cancel()
                 await asyncio.gather(filler_task, return_exceptions=True)
             assistant.text = "".join(parts)
+            if len(core) != len(parts):
+                assistant.model_text = "".join(core)
             if state.settings.reflect and parts and not state.turn_tooled:
                 who = state.current_speaker
                 state.reflector.observe(
@@ -233,6 +264,15 @@ async def handle_user_text(
         state.run_lock.release()
 
 
+def _history(state: AppState, text: str) -> list[ChatMessage]:
+    """Der Verlauf für das Modell: ohne Cats eigene Fragen nach der Person, der letzte Satz so,
+    wie er gemeint war (nach einer Selbstkorrektur)."""
+    rows = [m.model_copy(update={"text": m.model_text}) if m.model_text else m for m in state.chat]
+    if rows and rows[-1].role == "user" and rows[-1].text != text:
+        rows[-1] = rows[-1].model_copy(update={"text": text})
+    return rows
+
+
 async def _say_progress(state: AppState, text: str, on_filler: OnDelta | None) -> None:
     """Zwischenmeldung, während etwas Längeres läuft: im Chat und gesprochen."""
     note = ChatMessage(id=uuid.uuid4().hex, role="assistant", text=text, ts=_now(), tooled=True)
@@ -250,6 +290,8 @@ async def _say_directly(
     manage_voice_state: bool,
 ) -> Reply:
     """Eine feste Antwort ohne Sprachmodell (Vorstellung, Rückfragen, Vergessen)."""
+    if on_delta:
+        text = state.acknowledger.vary(text)
     answer = ChatMessage(id=uuid.uuid4().hex, role="assistant", text=text, ts=_now(), tooled=True)
     state.chat.append(answer)
     state.memory.sessions.append("assistant", text)
@@ -262,7 +304,9 @@ async def _say_directly(
     return Reply(text, time.perf_counter() - started, fastpath=True)
 
 
-async def _try_learned(state: AppState, text: str, room: str | None) -> str | None:
+async def _try_learned(
+    state: AppState, text: str, room: str | None, spoken: bool = False
+) -> str | None:
     """Antwort eines gelernten Kurzbefehls (ohne Sprachmodell), sonst None."""
     try:
         result = await state.learner.handle(text, room)
@@ -271,9 +315,8 @@ async def _try_learned(state: AppState, text: str, room: str | None) -> str | No
         return None
     if result is None:
         return None
-    answer = ChatMessage(
-        id=uuid.uuid4().hex, role="assistant", text=result.text, ts=_now(), tooled=True
-    )
+    reply = state.acknowledger.vary(result.text) if spoken else result.text
+    answer = ChatMessage(id=uuid.uuid4().hex, role="assistant", text=reply, ts=_now(), tooled=True)
     state.chat.append(answer)
     state.memory.sessions.append("assistant", answer.text)
     await state.emit(answer)
@@ -284,4 +327,4 @@ async def _try_learned(state: AppState, text: str, room: str | None) -> str | No
         result.text,
         source="learned",
     )
-    return result.text
+    return reply

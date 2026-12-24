@@ -741,3 +741,28 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - **Nicht geprüft:** wie gut das echte lokale Modell und Claude die Pläne schreiben, wie lange der Bau auf dem Server dauert, echte Geräte, echte Sprache. Das geht erst auf dem Server.
 
 **Rollback:** `CAT_SKILLS=false` schaltet alles ab. Beim Zurückdrehen der Commits stört `data/skills.json` nicht.
+
+## Phase 34: Gedächtnis und natürlichere Gespräche (2026-12-24)
+
+**Auftrag:** Cat klüger und natürlicher machen, seltener nach der Person fragen, "Revidiere das" und "Brich das ab" verstehen, ein Kurz- und Langzeitgedächtnis nach dem Vorbild menschlicher Gespräche bauen.
+
+**Ursachen (aus den Protokollen des Servers, nur gelesen):** Das Modell sah geschaltete Runden nicht und behauptete "Revidiert.", ohne zu schalten. Es ahmte die Frage "Bist du Roman?" nach. Der Echo Dot galt nicht als Mikrofon und bekam bei jeder Verbindung einen neuen Kanal.
+
+**Gebaut**
+- Kurz- und Langzeitgedächtnis: `docs/memory.md` (mit Quellen).
+- Stimme und Nachfragen: `docs/people.md`.
+- Geräte an Art und Ort finden: `docs/devices.md`.
+- Gespräch: Selbstkorrektur im Satz ("Mach das Licht an, äh nein, aus"), "ach, doch nicht" am Satzende, Berichtigung danach ("Nein, hoch!"), "noch etwas heller", "Und morgen?" nach dem Wetter, sofortige Antwort auf "Danke" und "Hallo", beim Sprechen wechselnde Bestätigungen statt immer "Okay".
+
+**Entscheidungen**
+- Rückgängig und Abbrechen laufen fest vor dem Modell: Sie müssen stimmen und dürfen nicht nur behauptet werden.
+- Älteres als 10 Minuten nimmt Cat nur nach Rückfrage zurück.
+- Verblasste Notizen werden nicht gelöscht.
+- Eine Websuche ist nicht eingebaut, weil sie Fragen an ein neues Ziel sendet. Das braucht eine Freigabe.
+- Keine neue Abhängigkeit, keine neue Einstellung.
+
+**Abnahme**
+- Automatische Tests grün, darunter die Sätze und Stimmwerte vom 24.12., ruff sauber. Geräte, Modell und Stimme sind darin nachgestellt.
+- **Nicht geprüft:** echter Server, echter Echo Dot, echte Rollläden, wie gut das lokale Modell die Zeile "Eben im Gespräch" nutzt und vorhandene Titel wiederverwendet. Nicht ausgerollt.
+
+**Rollback:** Commits zurückdrehen. `usage.json` und die neuen Felder in `people.json` stören eine ältere Version nicht. Eine ältere Version schreibt `people.json` aber ohne `mics` und `asked` zurück.
