@@ -938,4 +938,6 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Abnahme:** Automatische Tests grün, Player und Echo nachgestellt. **Nicht geprüft:** echter Echo, echter Yamaha.
 
+**Auf dem Server seit 24.12.2026, 23:49 Uhr** (47e2be6, Freigabe des Nutzers: "ja"): gesund, openHAB (469 Geräte) und Echo verbunden, keine Fehler im Log. Der Schalter steht auf an. Sicherung `~/homelm-backup-20261224-234704`, Image `homelm-backend:rollback-20261224-234704`.
+
 **Rollback:** Vor einer älteren Version die Einstellung zurücksetzen und beim Echo prüfen, dass "Music ducking" wieder den alten Wert hat. Eine ältere Version kennt `music_duck` in `settings.json` nicht und schaltet dann die Gerätesteuerung auf "nur lesen".
