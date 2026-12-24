@@ -10,6 +10,10 @@ Cat kann Python-Programme für Rechnungen, Auswertungen und Diagramme ausführen
 - Jeder Auftrag läuft als eigener Prozess mit CPU-Zeitlimit (1 bis 30 s, Standard 10 s), Speicherlimit (450 MB), Dateigrößenlimit (10 MB), höchstens 64 offenen Dateien und eigener Prozessgruppe, die bei Zeitüberschreitung mit SIGKILL beendet wird. Ausgaben werden auf 20.000 Zeichen gekürzt.
 - Verfügbar: Python 3.12, Standardbibliothek, numpy, matplotlib (Backend Agg). Kein pip, kein Internet.
 
+## Wer sie benutzt
+
+Das Werkzeug `run_python`, der Schritt `python` in Skills und die gespeicherten Skripte (`docs/scripts.md`). Für alle gelten dieselben Grenzen.
+
 ## Ergebnisse
 
 - Text (`print`) und Fehlerausgabe gehen an das Modell.

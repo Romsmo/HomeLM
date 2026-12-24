@@ -26,13 +26,13 @@ Das geht im Chat, im Browser und an jedem Satelliten. Die Antwort auf eine Rück
 | Anhalten | "Stopp den Skill Filmabend", "Pausiere den Skill Filmabend", "Aktiviere ..." |
 | Löschen | "Lösche den Skill Filmabend" (Cat fragt nach) |
 
-In der Verwaltung zeigt die Seite **Skills** jeden Ablauf mit Schritten und Programm. Dort lässt er sich starten, stoppen, abschalten und löschen. Angelegt und geändert wird nur im Gespräch.
+In der Verwaltung zeigt die Seite **Skills** jeden Ablauf mit Schritten und Programm. Dort lässt er sich starten, stoppen, abschalten, löschen, bearbeiten und auch neu zusammenklicken. Cat prüft ihn beim Speichern wie im Gespräch.
 
 "Schreib mir ein Python-Skript ..." bleibt eine normale Frage nach Code und legt keinen Skill an.
 
 ## Was ein Skill kann
 
-Geräte schalten und ablesen, Szenarien starten, etwas sagen, warten (bis zwei Stunden am Stück), Wetter nachsehen, Bedingungen, Wiederholungen, einen kurzen Text vom lokalen Modell schreiben lassen und mit Python rechnen. Er startet mit einem Satz, zu einer Uhrzeit (mit Wochentagen) oder wenn ein Gerät einen Zustand annimmt.
+Geräte schalten und ablesen, Szenarien starten, etwas sagen, warten (bis zwei Stunden am Stück), Wetter nachsehen, Bedingungen, Wiederholungen, einen kurzen Text vom lokalen Modell schreiben lassen und mit Python rechnen, auch mit einem gespeicherten Skript samt Übergabewerten (`docs/scripts.md`). Er startet mit einem Satz, zu einer Uhrzeit (mit Wochentagen) oder wenn ein Gerät einen Zustand annimmt.
 
 **Nicht möglich:** alles aus dem Internet außer dem Wetter, Musik, Einkaufen, Anrufe. Das sagt Cat dann.
 
@@ -46,7 +46,7 @@ Zum Ausführen braucht Cat kein Claude und kein Internet. Nur Skills, die sich e
 
 ## Sicherungen
 
-- **Nichts Neues läuft ohne dein Ja.** Cat liest die Schritte vor, wie sie wirklich gespeichert werden, nicht wie das Modell sie beschreibt.
+- **Nichts Neues läuft ohne dein Ja.** Im Gespräch liest Cat die Schritte vor, wie sie wirklich gespeichert werden, nicht wie das Modell sie beschreibt. In der Verwaltung siehst du die Schritte und speicherst selbst.
 - **Ein Skill ist kein freies Programm.** Die Schritte sind fest vorgegeben (`skills/model.py`). Geräte schaltet nur Cat selbst, mit Allowlist, Steuerungsmodus und Sperren wie sonst.
 - **Türen, Schlösser und Garagen** verlangen bei jedem Lauf die Bestätigung. Ohne sie endet der Skill. Von selbst startende Skills dürfen sie gar nicht schalten.
 - **Python läuft nur in der Sandbox** (`docs/sandbox.md`): kein Netzwerk, keine Geräte, 15 Sekunden.
