@@ -136,12 +136,19 @@ class Segmenter:
         paused = self._silent_windows * self._window_s >= cfg.silence_s
         if not (paused or too_long):
             return []
+        return self._end()
+
+    def flush(self) -> list[SegmentEvent]:
+        """Das Gerät hat das Sprachende selbst erkannt: die laufende Äußerung sofort abschließen."""
+        return self._end() if self._in_speech else []
+
+    def _end(self) -> list[SegmentEvent]:
         speech_s = self._speech_windows * self._window_s
         # Die lange Schlusspause nicht mitschicken (spart Erkennungszeit), nur ein kurzer Nachlauf.
         keep = min(self._silent_windows, round(0.25 / self._window_s))
         pcm_out = b"".join(self._speech[: len(self._speech) - self._silent_windows + keep])
         self._finish()
-        if speech_s < cfg.min_speech_s:
+        if speech_s < self.config.min_speech_s:
             return []  # nur ein Geräusch
         return [SegmentEvent("end", pcm_out, speech_s)]
 
