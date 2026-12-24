@@ -117,7 +117,7 @@ class Settings(BaseSettings):
     stt_model: str = "small"  # small (Standard, nach Messung) oder base, siehe docs/voice.md
     stt_compute: str = "int8"
     stt_threads: int = 4
-    stt_fast: bool = False  # erst Parakeet, Whisper nur als Gegenprobe (voice/fast_stt.py)
+    stt_fast: bool = True  # erst Parakeet, Whisper nur als Gegenprobe (voice/fast_stt.py)
     # Stimme: supertonic klingt natürlicher, piper antwortet schneller und ist immer der Ersatz.
     tts_engine: Literal["supertonic", "piper"] = "supertonic"
     supertonic_voice: SupertonicVoice = "mann-2"

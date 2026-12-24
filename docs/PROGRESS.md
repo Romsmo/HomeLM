@@ -941,3 +941,21 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Auf dem Server seit 24.12.2026, 23:49 Uhr** (47e2be6, Freigabe des Nutzers: "ja"): gesund, openHAB (469 Geräte) und Echo verbunden, keine Fehler im Log. Der Schalter steht auf an. Sicherung `~/homelm-backup-20261224-234704`, Image `homelm-backend:rollback-20261224-234704`.
 
 **Rollback:** Vor einer älteren Version die Einstellung zurücksetzen und beim Echo prüfen, dass "Music ducking" wieder den alten Wert hat. Eine ältere Version kennt `music_duck` in `settings.json` nicht und schaltet dann die Gerätesteuerung auf "nur lesen".
+
+## Phase 43: So schnell wie möglich (2026-12-25)
+
+**Auftrag:** "Gehe das komplette System von vorne bis hinten selbstständig durch und mach alles so effizient und schnell wie möglich [...] Stufe 1 (primär) und stufe 2 so qualitativ gut, effizient und vor allem so schnell wie möglich!"
+
+**Vorher gemessen** (Server, 16 echte Äußerungen seit dem Umbau, ab dem letzten Wort): feste Befehle 4,2 s bis zum ersten Ton, davon 1,1 s Pause, 2,2 s Texterkennung, 0,9 s Stimme. Lokales Modell: Antwort ab etwa 20 s, weil Hintergrundaufgaben Cats gelesene Anweisungen aus dem Modell verdrängten.
+
+**Gebaut** (Einzelheiten: `docs/voice.md`)
+- Satzende sofort bei vollständigen Befehlen, schnelle Spracherkennung mit Gegenprobe, kürzeres Whisper-Fenster, vorbereitete Antworten in Cats Stimme, Modelle warmhalten, Piper erst bei Bedarf.
+- Lokales Modell: Alle Hintergrundaufgaben beginnen mit denselben Anweisungen wie Cat (`llm/shared.py`), sie werden also nicht neu gelesen. Der erste Satz wird gesprochen, sobald er steht. Das Aktivierungswort weckt das Modell.
+- Stufe 1 versteht mehr: Wetter an anderen Orten (sagt ehrlich, dass Cat nur das Wetter am Haus kennt, vorher riet das Modell), Dachrollo, typische Hörfehler.
+
+**Entscheidungen**
+- Alles bleibt auf dem Server (Nutzer: "ok dann lassen wir das" zu Echo und PC als Helfer).
+- Zwei Erkenner statt einem: Parakeet ist schneller und genauer, Whisper rettet einzelne Befehle.
+- Keine neue Abhängigkeit, ein neues Modell (640 MB auf der Platte). Die Prüfsumme ist selbst berechnet, nicht mit einer veröffentlichten verglichen.
+
+**Rollback:** Einzeln `CAT_STT_FAST=false`, `CAT_VOICE_EARLY=false`. Ganz: älteres Image starten, die Daten bleiben verträglich.

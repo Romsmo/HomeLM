@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
-from cat.voice.fast_stt import Accept
+from cat.voice.fast_stt import NOT_ADDRESSED, UNCLEAR, UNDERSTOOD, Rate
 from cat.voice.sentences import SentenceChunker
 from cat.voice.vad import Segmenter, SegmentEvent, VadConfig
 from cat.voice.wake import WakeDetector, WakeWindow
@@ -17,9 +17,7 @@ log = logging.getLogger("cat.voice")
 
 
 class Stt(Protocol):
-    async def transcribe(
-        self, pcm: bytes, prompt: str = "", accept: Accept | None = None
-    ) -> str: ...
+    async def transcribe(self, pcm: bytes, prompt: str = "", rate: Rate | None = None) -> str: ...
 
 
 class Tts(Protocol):
@@ -107,10 +105,10 @@ class VoiceSession:
         wake: WakeDetector | None = None,
         min_speech_s: float | None = None,
         complete: Complete | None = None,
-        accept: Accept | None = None,
+        understands: Callable[[str], Awaitable[bool]] | None = None,
     ) -> None:
         self._engine = engine
-        self._understood = accept  # siehe voice/fast_stt.py
+        self._understands = understands  # siehe voice/fast_stt.py
         self._complete = complete
         self._handle_text = handle_text
         self._send_json = send_json
@@ -171,21 +169,21 @@ class VoiceSession:
                 return  # alles Weitere gehört schon zur Antwortphase
 
     async def _transcribe(self, pcm: bytes) -> str:
-        accept = self._accept if self._understood else None
-        return await self._engine.stt.transcribe(pcm, self._engine.prompt(), accept)
+        rate = self._rate if self._understands else None
+        return await self._engine.stt.transcribe(pcm, self._engine.prompt(), rate)
 
-    async def _accept(self, text: str) -> bool:
-        """Reicht der Text der schnellen Erkennung? Im Zweifel nicht."""
-        assert self._understood is not None
+    async def _rate(self, text: str) -> int:
+        """Wie viel Cat mit einem erkannten Text anfangen kann (voice/fast_stt.py)."""
+        assert self._understands is not None
         if self._wake is not None and self._window is not None:
             heard = self._wake.match(text)
             if heard.woke:
                 text = heard.rest
                 if not text:
-                    return True  # nur "Hey Cat"
+                    return UNDERSTOOD  # nur "Hey Cat"
             elif not self._window.is_open:
-                return False  # vielleicht hat sie die Phrase überhört
-        return await self._understood(text)
+                return NOT_ADDRESSED
+        return UNDERSTOOD if await self._understands(text) else UNCLEAR
 
     def _start_guess(self, pcm: bytes) -> None:
         """Die Pause ist noch nicht lang genug, aber meistens ist der Satz zu Ende: schon

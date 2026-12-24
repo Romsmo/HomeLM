@@ -5,7 +5,7 @@ Audio (16 kHz PCM) -> Silero-VAD -> faster-whisper -> Dialog (gelernter Kurzbefe
 ```
 
 - **VAD:** Silero (ONNX-Modell aus faster-whisper, ohne torch). Erkennt Sprachbeginn und Ende nach einer Pause (`CAT_VAD_SILENCE_S`, Standard 1,5 s), 0,4 s Vorlauf, Geräusche unter 0,3 s werden verworfen, längste Äußerung 20 s.
-- **STT:** faster-whisper (CTranslate2, int8, CPU), Modell `CAT_STT_MODEL` (`base` oder `small`). Raum- und Gerätenamen aus der Allowlist gehen als Hinweistext mit ("Küche" statt "Kiche"). Stille ergibt keinen Text (Whisper-Standardsätze werden verworfen).
+- **STT:** Parakeet hört zuerst, Whisper nur zur Gegenprobe (siehe "Schnell vom letzten Wort zum ersten Ton"). Whisper: faster-whisper (CTranslate2, int8, CPU), Modell `CAT_STT_MODEL` (`base` oder `small`). Raum- und Gerätenamen aus der Allowlist gehen als Hinweistext mit ("Küche" statt "Kiche"). Stille ergibt keinen Text (Whisper-Standardsätze werden verworfen).
 - **Dialog:** derselbe wie im Chat (gelernte Kurzbefehle zuerst, dann Agent), mit der Vorgabe "1 bis 2 Sätze, kein Markdown". Frage und Antwort erscheinen auch im Chat, und der Cat-Kern in der Mitte zeigt hört zu / denkt nach / spricht.
 - **TTS:** Supertonic 3, Stimme "Mann 2" (siehe unten). Piper mit `de_DE-thorsten-medium` ist der Ersatz. Die Antwort wird **satzweise** erzeugt und sofort gesendet, schon während das LLM noch schreibt. Markdown, Emojis und Einheiten (`°C`, `%`) werden zu sprechbarem Text.
 - **Priorität:** Rechenthreads laufen mit `nice 10`, damit Nextcloud, Trafficnetwork und openHAB Vorrang haben. Modelle werden beim Start geladen und bleiben warm.
@@ -21,7 +21,7 @@ Audio (16 kHz PCM) -> Silero-VAD -> faster-whisper -> Dialog (gelernter Kurzbefe
 | Klang | natürlicher, 5 Frauen- und 5 Männerstimmen | Thorsten |
 | Kurzer Satz (2,5 s Sprache) | 0,9 bis 1,3 s | etwa 0,1 s (nur auf dem Testrechner gemessen) |
 | Langer Satz (6 bis 7 s Sprache) | 1,3 bis 1,6 s | etwa 0,4 s (Testrechner) |
-| Zusätzlicher RAM | ca. 330 MB | keiner, ist immer geladen |
+| Zusätzlicher RAM | ca. 330 MB | ca. 100 MB, geladen erst bei Bedarf |
 
 Supertonic gemessen am 24.12.2026 auf dem Heimserver mit 3 Kernen und 5 Rechenschritten, ohne dass gleichzeitig das lokale Modell rechnete.
 
@@ -66,7 +66,30 @@ Cat wartet `CAT_VAD_SILENCE_S`, bis ein Satz als beendet gilt. Die Texterkennung
 - Höchstens zwei Versuche je Äußerung und nur, wenn die Spracheinheit frei ist. Im ungünstigen Fall (kurze Pause mitten im Satz, gleich danach Ende) wartet Cat, bis der verworfene Versuch fertig ist.
 - Der vorgezogene Text durchläuft dieselben Regeln: ohne Aktivierungsphrase wird er verworfen.
 - Ausschalten: `CAT_VOICE_EARLY=false`.
-- Der Gewinn ist gerechnet und mit nachgestellter Erkennung getestet, auf dem Server noch nicht gemessen.
+
+## Schnell vom letzten Wort zum ersten Ton (Phase 43)
+
+**Satzende.** Die Erkennung beginnt nach 0,35 s Stille. Ist der Text ein vollständiger Befehl ("Licht im Flur aus") und schweigt der Sprecher noch, antwortet Cat sofort und wartet die Pause nicht ab. Bei "Stell einen Timer" oder "Mach das Licht an" wartet Cat weiter, denn oft kommt noch etwas.
+
+**Schnelle Spracherkennung** (`voice/fast_stt.py`). Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0, über das schon vorhandene `sherpa-onnx`) hört zuerst. Kann die erste Stufe mit dem Text nichts anfangen, hört Whisper zur Gegenprobe noch einmal hin. Versteht sie dessen Text, gilt er, sonst bleibt es bei Parakeet.
+
+Gemessen am 25.12.2026 auf dem Heimserver, 38 Sätze in je drei künstlichen Stimmen mit Rauschen und Hall, 3 Threads (`scripts/stt_bench2.py`):
+
+| | typische Dauer | falsche Wörter | Sätze ganz richtig |
+|---|---|---|---|
+| Whisper small, 30-s-Fenster (bisher) | 1,94 s | 15,3 % | 74 von 114 |
+| Whisper small, 10-s-Fenster (jetzt, zur Gegenprobe) | 0,59 s | 15,5 % | 76 von 114 |
+| Parakeet | 0,18 s | 17,8 % | 67 von 114 |
+| Parakeet mit deutschem Vorspann (jetzt) | 0,40 s | 10,7 % | 79 von 114 |
+
+- **Vorspann:** Parakeet rät die Sprache und hielt "Ja" für "Yeah". Deshalb hört es vor jeder Äußerung den Satz "Ich spreche jetzt Deutsch." in Cats eigener Stimme. Dessen Text wird über die Zeitstempel abgeschnitten.
+- **Whisper-Fenster:** Whisper füllte jede Äußerung auf 30 Sekunden auf und rechnete über die Stille mit. Für kurze Sätze genügen 10.
+- **Hörfehler** (`voice/heard.py`): "Rolle runter", "Stell ein Thema auf 12 Minuten", "Schließe die Markese" werden berichtigt, wenn der übrige Satz keinen Zweifel lässt.
+- Echte Stimmen am Echo sind schwieriger als die künstlichen. Zurück zu Whisper allein: `CAT_STT_FAST=false`.
+
+**Stimme.** Häufige Antworten nimmt Cat im Leerlauf vorab auf (`voice/prepare.py`, nur feste Sätze und Gerätenamen, `data/models/supertonic/ready`). "Okay." ist ein eigenes Stück und klingt sofort, während der Rest entsteht.
+
+**Warmhalten.** Der Server ist knapp an Arbeitsspeicher und lagerte die Sprachmodelle aus: Von Cat waren nur 49 MB noch wirklich im Speicher. Cat rechnet deshalb jede Minute einmal kurz mit Erkennung und Stimme.
 
 ## Datenschutz
 

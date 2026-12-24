@@ -1,13 +1,11 @@
 """Schnelle Spracherkennung mit Gegenprobe (docs/voice.md).
 
-Parakeet TDT 0.6B v3 schreibt einen Satz auf dem Server rund neunmal so schnell mit wie Whisper
-small. Kurze Wörter hört es manchmal englisch. Deshalb gilt sein Text nur, wenn die erste Stufe
-darin einen fertigen deutschen Befehl erkennt. Alles andere hört sich Whisper noch einmal an.
+Parakeet TDT 0.6B v3 ist auf dem Server schneller und genauer als Whisper small. Versteht die erste
+Stufe seinen Text nicht, hört Whisper noch einmal hin: Vielleicht war es doch ein Befehl.
 """
 
 import asyncio
 import logging
-import time
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -16,6 +14,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from cat.voice.audio import SAMPLE_RATE, pcm16_to_float32
+from cat.voice.heard import foreign, tidy
 from cat.voice.models import fetch_model
 from cat.voice.stt import lower_priority
 
@@ -33,8 +32,14 @@ MODEL_FILES = {
     "tokens": "tokens.txt",
 }
 
-# Versteht Cat diesen Text sicher? Dann braucht es keine Gegenprobe.
-Accept = Callable[[str], Awaitable[bool]]
+# Was Cat mit einem Text anfangen kann. Bei UNDERSTOOD braucht es keine Gegenprobe.
+NOT_ADDRESSED, UNCLEAR, UNDERSTOOD = 0, 1, 2
+Rate = Callable[[str], Awaitable[int]]
+
+# Ein gesprochener deutscher Satz vor jeder Äußerung: Ohne ihn hört das Modell kurze Wörter englisch
+# ("Ja" als "Yeah"). Sein Text wird über die Zeitstempel wieder abgeschnitten.
+LEAD_TEXT = "Ich spreche jetzt Deutsch."
+GAP_S = 0.5
 
 
 class Recognizer(Protocol):
@@ -52,6 +57,7 @@ class ParakeetStt:
         self._folder = models_dir / "parakeet" / MODEL_NAME
         self._threads = threads
         self._model: Any = None
+        self._lead = np.zeros(0, dtype=np.float32)
         self._pool = ThreadPoolExecutor(1, "stt-fast", lower_priority, (nice,))
 
     def _load(self) -> None:
@@ -69,11 +75,23 @@ class ParakeetStt:
     async def load(self) -> None:
         await asyncio.get_running_loop().run_in_executor(self._pool, self._load)
 
+    def set_lead(self, pcm: bytes) -> None:
+        """`LEAD_TEXT` als 16-kHz-Aufnahme."""
+        gap = np.zeros(int(GAP_S * SAMPLE_RATE), dtype=np.float32)
+        self._lead = np.concatenate([np.asarray(pcm16_to_float32(pcm), dtype=np.float32), gap])
+
     def _transcribe(self, pcm: bytes) -> str:
+        lead = self._lead
+        tail = np.zeros(int(GAP_S * SAMPLE_RATE), dtype=np.float32)
         stream = self._model.create_stream()
-        stream.accept_waveform(SAMPLE_RATE, np.asarray(pcm16_to_float32(pcm), dtype=np.float32))
+        stream.accept_waveform(SAMPLE_RATE, np.concatenate([lead, pcm16_to_float32(pcm), tail]))
         self._model.decode_stream(stream)
-        return str(stream.result.text).strip()
+        found = stream.result
+        if not len(lead):
+            return str(found.text).strip()
+        start = len(lead) / SAMPLE_RATE - GAP_S / 2
+        kept = [t for t, at in zip(found.tokens, found.timestamps, strict=False) if at >= start]
+        return "".join(kept).replace("▁", " ").strip()
 
     async def transcribe(self, pcm: bytes, prompt: str = "") -> str:
         if self._model is None:
@@ -101,17 +119,28 @@ class CheckedStt:
         except Exception:
             log.exception("Schnelle Spracherkennung fehlt, Whisper hört allein zu")
 
-    async def transcribe(self, pcm: bytes, prompt: str = "", accept: Accept | None = None) -> str:
-        if self._ready and accept is not None:
-            started = time.perf_counter()
+    def set_lead(self, pcm: bytes) -> None:
+        if isinstance(self._fast, ParakeetStt):
+            self._fast.set_lead(pcm)
+
+    async def transcribe(self, pcm: bytes, prompt: str = "", rate: Rate | None = None) -> str:
+        fast = ""
+        rating = NOT_ADDRESSED
+        if self._ready:
             try:
-                text = await self._fast.transcribe(pcm)
-                if text and await accept(text):
-                    log.info("Schnell erkannt in %.2f s", time.perf_counter() - started)
-                    return text
+                fast = tidy(await self._fast.transcribe(pcm))
+                rating = await rate(fast) if fast and rate else UNCLEAR
+                if fast and (rating == UNDERSTOOD or rate is None):
+                    return fast
             except Exception:
                 log.exception("Schnelle Spracherkennung fehlgeschlagen, Whisper übernimmt")
-        return await self._careful.transcribe(pcm, prompt)
+                fast = ""
+        careful = tidy(await self._careful.transcribe(pcm, prompt))
+        if not fast or not careful:
+            return careful or fast
+        # Sonst gilt der erste Text: Bei freier Rede ist er der genauere.
+        better = rate is not None and await rate(careful) > rating
+        return careful if better or foreign(fast) else fast
 
     async def keep_warm(self) -> None:
         """Einmal kurz rechnen: Der Server lagert sonst aus, was länger niemand braucht, und der

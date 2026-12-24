@@ -5,7 +5,8 @@ from typing import Any
 
 import pytest
 
-from cat.voice.fast_stt import CheckedStt, ParakeetStt
+from cat.voice.fast_stt import UNCLEAR, UNDERSTOOD, CheckedStt, ParakeetStt
+from cat.voice.heard import tidy
 from cat.voice.setup import build_stt
 from cat.voice.stt import WhisperStt
 from tests.test_quick import Env
@@ -26,8 +27,8 @@ class Heard:
     def close(self) -> None: ...
 
 
-async def _is_command(text: str) -> bool:
-    return text == "Licht aus."
+async def _rate(text: str) -> int:
+    return UNDERSTOOD if text in ("Licht aus.", "Lauter.") else UNCLEAR
 
 
 @pytest.mark.parametrize(
@@ -38,7 +39,7 @@ async def test_only_doubtful_text_is_checked(fast: str, expected: str, checks: i
     careful = Heard("Lauter.")
     stt = CheckedStt(Heard(fast), careful)
     await stt.load()
-    assert await stt.transcribe(b"", "", _is_command) == expected
+    assert await stt.transcribe(b"", "", _rate) == expected
     assert careful.calls == checks
 
 
@@ -46,7 +47,7 @@ async def test_whisper_works_alone_when_the_fast_model_is_missing() -> None:
     fast = Heard("Licht aus.", broken=True)
     stt = CheckedStt(fast, Heard("Lauter."))
     await stt.load()
-    assert await stt.transcribe(b"", "", _is_command) == "Lauter."
+    assert await stt.transcribe(b"", "", _rate) == "Lauter."
     assert fast.calls == 0
 
 
@@ -71,9 +72,7 @@ def test_switch(tmp_path: Path) -> None:
         ("Wie spät ist es?", True),
         ("Stell einen Timer auf 12 Minuten.", True),
         ("Stopp.", True),
-        # Freier Text: Ob "Milch" stimmt, weiß die erste Stufe nicht
-        ("Setz Milch und Eier auf die Einkaufsliste.", False),
-        ("Erinnere mich in 20 Minuten an die Wäsche.", False),
+        ("Setz Milch und Eier auf die Einkaufsliste.", True),
         # Verhört oder für das Modell
         ("Lower.", False),
         ("Holo Mario is of 50%.", False),
@@ -86,3 +85,51 @@ async def test_what_the_first_stage_trusts(tmp_path: Path, text: str, enough: bo
     await env.state.devices.refresh_all()
     assert await env.state.reflex.understands(text, "voice:x", None) is enough
     assert not env.house.sent
+
+
+async def test_free_speech_keeps_the_better_text() -> None:
+    stt = CheckedStt(Heard("Was ist die Hauptstadt?"), Heard("Was ißt die Hauptstadt?"))
+    await stt.load()
+    assert await stt.transcribe(b"", "", _rate) == "Was ist die Hauptstadt?"
+    foreign = CheckedStt(Heard("What is it."), Heard("Was ist es?"))
+    await foreign.load()
+    assert await foreign.transcribe(b"", "", _rate) == "Was ist es?"
+
+
+@pytest.mark.parametrize(
+    ("heard", "meant"),
+    [
+        ("Rolle runter.", "Rollo runter."),
+        ("Hollow Marius auf 50%", "Rollo Marius auf 50%"),
+        ("Fahre das Dach Hollo bei Roman runter.", "Fahre das Dachrollo bei Roman runter."),
+        ("Schließe die Markese.", "Schließe die Markisen."),
+        ("Mag diese Nord einfahren.", "Markise Nord einfahren."),
+        ("Stell ein Thema auf 12 Minuten.", "Stell einen Timer auf 12 Minuten."),
+        ("Thema stoppen.", "Timer stoppen."),
+        (". Lauter.", "Lauter."),
+        ("Schalte das Deckendicht Roman an.", "Schalte das Deckenlicht Roman an."),
+        ("Schalte die Jammer aus.", "Schalte die Yamaha aus."),
+    ],
+)
+def test_known_mishearings(heard: str, meant: str) -> None:
+    assert tidy(heard) == meant
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hallo Cat, mach das Licht aus.",
+        "Hallo Cat mach das Rollo runter.",
+        "Hallo, wie geht es dir?",
+        "Meine Rolle in dem Film war gut.",
+        "Das Thema ist heute Musik.",
+        "Was stellt ein Team auf?",
+        "Wie viele Teams spielen in der Bundesliga?",
+        "Schließe die Marke nicht aus.",
+        "Mach das nicht an.",
+        "Schließe die Terrassentür.",
+        "Mark ist in Hamburg.",
+    ],
+)
+def test_other_sentences_stay(text: str) -> None:
+    assert tidy(text) == text

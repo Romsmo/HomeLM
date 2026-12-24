@@ -7,7 +7,8 @@ from pathlib import Path
 
 from cat.config import Settings
 from cat.devices.service import DeviceService
-from cat.voice.fast_stt import CheckedStt, ParakeetStt
+from cat.voice.audio import SAMPLE_RATE, resample
+from cat.voice.fast_stt import LEAD_TEXT, CheckedStt, ParakeetStt
 from cat.voice.pipeline import VoiceEngine
 from cat.voice.speaker import SpeakerEncoder, ensure_model
 from cat.voice.stt import WhisperStt
@@ -91,6 +92,9 @@ async def load_engine(engine: VoiceEngine, settings: Settings) -> None:
             log.info("Stimme %s fehlt, lade sie herunter", settings.tts_voice)
             await asyncio.to_thread(_download_voice, settings)
         await asyncio.gather(engine.stt.load(), engine.tts.load())  # type: ignore[attr-defined]
+        if isinstance(engine.stt, CheckedStt):
+            spoken = b"".join([part async for part in engine.tts.synthesize(LEAD_TEXT)])
+            engine.stt.set_lead(resample(spoken, engine.tts.sample_rate, SAMPLE_RATE))
     except Exception as exc:
         engine.error = f"Sprachmodelle konnten nicht geladen werden: {type(exc).__name__}"
         log.exception("Sprachmodelle konnten nicht geladen werden")
