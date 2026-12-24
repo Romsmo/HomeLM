@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from cat.agent.context import recent_exchanges
+from cat.assistant import weather_talk
 from cat.claude.text import build_prompt
 from cat.intents.text import awning_terms
 from cat.quick.stage import who_answers
@@ -522,3 +523,21 @@ async def test_a_complete_command_ends_without_the_full_pause() -> None:
 async def test_speaking_on_wins_over_the_early_end() -> None:
     stt, out = await _early([1.0] * 20 + [0.0] * 11 + [1.0] * 20 + [0.0] * 40, True)
     assert sum(e["type"] == "voice.transcript" for e in out.json) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "place", "day"),
+    [
+        ("Wie wird das Wetter im Volksgarten?", "Volksgarten", None),
+        ("Regnet es in Hamburg am Freitag?", "Hamburg", "2026-12-25"),
+        ("Wie wird das Wetter in Frankfurt am Main?", "Frankfurt am Main", None),
+        ("Wie wird das Wetter im Januar?", None, None),
+        ("Regnet es in Strömen?", None, None),
+    ],
+)
+def test_weather_elsewhere_is_named(text: str, place: str | None, day: str | None) -> None:
+    """Früher riet das lokale Modell eine Temperatur. Cat kennt nur das Wetter am Haus."""
+    found = weather_talk.elsewhere(text, datetime(2026, 12, 24, 23, 0))
+    assert (found[0] if found else None) == place
+    if found and day:
+        assert found[1].day is not None and found[1].day.isoformat() == day

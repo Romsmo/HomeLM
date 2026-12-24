@@ -404,6 +404,7 @@ class AssistantService:
             or _BRIEFING.match(turn.plain)
             or caldav.asks_calendar(turn.text, now)
             or weather_talk.asks_weather(turn.text, now)
+            or weather_talk.elsewhere(turn.text, now)
             or asks_news(turn.text)
             or quick.answer(turn.text, now)
         )
@@ -444,9 +445,14 @@ class AssistantService:
             return Done(await self.briefing(), "briefing")
         quick_on = self._state.quick.on
         when = weather_talk.asks_weather(turn.text, now) if quick_on("wetter") else None
+        lead = ""
+        if when is None and quick_on("wetter"):
+            if found := weather_talk.elsewhere(turn.text, now):
+                place, when = found
+                lead = f"Das Wetter für {place} kenne ich nicht, nur das bei euch. "
         if when:
             if data := await self._weather():
-                return Done(weather_talk.answer(turn.text, when, data, now), "weather")
+                return Done(lead + weather_talk.answer(turn.text, when, data, now), "weather")
             return None
         if asks_news(turn.text):
             if self.news is None:

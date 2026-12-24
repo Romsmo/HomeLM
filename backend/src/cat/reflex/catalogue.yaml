@@ -518,7 +518,6 @@ Wetter:
   - id: wetter_ort
     titel: Wetter an anderen Orten
     quelle: a
-    stufe: 2
     say:
       - Wie ist das Wetter in Hamburg?
 

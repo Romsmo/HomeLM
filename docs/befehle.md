@@ -131,7 +131,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Wetter jetzt und später | Wie ist das Wetter?<br>Wie wird das Wetter morgen?<br>Wetter am Wochenende<br>Wie warm ist es draußen?<br>Wie wird es heute?<br>Wie viel Grad hat es draußen? | sofort, braucht Wetter | Alexa, Home Assistant |
 | Regen, Schnee, Schirm | Regnet es heute?<br>Brauche ich einen Regenschirm?<br>Schneit es morgen?<br>Wird es morgen regnen?<br>Soll ich einen Schirm mitnehmen? | sofort, braucht Wetter | Alexa |
 | Sonnenaufgang und Sonnenuntergang | Wann geht die Sonne unter?<br>Wann ist Sonnenaufgang?<br>Wann wird es dunkel? | sofort, braucht Wetter | Alexa |
-| Wetter an anderen Orten | Wie ist das Wetter in Hamburg? | Modell oder Claude | Alexa |
+| Wetter an anderen Orten | Wie ist das Wetter in Hamburg? | sofort | Alexa |
 
 ## Uhrzeit und Datum
 

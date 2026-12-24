@@ -45,6 +45,27 @@ def asks_weather(text: str, now: datetime) -> tp.When | None:
     return when if set(rest) <= _KNOWN else None
 
 
+_PLACE = re.compile(
+    r"\s+(?:in|im|für|am|auf)\s+(?:der\s+|dem\s+|den\s+)?"
+    r"(?P<place>[A-ZÄÖÜ][\wäöüß-]+(?:\s+(?:am\s+(?:Main|See|Rhein)|an\s+der\s+[A-ZÄÖÜ]\w+|[A-ZÄÖÜ][\wäöüß-]+))*)"
+)
+_NO_PLACE = re.compile(
+    r"^(?:januar|februar|marz|april|mai|juni|juli|august|september|oktober|november|dezember|"
+    r"stromen|stunden?|minuten?|tagen?|wochen?|monat|jahr|moment|haus|garten|hof|terrasse|balkon|"
+    r"fruhling|sommer|herbst|winter|\w+tag|\w*abend|\w*morgen|\w*nacht|\w*mittag|wochenende)\b"
+)
+
+
+def elsewhere(text: str, now: datetime) -> tuple[str, tp.When] | None:
+    """ "Wie wird das Wetter morgen in Hamburg?" -> ("Hamburg", morgen). Cat kennt nur das Wetter
+    am Haus und sagt das gleich, statt das Modell raten zu lassen."""
+    found = _PLACE.search(text)
+    if found is None or _NO_PLACE.match(flat(found["place"])):
+        return None
+    when = asks_weather(text[: found.start()] + text[found.end() :], now)
+    return (found["place"], when) if when else None
+
+
 def _degrees(value: Any) -> str:
     return f"{round(value)}" if isinstance(value, int | float) else "unbekannt"
 

@@ -43,6 +43,10 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^deaktiviere? (.+)$", r"mach \1 aus"),
         (r"^starte? (.+)$", r"mach \1 an"),
         (r"^halte? (.+) an$", r"stopp \1"),
+        (r"\b(?P<x>\w*)(?:rullo|rolo|rollow|rohlo|rolloh)(?P<s>s?)\b", r"\g<x>rollo\g<s>"),  # verhört
+        (r"^fahren (?=(?:das|die|den|alle)\b)", "fahr "),
+        # "das Dachrollo bei Roman": Der Raum sagt schon, welches
+        (r"\bdach(?=(?:rollo|rollos|rollladen) (?:bei|von|in|im) [a-z])", ""),
         (r"\bmacht\b", "mach"),  # die Spracherkennung hört oft "macht" und "schaltet"
         (r"\bschaltet\b", "schalt"),
         (r"^(?P<v>schalte?|drehe?|mache?) (?P<x>.+) ab$", r"\g<v> \g<x> aus"),
