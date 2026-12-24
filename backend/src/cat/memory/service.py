@@ -3,14 +3,17 @@
 import asyncio
 import logging
 import re
+import time
 from pathlib import Path
 from typing import Any
 
 from cat.agent.tools import Tool, ToolContext, ToolError
+from cat.intents.text import fold
 from cat.memory import knowledge
 from cat.memory.index import Hit, NoteIndex
 from cat.memory.notes import Note, NoteError, NoteStore, slug
 from cat.memory.sessions import SessionLog
+from cat.memory.strength import FADED, Strength
 
 log = logging.getLogger("cat.memory")
 
@@ -21,6 +24,7 @@ _SECRET = re.compile(
     re.IGNORECASE,
 )
 CONTEXT_HITS = 3
+EARLIER = "Früher: "
 _NOT_FOR_MODEL = frozenset({"gelerntes"})  # Kurzbefehle: nur für Menschen und Claude
 CONTEXT_CHARS = 500
 # Gesprochene Fragen: Jedes Token kostet das lokale Modell Zeit, in der niemand etwas hört.
@@ -32,6 +36,7 @@ class MemoryService:
     def __init__(self, root: Path, sessions_dir: Path, log_sessions: bool = True) -> None:
         self.store = NoteStore(root)
         self.index = NoteIndex(self.store, root / "index.sqlite")
+        self.strength = Strength(root / "usage.json")
         self.sessions = SessionLog(sessions_dir, enabled=log_sessions)
 
     # --- Lesen ---
@@ -44,13 +49,15 @@ class MemoryService:
         Mit `person` kommen deren Notizen zuerst (Profil und mit ihrem Namen markierte Fakten).
         `brief`: wenige, kurze Auszüge für gesprochene Fragen."""
         try:
-            hits = [
-                h
-                for h in self.index.search(user_text, CONTEXT_HITS + 2)
-                if h.note.topic not in _NOT_FOR_MODEL
-            ][:CONTEXT_HITS]
+            hits = self._present(self.index.search(user_text, CONTEXT_HITS + 5))[:CONTEXT_HITS]
             if person:
-                own = [h for h in self.index.search(person, 3) if person in h.note.tags]
+                own = self._present(
+                    [
+                        h
+                        for h in self.index.search(person, 5)
+                        if person in h.note.tags and not _only_introduced(h.note)
+                    ]
+                )
                 seen = {h.note.path for h in own}
                 hits = [*own[: 1 if brief else 2], *[h for h in hits if h.note.path not in seen]][
                     : CONTEXT_HITS + 1
@@ -63,11 +70,22 @@ class MemoryService:
         if brief:
             hits = hits[:BRIEF_HITS]
         chars = BRIEF_CHARS if brief else CONTEXT_CHARS
-        lines = [f"- [{h.note.topic}] {h.note.title}: {_shorten(h.note.body, chars)}" for h in hits]
+        self.strength.used([h.note for h in hits])
+        lines = [f"- [{h.note.topic}] {h.note.title}: {_gist(h.note, chars)}" for h in hits]
         return (
             "Erinnerungen aus dem Gedächtnis (können veraltet sein; nutze sie nur, wenn sie zur "
             "Frage passen, und erfinde nichts dazu):\n" + "\n".join(lines)
         )
+
+    def _present(self, hits: list[Hit]) -> list[Hit]:
+        """Treffer nach Passung und Stärke geordnet, ohne Verblasstes."""
+        rows = [
+            (h, s)
+            for h in hits
+            if h.note.topic not in _NOT_FOR_MODEL and (s := self.strength.of(h.note)) >= FADED
+        ]
+        rows.sort(key=lambda r: -r[0].score * (0.5 + 0.5 * r[1]))
+        return [h for h, _ in rows]
 
     def cached_answer(self, question: str) -> knowledge.Cached | None:
         """Hat Claude diese (zeitlose) Frage schon einmal beantwortet?"""
@@ -95,6 +113,56 @@ class MemoryService:
         note = self.store.write(title, text, topic, tags)
         self.index.sync()
         return note.path
+
+    def learn_fact(self, title: str, text: str, topic: str, tags: list[str]) -> bool:
+        """Einen selbst erkannten Fakt ablegen. Sagt die Person etwas Neues zur selben Sache
+        ("trinkt jetzt Tee"), gilt das Neue; das Alte bleibt als "Früher" stehen, statt daneben
+        weiter als wahr zu gelten. False, wenn Cat das genauso schon wusste."""
+        old = self._same_subject(title, topic, tags)
+        if old is None:
+            if any(slug(n.title) == slug(title) for n in self.store.all(topic)):
+                # Gleiche Sache, andere Person: eigene Notiz, sonst vermischen sich beide
+                title = f"{title} ({next((t for t in tags if t != 'auto'), 'Haushalt')})"
+            self.remember(title, text, topic, tags)
+            return True
+        current, _, earlier = old.body.partition(f"\n\n{EARLIER}")
+        if fold(current.strip()) == fold(text.strip()):
+            self.strength.used([old])
+            return False
+        if _SECRET.search(text):
+            raise NoteError("Das sieht nach einem Passwort oder Schlüssel aus.")
+        day = old.changed or old.date
+        past = [f"(bis {time.strftime('%Y-%m-%d')}, seit {day}) {' '.join(current.split())}"]
+        past += [p for p in earlier.split(f"\n{EARLIER}") if p.strip()]
+        body = f"{text.strip()}\n\n" + "\n".join(f"{EARLIER}{p.strip()}" for p in past[:3])
+        self.store.replace(old, body)
+        self.index.sync()
+        return True
+
+    def _same_subject(self, title: str, topic: str, tags: list[str]) -> Note | None:
+        """Die selbst gemerkte Notiz derselben Person zur selben Sache (gleicher Titel)."""
+        wanted = knowledge.stems(title)
+        people = set(tags) - {"auto"}
+        for note in self.store.all(topic):
+            if "auto" not in note.tags or people != set(note.tags) - {"auto"}:
+                continue
+            have = re.sub(r" \([^()]+\)$", "", note.title)
+            if slug(have) == slug(title) or (wanted and wanted == knowledge.stems(have)):
+                return note
+        return None
+
+    def fact_titles(self, person: str | None, limit: int = 12) -> list[str]:
+        """Titel der selbst gemerkten Fakten einer Person: Das Modell soll sie wiederverwenden."""
+        return [
+            n.title
+            for n in self.store.all()
+            if "auto" in n.tags and (person in n.tags if person else len(n.tags) == 1)
+        ][:limit]
+
+    def delete(self, path: str) -> bool:
+        gone = self.store.delete(path)
+        self.index.sync()
+        return gone
 
     def remember_answer(self, question: str, answer: str, has_pages: bool = False) -> bool:
         """Antwort von Claude als Wissens-Notiz ablegen (nur zeitlose, allgemeine Fragen)."""
@@ -135,6 +203,20 @@ class MemoryService:
         return f"Vergessen: {note.title}."
 
 
+def _only_introduced(note: Note) -> bool:
+    """ "Roman gehört zum Haushalt (... kennengelernt)": sagt dem Modell nichts Neues."""
+    return note.topic == "personen" and "kennengelernt)" in note.body and "\n" not in note.body
+
+
+def _gist(note: Note, limit: int) -> str:
+    """Der Kern der Notiz. Ergänzte Notizen wachsen unten: Das Neueste zählt zuerst, Überholtes
+    ("Früher ...") gar nicht."""
+    if note.topic in (knowledge.TOPIC, "gespraeche"):
+        return _shorten(note.body, limit)
+    parts = [p for p in note.body.split("\n\n") if p.strip() and not p.startswith(EARLIER)]
+    return _shorten(" ".join(reversed(parts)), limit)
+
+
 def _shorten(text: str, limit: int) -> str:
     flat = " ".join(text.split())
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
@@ -151,6 +233,7 @@ def build_memory_tools(memory: MemoryService) -> list[Tool]:
         )
         if not hits:
             return "Dazu habe ich keine Erinnerung gefunden."
+        await asyncio.to_thread(memory.strength.used, [hits[0].note])
         return "\n\n".join(
             f"[{h.note.topic}] {h.note.title} ({h.note.date})\n{_shorten(h.note.body, 800)}"
             for h in hits

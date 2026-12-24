@@ -43,3 +43,32 @@ Das Gedächtnis ist nicht mehr nur ein Werkzeug, das der Agent auf Zuruf benutzt
 - Daneben stehen vier **Assoziationsspeicher außerhalb der Notizen**, die schneller sind als jede Suche: `learned.json` (Formulierung -> Aktion), `lexicon.json` (Begriff -> Geräte), `fillers.json` (Art der Anfrage -> Füllsatz), `people.json` (Stimme -> Person).
 
 **Macht es das Modell schneller?** Nicht dadurch, dass das Modell "schneller denkt": Ein 4B-Modell hat kein assoziatives Gedächtnis, und Notizen im Prompt **kosten** Zeit (die CPU verarbeitet nur 38 Token/s, jedes Token also ca. 26 ms; deshalb bekommen Geräteanfragen keine Erinnerungen mehr). Das Tempo kommt aus den festen Schichten **vor** dem Modell, die bekannte Fälle abfangen: gelernter Kurzbefehl 0,0 s statt 2 bis 4 s, Wissens-Cache 0,0 s statt 5 bis 40 s (lokal) oder Claude, erklärter Begriff ohne Rückfrage und ohne Modelltoken. Die Notizen selbst verbessern vor allem Treffsicherheit und Persönlichkeit (Vorlieben, Namen, Wissen), nicht die Geschwindigkeit.
+
+## Kurz- und Langzeitgedächtnis nach menschlichem Vorbild (Phase 34)
+
+### Was die Forschung sagt
+
+| Befund | Quelle | Was Cat daraus macht |
+|---|---|---|
+| In Gesprächen wird etwa alle 1,4 Minuten etwas berichtigt oder nachgefragt, 95 % davon innerhalb von gut 4 Minuten nach dem letzten Mal. Wer kann, sagt möglichst genau, was gemeint ist. | [Dingemanse u. a. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4573759) | "Das" meint die letzte Handlung. Bei Älterem fragt Cat nach und nennt, was es meint. |
+| Ohne Wiederholen ist nach etwa 18 Sekunden fast alles Wörtliche weg. | [Muter 1980](https://web-archive.southampton.ac.uk/cogprints.org/797/1/muter1980.htm) (dort auch Peterson & Peterson) | Dem Modell reicht der Sinn der letzten Runden in einer Zeile, der Wortlaut ist unnötig. |
+| Vom Inhalt eines Gesprächs bleibt nur ein kleiner Teil, und zwar der Sinn, nicht der Wortlaut. | [Brown-Schmidt & Benjamin 2018](https://labs.psychology.illinois.edu/~asbenjam/pubs/Brown-Schmidt%20%26%20Benjamin%2C%202018.pdf) | Langzeit speichert kurze Fakten, kein Protokoll im Prompt. |
+| Folgeanfragen an einen Sprachassistenten kommen meist binnen 5 Sekunden (kleine Studie, 10 Personen). | [5 Seconds After](https://cs.uwaterloo.ca/~avtyurin/papers/5_Seconds_After.pdf) | Direkte Bezüge werden sofort und ohne Modell ausgeführt. |
+| Gedächtnisse von KI-Agenten werden besser, wenn Ungenutztes verblasst, Benutztes stärker wird und Neues Altes ersetzt. | [FadeMem](https://arxiv.org/html/2601.18642v2), [Mem0](https://arxiv.org/html/2504.19413v1) | `memory/strength.py` und `learn_fact` (siehe unten). |
+
+Die Zeitgrenzen unten sind daraus abgeleitete Einstellungen, keine Messwerte aus den Studien.
+
+### Kurzzeitgedächtnis (im Arbeitsspeicher, weg nach einem Neustart)
+
+- **Was Cat getan hat:** Schaltungen mit Zustand davor (`DeviceService.history`) und Timer, Listen, Notizen, Begriffe (`memory/actions.py`). `intents/revise.py` beantwortet damit ohne Modell:
+  - **Zurücknehmen** ("Revidiere das", "Mach das rückgängig", "Doch nicht", "Wie vorher"): bis 10 Minuten sofort, bis 2 Stunden nach der Rückfrage "Meinst du vor 30 Minuten: ...?", danach nicht mehr. Alle Geräte eines Satzes gehen zusammen zurück.
+  - **Abbrechen** ("Brich das ab", "Halt an"): hält einen Rollladen an, der noch fährt (75 Sekunden nach dem Befehl). Danach fragt Cat, ob es die Handlung zurücknehmen soll.
+  - **"Was hast du gerade gemacht?"** nennt die letzten drei Handlungen, nie geraten.
+  - Türen, Schlösser und Tore bewegt nichts davon.
+- **Was gesagt wurde:** Nach 15 Minuten Pause beginnt für das Modell ein neues Gespräch (`agent/context.py`). Die letzten bis zu zwei erledigten Runden (5 Minuten) bekommt es als eine Zeile "Eben im Gespräch", damit "Was ist das?" einen Bezug hat.
+- **Frühere Gespräche:** "Was habe ich gestern über Lena gesagt?" durchsucht die letzten 30 Sitzungen und gibt dem Modell bis zu zwei passende Stellen. Findet sich nichts, soll es das sagen.
+
+### Langzeitgedächtnis (Notizen)
+
+- **Neues ersetzt Altes:** Erkennt Cat von selbst einen Fakt zur selben Sache und Person, gilt das Neue. Das Alte bleibt in der Notiz als "Früher: (bis ...)" stehen, geht aber nicht mehr an das Modell. Damit das greift, bekommt das Modell beim Erkennen die vorhandenen Titel. Benennt es dieselbe Sache trotzdem anders, entstehen zwei Notizen.
+- **Verblassen:** Selbst Gemerktes verliert ohne Gebrauch an Stärke (Halbwertszeit 90 Tage, Gesprächszusammenfassungen 21 Tage), jeder Abruf frischt auf und verlängert. Unter 10 % kommt eine Notiz nicht mehr von selbst in den Kontext. Die Suche findet sie weiter, **gelöscht wird nichts**. Was du mit "Merk dir ..." sagst und Profile verblassen nie. Die Abrufe stehen in `data/memory/usage.json`.
