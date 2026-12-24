@@ -5,7 +5,7 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from cat.voice.sentences import SentenceChunker
@@ -80,8 +80,11 @@ class VoiceEngine:
         self.error: str | None = None
         self.speaker: Any = None  # SpeakerEncoder, wenn die Stimmerkennung geladen ist
 
-    def new_segmenter(self) -> Segmenter:
-        return Segmenter(self._vad_factory(), self.vad_config)
+    def new_segmenter(self, min_speech_s: float | None = None) -> Segmenter:
+        config = self.vad_config
+        if min_speech_s is not None:
+            config = replace(config, min_speech_s=min_speech_s)
+        return Segmenter(self._vad_factory(), config)
 
 
 class VoiceSession:
@@ -97,6 +100,7 @@ class VoiceSession:
         room: str | None = None,
         on_state: StateHook | None = None,
         wake: WakeDetector | None = None,
+        min_speech_s: float | None = None,
     ) -> None:
         self._engine = engine
         self._handle_text = handle_text
@@ -104,7 +108,7 @@ class VoiceSession:
         self._send_audio = send_audio
         self.room = room
         self._on_state = on_state
-        self._segmenter = engine.new_segmenter()
+        self._segmenter = engine.new_segmenter(min_speech_s)
         self._busy = False
         self._tasks: set[asyncio.Task[None]] = set()
         # Aktivierungsphrase (nur Browser): ohne sie und ohne offenes Gesprächsfenster

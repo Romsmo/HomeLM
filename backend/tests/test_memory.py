@@ -334,8 +334,8 @@ def test_memory_survives_restart_and_model_change(tmp_path: Path) -> None:
     assert "memory_search" in model_b.calls[0]["tool_names"]
 
     # Unabhängige Frage: keine Erinnerungen im Prompt.
-    other = FakeProvider([TextDelta("Es ist spät.")])
-    chat(make_app(tmp_path), "Wie spät ist es?", other)
+    other = FakeProvider([TextDelta("Lima.")])
+    chat(make_app(tmp_path), "Wie heißt die Hauptstadt von Peru?", other)
     assert "Erinnerungen aus dem Gedächtnis" not in other.calls[0]["system"]
 
 

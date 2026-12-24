@@ -31,6 +31,8 @@ SUPERVISOR_TOOLS = (
     "run_python",
     "list_files",
     "read_file",
+    "assistant",
+    "echo",
 )
 MAX_ACTIONS = 6  # je Runde
 MAX_TEACH = 4

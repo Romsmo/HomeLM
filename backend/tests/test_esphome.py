@@ -14,10 +14,13 @@ from typing import Any
 import pytest
 from aioesphomeapi import (
     APIVersion,
+    BinarySensorInfo,
+    BinarySensorState,
     ButtonInfo,
     DeviceInfo,
     InvalidEncryptionKeyAPIError,
     LightInfo,
+    MediaPlayerCommand,
     MediaPlayerEntityState,
     MediaPlayerInfo,
     NumberInfo,
@@ -32,14 +35,20 @@ from aioesphomeapi import (
 )
 from fastapi.testclient import TestClient
 
+from cat.agent.loop import Agent
+from cat.agent.prompt import COMPACT_HIDDEN
+from cat.agent.tools import ToolContext, ToolRegistry
 from cat.config import Settings
 from cat.esphome import audio, link, setup
 from cat.esphome.audio import AudioShelf, ReplyStream, paced_chunks
+from cat.esphome.entities import entity_key
 from cat.esphome.store import DeviceStore, EsphomeDevice, StoreError
+from cat.llm.base import TextDelta
 from cat.main import create_app
 from cat.voice.pipeline import VoiceEngine
 from cat.ws.protocol import ChatMessage
 from tests.conftest import PASSWORD
+from tests.fakes import FakeProvider
 from tests.test_voice import FakeStt, FakeVad, make_engine
 
 KEY = base64.b64encode(bytes(range(1, 33))).decode()
@@ -197,6 +206,7 @@ class FakeDevice:
         self.events: list[tuple[str, dict[str, str]]] = []
         self.audio: list[bytes] = []
         self.commands: list[tuple[Any, ...]] = []
+        self.timers: list[tuple[Any, ...]] = []
         self.active = ["okay_nabu"]
         self.closed = False
         FakeDevice.instances.append(self)
@@ -226,6 +236,7 @@ class FakeDevice:
         return info, entities, []
 
     def subscribe_states(self, on_state: Callable[[Any], None]) -> None:
+        self.on_state = on_state
         on_state(SwitchState(key=1, state=False))
         on_state(NumberState(key=2, state=0.6))
         on_state(MediaPlayerEntityState(key=4, state=1, volume=0.5))
@@ -276,6 +287,13 @@ class FakeDevice:
 
     def media_player_command(self, key: int, **kwargs: Any) -> None:
         self.commands.append(("media", kwargs.get("volume"), kwargs.get("command")))
+        self.played = kwargs.get("media_url")
+
+    def select_command(self, key: int, value: str, device_id: int = 0) -> None:
+        self.commands.append(("select", key, value))
+
+    def send_voice_assistant_timer_event(self, kind: Any, *args: Any) -> None:
+        self.timers.append((kind.name.removeprefix("VOICE_ASSISTANT_TIMER_"), *args))
 
     def force_disconnect(self) -> None:
         self.closed = True
@@ -321,7 +339,7 @@ class Script:
 
 
 def _engine(probs: list[float] | None = None) -> VoiceEngine:
-    engine = make_engine(FakeStt("Wie spät ist es"))
+    engine = make_engine(FakeStt("Was gibt es zu essen"))
     speech = [1.0] * 12 if probs is None else probs
     engine._vad_factory = lambda: FakeVad(list(speech))  # je Gespräch frisch
     return engine
@@ -377,7 +395,7 @@ async def test_conversation_events_audio_and_room(hub: Any) -> None:
         "INTENT_END",
         "RUN_END",
     ]
-    assert device.data("STT_END") == {"text": "Wie spät ist es"}
+    assert device.data("STT_END") == {"text": "Was gibt es zu essen"}
     assert device.data("INTENT_END") == {"continue_conversation": "0"}
     assert script.rooms == ["Küche"]
     url = device.data("TTS_END")["url"]
@@ -392,6 +410,102 @@ async def test_question_keeps_the_microphone_open(hub: Any) -> None:
     await device.speak()
     await until(lambda: "RUN_END" in device.names)
     assert device.data("INTENT_END") == {"continue_conversation": "1"}
+
+
+async def test_timer_rings_on_the_device_and_ends_there(hub: Any) -> None:
+    """Der Weg eines Timers durch die echte Verbindung (cat/assistant)."""
+    state = hub._state
+    state.esphome, clock = hub, state.assistant.clock
+    device, link = FakeDevice.instances[0], next(iter(hub.links.values()))
+    for info in (
+        BinarySensorInfo(key=20, object_id="sounding", name="Sounding"),
+        ButtonInfo(key=21, object_id="alarm_stop", name="Alarm stop"),
+        SelectInfo(key=22, object_id="noise_layer_1", name="Noise", options=["None", "Rain"]),
+    ):
+        link._entities[entity_key(info)] = info
+    say = state.assistant.intercept
+    assert await say("Stell einen Timer auf 5 Minuten", "dot", "Küche") == (
+        "Timer läuft, 5 Minuten."
+    )
+    entry = clock.entries[0]
+    assert device.timers == [("STARTED", entry.id, "", 300, 300, True)]
+    entry.due = time.time() - 1
+    await clock.tick()
+    await until(lambda: device.timers[-1] == ("FINISHED", entry.id, "Timer", 0, 0, False))
+    device.on_state(BinarySensorState(key=20, state=True))
+    assert clock.listing()["ringing"]
+    device.on_state(BinarySensorState(key=20, state=False))  # "Stopp" am Gerät
+    await until(lambda: not clock.listing()["ringing"])
+    entry = await clock.add("timer", "", "Küche", time.time() - 1, total=1)
+    await clock.tick()
+    await until(lambda: device.timers[-1][1] == entry.id and device.timers[-1][0] == "FINISHED")
+    assert await clock.silence()
+    assert device.commands[-1] == ("button", 21, 0)
+    await say("Lauter", "dot", "Küche")
+    assert device.commands[-1] == ("media", 0.6, None)
+    await say("Spiel Regengeräusche", "dot", "Küche")
+    assert device.commands[-1] == ("select", 22, "Rain")
+    link.play_url("http://sender/live.mp3")
+    assert device.played == "http://sender/live.mp3"
+
+
+@pytest.mark.parametrize("windows", [12, 5])  # 5 Fenster sind 0,16 s: ein kurzes "Aus"
+async def test_command_for_the_echo_never_reaches_the_model(hub: Any, windows: int) -> None:
+    state = hub._state
+    state.esphome = hub
+    script = state.responder = Script("Damit kann ich nichts anfangen.")
+    device = FakeDevice.instances[0]
+    for text, command in (
+        ("Alexa, leiser.", ("media", 0.4, None)),
+        ("Stopp!", ("media", None, MediaPlayerCommand.STOP)),
+        ("Pause.", ("media", None, MediaPlayerCommand.PAUSE)),
+        ("Aus.", ("media", None, MediaPlayerCommand.STOP)),
+    ):
+        state.voice = _engine([1.0] * windows)
+        state.voice.stt = FakeStt(text)
+        device.events.clear()
+        await device.speak()
+        await until(lambda: "RUN_END" in device.names)
+        assert device.commands[-1] == command and "TTS_END" in device.names
+    assert not script.rooms
+
+
+async def test_model_turns_a_free_sentence_into_an_echo_command(hub: Any) -> None:
+    state = hub._state
+    state.esphome = hub
+    registry = ToolRegistry()
+    registry.register(state.assistant.echo_tool())
+    provider = FakeProvider([TextDelta("E|"), TextDelta("leiser")])
+    agent = Agent(provider, registry, lambda: "SYSTEM", hidden_tools=COMPACT_HIDDEN)
+
+    class Local:
+        async def reply(self, history: list[ChatMessage], **_: Any) -> AsyncIterator[str]:
+            ctx = ToolContext(emit=state.emit, stage=state.stage)
+            async for part in agent.run([{"role": "user", "content": history[-1].text}], ctx):
+                yield part
+
+    state.responder = Local()
+    state.voice = _engine()
+    state.voice.stt = FakeStt("Das dröhnt ja in den Ohren.")
+    device = FakeDevice.instances[0]
+    await device.speak()
+    await until(lambda: "RUN_END" in device.names)
+    assert device.commands[-1] == ("media", 0.4, None)
+    assert state.chat[-1].text == "Okay, Lautstärke 4." and len(provider.calls) == 1
+
+
+async def test_echo_settings_are_read_and_limited(hub: Any) -> None:
+    state = hub._state
+    state.esphome = hub
+    device, link = FakeDevice.instances[0], next(iter(hub.links.values()))
+    bass = NumberInfo(key=30, object_id="bass", name="Bass", min_value=-6, max_value=6, step=1)
+    link._entities[entity_key(bass)] = bass
+    say = state.assistant.intercept
+    assert "nicht" in await say("Mehr Bass", "dot", "Küche")  # Wert noch nicht gemeldet
+    device.on_state(NumberState(key=30, state=5.0))
+    assert await say("Mehr Bass", "dot", "Küche") == "Okay, Bass 6."
+    assert device.commands[-1] == ("number", 30, 6.0)
+    assert await say("Mehr Höhen", "dot", "Küche") == "Das kann dieses Gerät nicht."
 
 
 async def test_silence_ends_quietly(hub: Any) -> None:

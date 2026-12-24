@@ -65,6 +65,13 @@ class WeatherStep(_Base):
     do: Literal["weather"]
 
 
+class AssistantStep(_Base):
+    """Ein gesprochener Befehl an die Alltagsfunktionen (Timer, Listen, ..., docs/assistant.md)."""
+
+    do: Literal["assistant"]
+    command: str = Field(min_length=1, max_length=300)
+
+
 class PythonStep(_Base):
     do: Literal["python"]
     code: str = Field(min_length=1, max_length=12_000)
@@ -109,6 +116,7 @@ Step = Annotated[
     | WaitStep
     | SceneStep
     | WeatherStep
+    | AssistantStep
     | PythonStep
     | WriteStep
     | IfStep

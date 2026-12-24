@@ -7,6 +7,7 @@ Schritte ("do"):
 {"do":"set","device":"Gerätename","command":"on|off|up|down|stop|Zahl"} schaltet. Rollladen und Markise: up = auf, down = zu, Zahl = Prozent zu. Dimmer: Prozent.
 {"do":"say","text":"..."} sagt etwas.
 {"do":"wait","seconds":300} wartet.
+{"do":"assistant","command":"Stell einen Timer auf 10 Minuten"} führt genau einen ganzen Satz aus: Timer, Wecker, Erinnerung, "Setz Milch auf die Einkaufsliste", "Sag in der Küche, dass ...", "Lautstärke 3", "Radio an", "Lies die Nachrichten vor", "Tagesüberblick".
 """
 
 LOCAL_SYSTEM = (
@@ -41,7 +42,7 @@ REGELN
 - Setze genau um, was verlangt ist, und nichts darüber hinaus. Höchstens 30 Schritte, 3 Ebenen.
 - Nimm nur Geräte und Szenarien aus dem Katalog. Passt ein Wort wegen eines Hörfehlers fast, nimm das naheliegende Gerät. Ist es nicht eindeutig, frage: {"frage": "eine kurze Rückfrage"}.
 - Fehlt etwas Wichtiges, frage ebenso. Frage nicht nach Nebensachen.
-- Geht der Wunsch damit nicht (Internet, Musik, Einkaufen, Anrufe), antworte {"unmoeglich": "ein kurzer Satz, warum"}. Erfinde keinen Ersatz.
+- Geht der Wunsch damit nicht (beliebige Internetdienste, Musikdienste, Bestellungen, Anrufe), antworte {"unmoeglich": "ein kurzer Satz, warum"}. Erfinde keinen Ersatz.
 - Texte für den Nutzer sind Deutsch, kurz, zum Vorlesen, ohne Markdown, per Du.
 """
 )

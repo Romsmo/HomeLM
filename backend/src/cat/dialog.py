@@ -118,6 +118,14 @@ async def handle_user_text(
             await state.emit(VoiceState(state="thinking"))
 
         checked = time.perf_counter()
+        hushed = await state.assistant.hush(text)
+        if hushed is not None:  # Es klingelt gerade: "Stopp" oder "Schlummern"
+            user.tooled = True
+            return await _say_directly(state, hushed, on_delta, started, manage_voice_state)
+        loudness = await state.assistant.volume(text, channel, room)
+        if loudness is not None:  # "Lauter" ist auch mitten in einer Rückfrage eindeutig
+            user.tooled = True
+            return await _say_directly(state, loudness, on_delta, started, manage_voice_state)
         identity = await state.people.identify_voice(channel, voice_pcm) if voice_pcm else NONE
         if state.people.enabled:
             reply = await state.people.intercept(channel, text)
@@ -131,6 +139,10 @@ async def handle_user_text(
         if skill is not None:  # Skill anlegen, starten oder verwalten (docs/skills.md)
             user.tooled = True
             return await _say_directly(state, skill, on_delta, started, manage_voice_state)
+        daily = await state.assistant.intercept(text, channel, room)
+        if daily is not None:  # Timer, Listen, Durchsagen, Uhrzeit ...: nie an das Modell
+            user.tooled = True
+            return await _say_directly(state, daily, on_delta, started, manage_voice_state)
         taught = await state.teach.intercept(text)
         if taught is not None:  # Erklärung, Korrektur oder "merk dir": nie an das Modell
             user.tooled = True

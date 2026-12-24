@@ -171,6 +171,20 @@ class Settings(BaseSettings):
     bind_addr: str = ""
     host_port: int = 8090
     timezone: str = "Europe/Berlin"  # Compose setzt daraus auch TZ (Uhrzeit in Antworten)
+    # Alltagsfunktionen (assistant/, docs/assistant.md). Nachrichten und Radio holen Daten aus dem
+    # Internet und sind deshalb erst nach ausdrücklicher Freigabe an.
+    assistant: bool = True
+    news: bool = False
+    news_url: str = "https://www.tagesschau.de/index~rss2.xml"
+    radio: bool = False
+    radio_search_url: str = "https://de1.api.radio-browser.info"
+    # Kalender (CalDAV, z. B. Nextcloud mit eigenem App-Passwort). Leer = aus. Eintragen nur mit
+    # `caldav_write`; `caldav_calendar` ist ein Teil der Kalenderadresse, z. B. "personal".
+    caldav_url: str = ""
+    caldav_user: str = ""
+    caldav_password: SecretStr | None = None
+    caldav_write: bool = False
+    caldav_calendar: str = ""
     # openHAB (Phase 4). Token optional (lokal ist die REST-API oft offen).
     openhab_url: str = "http://host.docker.internal:8080"
     openhab_token: SecretStr | None = None
@@ -190,6 +204,22 @@ class Settings(BaseSettings):
     @property
     def overrides_file(self) -> Path:
         return self.data_dir / "config" / "overrides.json"
+
+    @property
+    def clock_file(self) -> Path:
+        return self.data_dir / "clock.json"
+
+    @property
+    def lists_file(self) -> Path:
+        return self.data_dir / "lists.json"
+
+    @property
+    def quiet_file(self) -> Path:
+        return self.data_dir / "do-not-disturb.json"
+
+    @property
+    def radio_file(self) -> Path:
+        return self.data_dir / "config" / "radio.yaml"
 
     @property
     def ui_settings_file(self) -> Path:

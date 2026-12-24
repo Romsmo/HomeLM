@@ -5,6 +5,7 @@ from cat.devices.service import DeviceService
 from cat.intents.replies import join_names
 from cat.skills.model import (
     WEEKDAYS,
+    AssistantStep,
     GetStep,
     IfStep,
     PythonStep,
@@ -82,6 +83,8 @@ class Describer:
                 return f"das Szenario {step.name} starten"
             case WeatherStep():
                 return "das Wetter nachsehen"
+            case AssistantStep():
+                return f"„{_spoken(step.command)}“ ausführen"
             case PythonStep():
                 return step.note or "etwas berechnen"
             case WriteStep():

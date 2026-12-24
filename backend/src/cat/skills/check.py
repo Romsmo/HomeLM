@@ -14,6 +14,7 @@ from cat.skills.model import (
     MAX_DEPTH,
     MAX_STEPS,
     SLOT,
+    AssistantStep,
     DeviceTrigger,
     GetStep,
     IfStep,
@@ -138,6 +139,8 @@ def _step(step: Step, devices: DeviceService, known: set[str], errors: list[str]
                 errors.append(str(exc))
         case SayStep():
             _need(step.text, known, errors)
+        case AssistantStep():
+            _need(step.command, known, errors)
         case WriteStep():
             _need(step.prompt, known, errors)
             known.add(step.into)

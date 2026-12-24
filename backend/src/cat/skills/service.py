@@ -108,6 +108,13 @@ class SkillService:
         self.speak: Callable[[str, str | None], Awaitable[None]] | None = None
         devices.state_listeners.append(self._on_state)
 
+    def use_assistant(
+        self,
+        command: Callable[[str, str | None], Awaitable[str | None]],
+        check: Callable[[str], Awaitable[str | None]],
+    ) -> None:
+        self._runner.assistant, self._runner.check_assistant = command, check
+
     def attach(
         self, generate: Generate | None, claude: tuple[ClaudeBridge, ClaudeBudget] | None
     ) -> None:
@@ -508,7 +515,9 @@ class SkillService:
                 self._detach(handle)
             await asyncio.sleep(seconds)
 
-        task = asyncio.create_task(self._execute(skill, Run(say, pause, dict(values)), auto))
+        task = asyncio.create_task(
+            self._execute(skill, Run(say, pause, dict(values), room=room or skill.room), auto)
+        )
         handle = Handle(skill, task, detached, said)
         if auto:
             detached.set()  # niemand wartet auf eine Antwort

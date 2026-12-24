@@ -334,6 +334,17 @@ async def test_complex_wish_skips_the_local_model_and_claude_repairs_its_plan(ma
     assert await env.say("Trinkgeld für 45 Euro") == "4,5 Euro."
 
 
+async def test_unknown_assistant_command_is_repaired_before_saving(make) -> None:  # type: ignore[no-untyped-def]
+    bad = plan({"do": "assistant", "command": "Starte einen Timer"})
+    good = plan({"do": "assistant", "command": "Stell einen Timer auf 4 Minuten"})
+    claude = FakeClaude(ok(json.dumps(bad)), ok(json.dumps(good)))
+    env = make(claude=claude)
+    answer = await env.say("Bau einen Skill, der den Tee überwacht, falls es spät ist")
+    assert "Stell einen Timer auf 4 Minuten" in answer
+    assert "kein vollständiger Befehl" in claude.prompts[1]
+    assert not env.state.assistant.clock.entries
+
+
 async def test_claude_may_ask_back(make) -> None:  # type: ignore[no-untyped-def]
     claude = FakeClaude(ok('{"frage": "Welche Lampe meinst du"}'), ok(json.dumps(plan(OFF))))
     env = make(claude=claude)
@@ -409,6 +420,27 @@ async def test_conditions_weather_and_readings(make) -> None:  # type: ignore[no
     )
     assert await env.say("Filmabend") == "17,5 Grad, Regen."
     assert env.house.sent == [("flur", "off")]
+
+
+async def test_assistant_step_sets_timers_and_lists(make) -> None:  # type: ignore[no-untyped-def]
+    env = make()
+    env.save(
+        plan(
+            {"do": "assistant", "command": "Stell einen Tee-Timer auf 4 Minuten"},
+            {"do": "assistant", "command": "Setz Tee auf die Einkaufsliste"},
+        ),
+        room="Küche",
+    )
+    reply = await env.say("Filmabend")
+    assert "Tee-Timer läuft, 4 Minuten." in reply and "Einkaufsliste" in reply
+    assert [(e.label, e.room) for e in env.state.assistant.clock.entries] == [("Tee", "Küche")]
+
+
+async def test_assistant_step_reports_what_it_does_not_understand(make) -> None:  # type: ignore[no-untyped-def]
+    env = make()
+    env.save(plan({"do": "assistant", "command": "Starte einen Timer"}))  # die Dauer fehlt
+    assert "nicht verstanden" in await env.say("Filmabend")
+    assert not env.state.assistant.clock.entries
 
 
 async def test_doors_still_need_a_confirmation_and_stop_the_skill(make) -> None:  # type: ignore[no-untyped-def]
@@ -541,13 +573,18 @@ async def test_background_speech_reaches_only_the_room(make) -> None:  # type: i
     state = make().state
     for satellite_id, room in (("a", "Küche"), ("b", "Bad")):
         state.satellites.links[satellite_id] = SimpleNamespace(announce=announce(room))
-    rooms = {"a": SimpleNamespace(room="Küche"), "b": SimpleNamespace(room="Bad")}
-    state.satellites.get = rooms.get
-    dot = SimpleNamespace(device=SimpleNamespace(room="Küche"), announce=announce("Echo"))
-    speak = _room_speaker(state, SimpleNamespace(links={"dot": dot}))  # type: ignore[arg-type]
+        satellite = SimpleNamespace(id=satellite_id, name="", room=room)
+        state.satellites.satellites[satellite_id] = (satellite, "")
+    device = SimpleNamespace(id="dot", name="Dot", room="Küche")
+    dot = SimpleNamespace(device=device, connected=True, announce=announce("Echo"))
+    state.esphome = SimpleNamespace(links={"dot": dot})
+    speak = _room_speaker(state)
     await speak("Fertig", "küche")
     await speak("Fertig", None)
-    assert heard == ["Küche: Fertig", "Echo: Fertig"]
+    assert sorted(heard) == ["Echo: Fertig", "Küche: Fertig"]
+    state.assistant.house.quiet["Küche"] = None
+    await speak("Leise", "Küche")
+    assert "Leise" not in str(heard)
 
 
 # --- Speicher und Schnittstelle ---

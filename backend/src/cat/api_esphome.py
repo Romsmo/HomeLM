@@ -8,9 +8,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, SecretStr
 
 from cat.auth import require_auth
-from cat.esphome.entities import EntityError
+from cat.esphome.entities import DeviceOffline, EntityError
 from cat.esphome.hub import EsphomeHub
-from cat.esphome.link import DeviceLink, DeviceOffline
+from cat.esphome.link import DeviceLink
 from cat.esphome.store import DEFAULT_PORT, EsphomeDevice, StoreError
 from cat.state import AppState
 
