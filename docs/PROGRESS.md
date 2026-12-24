@@ -803,7 +803,9 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Abnahme**
 - Automatische Tests, ruff und TypeScript grün. Verwaltung im Browser am PC- und Handyformat durchgespielt, mit nachgestellten Geräten und nachgestelltem Claude.
 - Erkennung mit 312 Geräten und 200 eigenen Satzmustern: höchstens 5 ms in der Bauumgebung. Skripte liefen mit dem echten Sandbox-Programm (ohne Container), eine Endlosschleife bricht nach 15 Sekunden ab.
-- **Nicht geprüft:** echter Server, echte Geräte, echtes Claude im Chat, Qualität der Formulierungen des lokalen Modells. Nicht ausgerollt.
+- Auf dem Server seit 24.12.2026 (ede01f6, mit Phase 35 und 38): 33 von 40 schaltbaren Geräten am Namen erkannt, keins verwechselt, höchstens 24 ms. Skript in der Sandbox: 0,1 s. Nichts geschaltet. Sicherung `~/homelm-backup-20261224-1525`, Images `homelm-backend:rollback-20261224-1525` und `homelm-sandbox:rollback-20261224-1525`.
+- Offen: Einige Lampen stehen doppelt in Cat ("... Farbe" und "... OnOff Only"), "Welche Lichter sind an?" nennt sie deshalb zweimal. Bei Markisen heißt "schließen" herunterfahren.
+- **Nicht geprüft:** echtes Schalten, Sprechen über den Echo, echtes Claude im Chat, Qualität der Formulierungen des lokalen Modells.
 
 **Rollback:** Commits zurückdrehen oder `CAT_QUICK=false`. Skills mit dem Schritt "Python-Skript" kennt eine ältere Version nicht, vorher `data/skills.json` sichern. `quick.json` und `scripts.json` stören sie nicht.
 
