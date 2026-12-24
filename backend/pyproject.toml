@@ -53,5 +53,6 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 # Satzmuster (Regex) lassen sich umbrochen schlechter lesen.
 "src/cat/assistant/*" = ["E501"]
 "src/cat/skills/prompts.py" = ["E501"]
+"src/cat/quick/prompts.py" = ["E501"]
 # Testdaten (YAML-Zeilen) dürfen lang sein.
 "tests/*" = ["E501"]

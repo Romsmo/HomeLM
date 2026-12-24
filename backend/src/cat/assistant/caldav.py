@@ -6,7 +6,7 @@ der Server auf (`expand`, RFC 4791 Abschnitt 9.6.5), Cat rechnet sie nicht selbs
 
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from urllib.parse import urljoin
 from xml.etree import ElementTree
@@ -19,7 +19,7 @@ from cat.assistant.words import flat, tidy
 
 _DAV = "{DAV:}"
 _CAL = "{urn:ietf:params:xml:ns:caldav}"
-_STAMP = "%Y%m%dT%H%M%SZ"
+STAMP = "%Y%m%dT%H%M%SZ"
 
 _FIND = """<?xml version="1.0"?>
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
@@ -42,10 +42,25 @@ class Event:
     title: str
     all_day: bool
     end: datetime | None = None
+    url: str = field(default="", compare=False)  # derselbe Termin in zwei Kalendern zählt einmal
 
 
-def _unfold(raw: str) -> list[str]:
+def unfold(raw: str) -> list[str]:
     return re.sub(r"\r?\n[ \t]", "", raw).splitlines()
+
+
+def fold(lines: list[str]) -> str:
+    """Zeilen für den Server: höchstens 75 Byte, Fortsetzung mit Leerzeichen (RFC 5545, 3.1)."""
+    out: list[str] = []
+    for line in lines:
+        row = ""
+        for char in line:
+            if len((row + char).encode()) > 75:
+                out.append(row)
+                row = " "
+            row += char
+        out.append(row)
+    return "\r\n".join([*out, ""])
 
 
 def _text(value: str) -> str:
@@ -57,7 +72,7 @@ def _moment(params: str, value: str, zone: tzinfo) -> tuple[datetime, bool]:
         day = datetime.strptime(value[:8], "%Y%m%d")
         return day.replace(tzinfo=zone), True
     if value.endswith("Z"):
-        return datetime.strptime(value, _STAMP).replace(tzinfo=UTC).astimezone(zone), False
+        return datetime.strptime(value, STAMP).replace(tzinfo=UTC).astimezone(zone), False
     own = zone
     if found := re.search(r'TZID="?([^";:]+)', params):
         try:
@@ -67,11 +82,11 @@ def _moment(params: str, value: str, zone: tzinfo) -> tuple[datetime, bool]:
     return datetime.strptime(value, "%Y%m%dT%H%M%S").replace(tzinfo=own).astimezone(zone), False
 
 
-def parse_events(raw: str, zone: tzinfo) -> list[Event]:
+def parse_events(raw: str, zone: tzinfo, url: str = "") -> list[Event]:
     events: list[Event] = []
     fields: dict[str, tuple[str, str]] | None = None
     depth = 0  # VALARM in einem Termin hat eigene Felder
-    for line in _unfold(raw):
+    for line in unfold(raw):
         head, _, value = line.partition(":")
         name, _, params = head.partition(";")
         name = name.upper()
@@ -92,7 +107,7 @@ def parse_events(raw: str, zone: tzinfo) -> list[Event]:
                     fields = None
                     continue
                 title = _text(fields.get("SUMMARY", ("", ""))[1]) or "Termin ohne Titel"
-                events.append(Event(start, title, all_day, end))
+                events.append(Event(start, title, all_day, end, url))
             fields = None
         elif depth == 0:
             fields.setdefault(name, (params, value))
@@ -106,7 +121,7 @@ def _escape(text: str) -> str:
 class Calendar:
     def __init__(
         self, url: str, user: str, password: str, zone: tzinfo, client: httpx.AsyncClient,
-        write: bool = False, target: str = "",
+        write: bool = False, target: str = "", found: list[str] | None = None,
     ) -> None:  # fmt: skip
         self._url = url.rstrip("/") + "/"
         self._auth = httpx.BasicAuth(user, password)
@@ -114,7 +129,7 @@ class Calendar:
         self._client = client
         self.writable = write
         self._target = target
-        self._found: list[str] = []
+        self._found = list(found or [])  # sonst fragt Cat den Server nach den Kalendern
 
     async def _call(self, method: str, url: str, body: str, **headers: str) -> httpx.Response:
         kind = {"Content-Type": "application/xml; charset=utf-8"} | headers
@@ -125,7 +140,13 @@ class Calendar:
         except httpx.HTTPError as exc:
             raise CalendarError("Der Kalender ist gerade nicht erreichbar.") from exc
         if resp.status_code in (401, 403):
-            raise CalendarError("Der Kalender hat meine Anmeldung abgelehnt.")
+            raise CalendarError(
+                "In diesen Kalender darf ich nicht schreiben."
+                if resp.status_code == 403 and method in ("PUT", "DELETE")
+                else "Der Kalender hat meine Anmeldung abgelehnt."
+            )
+        if resp.status_code == 412:
+            raise CalendarError("Der Termin wurde gerade woanders geändert. Frag mich noch mal.")
         if resp.status_code >= 400:
             raise CalendarError("Der Kalender hat die Anfrage abgelehnt.")
         return resp
@@ -153,14 +174,16 @@ class Calendar:
         after = last + timedelta(days=1)
         end = datetime(after.year, after.month, after.day, tzinfo=self._zone)
         span = {
-            "a": start.astimezone(UTC).strftime(_STAMP),
-            "b": end.astimezone(UTC).strftime(_STAMP),
+            "a": start.astimezone(UTC).strftime(STAMP),
+            "b": end.astimezone(UTC).strftime(STAMP),
         }
         found: set[Event] = set()
         for url in await self._calendars():
             tree = self._tree(await self._call("REPORT", url, _QUERY.format(**span), Depth="1"))
-            for data in tree.iter(f"{_CAL}calendar-data"):
-                found.update(parse_events(data.text or "", self._zone))
+            for row in tree.iterfind(f"{_DAV}response"):
+                where = urljoin(url, row.findtext(f"{_DAV}href") or "")
+                for data in row.iter(f"{_CAL}calendar-data"):
+                    found.update(parse_events(data.text or "", self._zone, where))
         kept = [e for e in found if e.start < end and (e.end or e.start) >= start]
         # Ganztägig endet am Tag danach um 0 Uhr: das zählt nicht mehr.
         kept = [e for e in kept if not (e.end and e.end <= start and e.start < start)]
@@ -178,15 +201,28 @@ class Calendar:
         else:
             begin = start.astimezone(UTC)
             finish = begin + timedelta(hours=1)
-            times = [f"DTSTART:{begin.strftime(_STAMP)}", f"DTEND:{finish.strftime(_STAMP)}"]
+            times = [f"DTSTART:{begin.strftime(STAMP)}", f"DTEND:{finish.strftime(STAMP)}"]
         lines = [
             "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HomeLM//Cat//DE", "BEGIN:VEVENT",
-            f"UID:{uid}", f"DTSTAMP:{datetime.now(UTC).strftime(_STAMP)}", *times,
-            f"SUMMARY:{_escape(title)}", "END:VEVENT", "END:VCALENDAR", "",
+            f"UID:{uid}", f"DTSTAMP:{datetime.now(UTC).strftime(STAMP)}", *times,
+            f"SUMMARY:{_escape(title)}", "END:VEVENT", "END:VCALENDAR",
         ]  # fmt: skip
         url = f"{(wanted or urls)[0].rstrip('/')}/{uid}.ics"
         headers = {"Content-Type": "text/calendar; charset=utf-8", "If-None-Match": "*"}
-        await self._call("PUT", url, "\r\n".join(lines), **headers)
+        await self._call("PUT", url, fold(lines), **headers)
+
+    async def load(self, event: Event) -> tuple[str, str]:
+        """(iCalendar-Text, ETag). Der ETag schützt davor, eine fremde Änderung zu überschreiben."""
+        # Komprimiert hängt Apache "-gzip" an den ETag, der dann beim Schreiben nicht mehr passt.
+        resp = await self._call("GET", event.url, "", **{"Accept-Encoding": "identity"})
+        return resp.text, resp.headers.get("ETag", "")
+
+    async def replace(self, event: Event, raw: str, etag: str) -> None:
+        headers = {"Content-Type": "text/calendar; charset=utf-8"}
+        await self._call("PUT", event.url, raw, **headers | ({"If-Match": etag} if etag else {}))
+
+    async def delete(self, event: Event, etag: str) -> None:
+        await self._call("DELETE", event.url, "", **({"If-Match": etag} if etag else {}))
 
 
 # --- Fragen und Eintragen ---
@@ -215,9 +251,14 @@ _ADD_NOISE = re.compile(
 )
 
 
+def plain_calendar(text: str) -> str:
+    """ "Familienkalender" heißt für die Satzmuster einfach "Kalender"."""
+    return re.sub(r"(?i)\bfamilien-? ?kalender\b", "Kalender", text)
+
+
 def asks_calendar(text: str, now: datetime) -> tuple[date, date, bool] | None:
     """(erster Tag, letzter Tag, nur der nächste Termin) oder None."""
-    plain = " ".join(flat(text).split())
+    plain = " ".join(flat(plain_calendar(text)).split())
     if not _READ.match(plain):
         return None
     when = tp.parse_when(plain, now)
@@ -243,6 +284,7 @@ def asks_calendar(text: str, now: datetime) -> tuple[date, date, bool] | None:
 
 def wants_event(text: str, now: datetime) -> tuple[str, tp.When] | None:
     """(Titel, Zeitangabe) für "Trag morgen um 15 Uhr Zahnarzt in den Kalender ein"."""
+    text = plain_calendar(text)
     found = _ADD.match(flat(text))
     if not found:
         return None
@@ -251,6 +293,13 @@ def wants_event(text: str, now: datetime) -> tuple[str, tp.When] | None:
     left = tp.cut(rest, when.spans)
     spans = [m.span() for m in _ADD_NOISE.finditer(flat(left))]
     return tidy(tp.cut(left, spans)), when
+
+
+def say_event(event: Event, now: datetime) -> str:
+    """ "Zahnarzt am Freitag um 10 Uhr" """
+    day = event.start.date()
+    when = tp.say_day(day, now.date()) if event.all_day else tp.say_moment(event.start, now)
+    return f"{event.title} {when}"
 
 
 def say_events(events: list[Event], first: date, last: date, only_next: bool, now: datetime) -> str:

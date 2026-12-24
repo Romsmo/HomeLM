@@ -24,10 +24,11 @@ from cat.intents.replies import join_names
 from cat.intents.scenes import SceneService
 from cat.intents.text import fold
 from cat.sandbox.client import SandboxClient
+from cat.scripts.service import ScriptLibrary
 from cat.skills.builder import Built, SkillBuilder
-from cat.skills.check import SkillError, phrase_problem
+from cat.skills.check import SkillError, compile_plan, phrase_problem
 from cat.skills.describe import Describer
-from cat.skills.model import WEEKDAYS, DeviceTrigger, Skill, TimeTrigger, slots_of
+from cat.skills.model import WEEKDAYS, DeviceTrigger, Plan, Skill, TimeTrigger, slots_of
 from cat.skills.runner import Run, Runner
 from cat.skills.speech import (
     Creation,
@@ -40,7 +41,7 @@ from cat.skills.speech import (
     wants_list,
 )
 from cat.skills.store import SkillStore
-from cat.skills.values import compare, refs
+from cat.skills.values import clock_vars, compare, fill, refs
 
 log = logging.getLogger("cat.skills")
 
@@ -65,6 +66,14 @@ class Pending:
     skill: Skill | None = None
     previous: Skill | None = None
     at: float = field(default_factory=time.monotonic)
+
+
+@dataclass
+class QuickRun:
+    """Zusatz für Quick-Responses: die Antwort nach dem letzten Schritt und Geräte im Satz."""
+
+    closing: str = ""
+    devices: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -106,6 +115,8 @@ class SkillService:
         self._ticker: asyncio.Task[None] | None = None
         # Spricht im Raum, wenn gerade niemand mit Cat redet (Text, Raum). Ohne: nur im Chat.
         self.speak: Callable[[str, str | None], Awaitable[None]] | None = None
+        # Ist ein Startsatz schon als Quick-Response vergeben? (quick/service.py)
+        self.phrase_taken: Callable[[str], str | None] = lambda phrase: None
         devices.state_listeners.append(self._on_state)
 
     def use_assistant(
@@ -114,6 +125,17 @@ class SkillService:
         check: Callable[[str], Awaitable[str | None]],
     ) -> None:
         self._runner.assistant, self._runner.check_assistant = command, check
+
+    def use_scripts(self, scripts: ScriptLibrary) -> None:
+        self._runner.scripts = self.describer.scripts = scripts
+
+    def catalog_text(self) -> str:
+        """Geräte, Szenarien und Begriffe für Claude."""
+        return self._builder.catalog()
+
+    @property
+    def runner(self) -> Runner:
+        return self._runner
 
     def attach(
         self, generate: Generate | None, claude: tuple[ClaudeBridge, ClaudeBudget] | None
@@ -432,7 +454,35 @@ class SkillService:
             return problem
         others = [s for s in self.store.all() if previous is None or s.id != previous.id]
         found = match_start(phrase, others)
-        return f"„{phrase}“ startet schon den Skill „{found[0].name}“." if found else None
+        if found:
+            return f"„{phrase}“ startet schon den Skill „{found[0].name}“."
+        return self.phrase_taken(phrase)
+
+    async def save_plan(self, plan: Plan, previous: Skill | None) -> Skill:
+        """In der Verwaltung angelegt oder bearbeitet. Wirft SkillError, wenn etwas nicht stimmt."""
+        if previous is None and self.store.full():
+            raise SkillError("Es gibt schon sehr viele Skills. Lösche zuerst einen.")
+        skill = compile_plan(plan, self._devices, self._runner.scripts)
+        for phrase in skill.phrases:
+            if problem := self._phrase_problem(phrase, previous):
+                raise SkillError(problem)
+        skill.name = self._unique(skill.name, previous)
+        skill.wish = skill.name
+        if previous is not None:
+            await self.stop_run(previous.id)
+            kept = "id created runs last_run wish room origin status".split()
+            skill = skill.model_copy(update={k: getattr(previous, k) for k in kept})
+            if skill.status == "wish":
+                skill.status = "active"
+        self.store.put(skill)
+        self._reset_truth(skill.id)
+        await self._audit.record(
+            "skill_save",
+            {"id": skill.id, "name": skill.name},
+            self.describer.skill(skill),
+            source="ui",
+        )
+        return skill
 
     # --- Verwalten --------------------------------------------------------------------------------
 
@@ -464,14 +514,21 @@ class SkillService:
     def is_running(self, skill_id: str) -> bool:
         return skill_id in self._running
 
-    async def run_now(self, skill: Skill, values: dict[str, str], room: str | None) -> str:
+    async def run_now(
+        self,
+        skill: Skill,
+        values: dict[str, str],
+        room: str | None,
+        quick: QuickRun | None = None,
+    ) -> str:
         """Startet und wartet auf das Ergebnis. Nach einer längeren Pause im Ablauf kommt die
-        Antwort sofort, und der Rest läuft im Hintergrund weiter."""
+        Antwort sofort, und der Rest läuft im Hintergrund weiter. `quick`: Es ist kein Skill,
+        sondern eine Quick-Response mit fester Antwort am Ende."""
         if skill.status != "active":
             return f"„{skill.name}“ ist nicht aktiv."
         if self.is_running(skill.id):
             return f"„{skill.name}“ läuft schon."
-        handle = self._start(skill, values, room, auto=False)
+        handle = self._start(skill, values, room, auto=False, quick=quick)
         detached = asyncio.create_task(handle.detached.wait())
         try:
             await asyncio.wait(
@@ -485,7 +542,8 @@ class SkillService:
             return " ".join([*texts, f"„{skill.name}“ läuft im Hintergrund weiter."])
         if handle.task.cancelled():
             return f"„{skill.name}“ wurde gestoppt."
-        return " ".join(texts) or f"Okay, „{skill.name}“ ist erledigt."
+        done = "Okay." if quick else f"Okay, „{skill.name}“ ist erledigt."
+        return " ".join(texts) or done
 
     def _detach(self, handle: Handle) -> None:
         handle.detached.set()
@@ -498,7 +556,14 @@ class SkillService:
         if self.store.get(skill.id) is skill:
             self.store.put(skill)
 
-    def _start(self, skill: Skill, values: dict[str, str], room: str | None, auto: bool) -> Handle:
+    def _start(
+        self,
+        skill: Skill,
+        values: dict[str, str],
+        room: str | None,
+        auto: bool,
+        quick: QuickRun | None = None,
+    ) -> Handle:
         said: list[str] = []
         detached = asyncio.Event()
 
@@ -515,9 +580,10 @@ class SkillService:
                 self._detach(handle)
             await asyncio.sleep(seconds)
 
-        task = asyncio.create_task(
-            self._execute(skill, Run(say, pause, dict(values), room=room or skill.room), auto)
-        )
+        run = Run(say, pause, dict(values), room=room or skill.room)
+        if quick:
+            run.devices = quick.devices
+        task = asyncio.create_task(self._execute(skill, run, auto, quick))
         handle = Handle(skill, task, detached, said)
         if auto:
             detached.set()  # niemand wartet auf eine Antwort
@@ -526,12 +592,17 @@ class SkillService:
         task.add_done_callback(self._tasks.discard)
         return handle
 
-    async def _execute(self, skill: Skill, run: Run, auto: bool) -> None:
+    async def _execute(
+        self, skill: Skill, run: Run, auto: bool, quick: QuickRun | None = None
+    ) -> None:
         error = ""
         stopped = False
         try:
             try:
                 await self._runner.run(skill.steps, run)
+                if quick and not run.problems:  # "Licht ist an" nur, wenn es stimmt
+                    run.values.update(clock_vars(self._runner.now()))
+                    await run.say(fill(quick.closing, run.values, spoken=True))
             except SkillError as exc:
                 run.problems.append(str(exc))
             except asyncio.CancelledError:
@@ -541,7 +612,9 @@ class SkillService:
                 log.exception("Skill %s ist abgestürzt", skill.name)
                 run.problems.append("Dabei ist intern etwas schiefgegangen.")
             error = " ".join(dict.fromkeys(run.problems))
-            if error:
+            if error and quick:
+                await run.say(f"Das hat nicht geklappt: {error}")
+            elif error:
                 await run.say(f"Bei „{skill.name}“ hat etwas nicht geklappt: {error}")
         finally:
             self._running.pop(skill.id, None)
@@ -552,11 +625,11 @@ class SkillService:
             self._persist(skill)
             if not stopped:
                 await self._audit.record(
-                    "skill_run",
+                    "quick_run" if quick else "skill_run",
                     {"name": skill.name, "auto": auto},
                     error or "erledigt",
                     ok=not error,
-                    source="skill",
+                    source="quick" if quick else "skill",
                 )
 
     async def stop_run(self, skill_id: str) -> bool:

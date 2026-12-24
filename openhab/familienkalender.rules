@@ -1,0 +1,272 @@
+// Verbindet openHAB mit dem Familienkalender in Nextcloud (CalDAV). Anleitung: docs/kalender.md
+//
+// 1. Alle 10 Minuten und nach jeder Änderung durch Cat: Items für heute, morgen und den nächsten Termin.
+// 2. Cat liest und schreibt über zwei Items:
+//      Familienkalender_Anfrage   id|METHODE|Datei|ETag|Base64(Inhalt)
+//      Familienkalender_Antwort   id|Status|ETag|Base64(Gzip(Inhalt))
+//    Status ist der HTTP-Status von Nextcloud, 0 = nicht erreichbar, 1 = nicht eingerichtet,
+//    2 = Kalender nicht gefunden, 3 = Anfrage nicht erlaubt. "id|ENDE" leert die Antwort wieder.
+//    Erreichbar ist nur der eine Kalender aus der Zugangsdatei, nichts sonst in Nextcloud.
+//
+// Der Zugang (App-Passwort) steht nicht hier, sondern in
+// /openhab/userdata/familienkalender/zugang.properties (angelegt von kalender-zugang.sh).
+
+import java.io.ByteArrayOutputStream
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.ArrayList
+import java.util.Base64
+import java.util.Collections
+import java.util.Properties
+import java.util.zip.GZIPOutputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+
+val HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build()
+var String kalender = null // Adresse des Kalenders, einmal über seinen Namen gesucht
+var String kalenderFuer = null // zu welcher Zugangsdatei sie gehört
+
+rule "Familienkalender"
+when
+    Item Familienkalender_Anfrage received command or
+    System started or
+    Time cron "0 0/10 * * * ?"
+then
+    val String anfrage = if (receivedCommand === null) "" else receivedCommand.toString
+    val teile = anfrage.split("\\|", -1)
+    val String id = teile.get(0)
+    val boolean vonCat = !anfrage.empty
+
+    if (vonCat && teile.length == 2 && teile.get(1) == "ENDE") {
+        Familienkalender_Antwort.postUpdate("")
+        return
+    }
+
+    var int status = 0
+    var String etag = ""
+    var String inhalt = ""
+    var boolean auffrischen = !vonCat
+    var String basis = null
+    var String auth = null
+
+    try {
+        // --- Zugang und Kalender ---
+        val datei = Paths.get("/openhab/userdata/familienkalender/zugang.properties")
+        if (!Files.exists(datei)) {
+            status = 1
+        } else {
+            val p = new Properties()
+            val String roh = Files.readString(datei)
+            p.load(new java.io.StringReader(roh))
+            auth = "Basic " + Base64.getEncoder().encodeToString(
+                (p.getProperty("login") + ":" + p.getProperty("passwort")).getBytes(StandardCharsets.UTF_8))
+            val String name = p.getProperty("kalender", "Familie")
+            val String wurzel = p.getProperty("url")
+            if (kalender === null || kalenderFuer != roh) {
+                kalender = null
+                val nutzer = java.net.URLEncoder.encode(p.getProperty("nutzer"), "UTF-8").replace("+", "%20")
+                val suche = HttpRequest.newBuilder(URI.create(wurzel + "/remote.php/dav/calendars/" + nutzer + "/"))
+                    .timeout(Duration.ofSeconds(15)).header("Authorization", auth).header("Depth", "1")
+                    .header("Content-Type", "application/xml; charset=utf-8")
+                    .method("PROPFIND", HttpRequest.BodyPublishers.ofString(
+                        '<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>')).build()
+                val gefunden = http.send(suche, HttpResponse.BodyHandlers.ofString())
+                status = gefunden.statusCode()
+                if (status == 207) {
+                    status = 2
+                    val fabrik = DocumentBuilderFactory.newInstance()
+                    fabrik.setNamespaceAware(true)
+                    fabrik.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                    val antworten = fabrik.newDocumentBuilder()
+                        .parse(new org.xml.sax.InputSource(new java.io.StringReader(gefunden.body())))
+                        .getElementsByTagNameNS("DAV:", "response")
+                    for (var int i = 0; i < antworten.length; i++) {
+                        val zeile = antworten.item(i) as Element
+                        val titel = zeile.getElementsByTagNameNS("DAV:", "displayname")
+                        val istKalender = zeile.getElementsByTagNameNS("urn:ietf:params:xml:ns:caldav", "calendar").length > 0
+                        // Einen geteilten Kalender nennt Nextcloud "Familie (Name des Besitzers)"
+                        val String heisst = if (titel.length > 0) titel.item(0).textContent.trim.toLowerCase else ""
+                        if (istKalender && kalender === null
+                                && (heisst == name.trim.toLowerCase || heisst.startsWith(name.trim.toLowerCase + " ("))) {
+                            kalender = URI.create(wurzel).resolve(
+                                zeile.getElementsByTagNameNS("DAV:", "href").item(0).textContent.trim).toString
+                            kalenderFuer = roh
+                        }
+                    }
+                }
+            }
+            basis = kalender
+        }
+
+        // --- Anfrage von Cat ---
+        if (vonCat && basis !== null) {
+            val String methode = if (teile.length == 5) teile.get(1) else ""
+            val String ziel = if (teile.length == 5) teile.get(2) else ""
+            val boolean erlaubt = (methode == "REPORT" && ziel.empty)
+                || (methode.matches("GET|PUT|DELETE") && ziel.matches("[A-Za-z0-9_@%+=~-][A-Za-z0-9._@%+=~-]*") && !ziel.toLowerCase.matches(".*%(2f|2e|5c).*"))
+            if (!erlaubt) {
+                status = 3
+            } else {
+                val String text = new String(Base64.getDecoder().decode(teile.get(4)), StandardCharsets.UTF_8)
+                val bau = HttpRequest.newBuilder(URI.create(basis + ziel)).timeout(Duration.ofSeconds(15))
+                    .header("Authorization", auth)
+                if (methode == "REPORT") bau.header("Depth", "1").header("Content-Type", "application/xml; charset=utf-8")
+                if (methode == "PUT") bau.header("Content-Type", "text/calendar; charset=utf-8")
+                if (teile.get(3) == "*") bau.header("If-None-Match", "*")
+                else if (!teile.get(3).empty) bau.header("If-Match", teile.get(3))
+                bau.method(methode, HttpRequest.BodyPublishers.ofString(text))
+                val antwort = http.send(bau.build(), HttpResponse.BodyHandlers.ofString())
+                status = antwort.statusCode()
+                etag = antwort.headers().firstValue("ETag").orElse("")
+                inhalt = antwort.body()
+                auffrischen = status < 300 && (methode == "PUT" || methode == "DELETE")
+                if (status == 404 && methode == "REPORT") kalender = null // Kalender neu angelegt: nächstes Mal suchen
+            }
+        }
+    } catch (Exception fehler) {
+        status = 0
+        logWarn("familienkalender", "Kalender nicht erreichbar: {}", fehler.class.simpleName)
+    }
+
+    if (vonCat) {
+        val puffer = new ByteArrayOutputStream()
+        val gzip = new GZIPOutputStream(puffer)
+        gzip.write(inhalt.getBytes(StandardCharsets.UTF_8))
+        gzip.close()
+        Familienkalender_Antwort.postUpdate(id + "|" + status + "|" + etag + "|"
+            + Base64.getEncoder().encodeToString(puffer.toByteArray))
+    }
+
+    // --- Anzeige in openHAB ---
+    if (auffrischen) {
+        try {
+            if (basis !== null) {
+                val zone = ZoneId.of("Europe/Berlin")
+                val heute = LocalDate.now(zone)
+                val stempel = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                val von = heute.atStartOfDay(zone).withZoneSameInstant(ZoneOffset.UTC).format(stempel)
+                val bis = heute.plusDays(61).atStartOfDay(zone).withZoneSameInstant(ZoneOffset.UTC).format(stempel)
+                val spanne = 'start="' + von + '" end="' + bis + '"'
+                val abfrage = '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data><c:expand '
+                    + spanne + '/></c:calendar-data></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range '
+                    + spanne + '/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>'
+                val antwort = http.send(HttpRequest.newBuilder(URI.create(basis)).timeout(Duration.ofSeconds(15))
+                    .header("Authorization", auth).header("Depth", "1").header("Content-Type", "application/xml; charset=utf-8")
+                    .method("REPORT", HttpRequest.BodyPublishers.ofString(abfrage)).build(), HttpResponse.BodyHandlers.ofString())
+                status = antwort.statusCode()
+                if (status == 404) kalender = null
+                if (status == 207) {
+                    val fabrik = DocumentBuilderFactory.newInstance()
+                    fabrik.setNamespaceAware(true)
+                    fabrik.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                    val daten = fabrik.newDocumentBuilder()
+                        .parse(new org.xml.sax.InputSource(new java.io.StringReader(antwort.body())))
+                        .getElementsByTagNameNS("urn:ietf:params:xml:ns:caldav", "calendar-data")
+                    // Je Termin "Beginn|Ende|ganztägig|Titel", Zeiten als sortierbarer Text in Ortszeit
+                    val ArrayList<String> termine = new ArrayList<String>()
+                    for (var int i = 0; i < daten.length; i++) {
+                        val zeilen = daten.item(i).textContent.replaceAll("\\r?\\n[ \\t]", "").split("\\r?\\n")
+                        var boolean drin = false
+                        var int tiefe = 0
+                        var String beginn = ""
+                        var String ende = ""
+                        var String titel = ""
+                        var boolean ganz = false
+                        var boolean abgesagt = false
+                        for (var int z = 0; z < zeilen.length; z++) {
+                            val String zeile = zeilen.get(z)
+                            val int doppel = zeile.indexOf(":")
+                            val String kopf = if (doppel < 0) "" else zeile.substring(0, doppel).toUpperCase
+                            val String wert = if (doppel < 0) "" else zeile.substring(doppel + 1)
+                            val String feld = kopf.split(";").get(0)
+                            if (feld == "BEGIN" && wert == "VEVENT") {
+                                drin = true
+                                tiefe = 0
+                                beginn = ""
+                                ende = ""
+                                titel = "Termin ohne Titel"
+                                ganz = false
+                                abgesagt = false
+                            } else if (drin && feld == "BEGIN") {
+                                tiefe = tiefe + 1
+                            } else if (drin && feld == "END" && wert != "VEVENT") {
+                                tiefe = tiefe - 1
+                            } else if (drin && feld == "END") {
+                                drin = false
+                                if (ende.empty) ende = beginn
+                                if (!beginn.empty && !abgesagt) termine.add(beginn + "|" + ende + "|" + ganz + "|" + titel)
+                            } else if (drin && tiefe == 0) {
+                                if (feld == "DTSTART" || feld == "DTEND") {
+                                    var String zeit = null
+                                    if (wert.length == 8) {
+                                        zeit = LocalDate.parse(wert, DateTimeFormatter.BASIC_ISO_DATE).atStartOfDay.toString
+                                        ganz = true
+                                    } else {
+                                        // Nextcloud liefert aufgelöste Termine in UTC, Zeiten ohne Z sind schon Ortszeit
+                                        val lokal = LocalDateTime.parse(wert.substring(0, 15), DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
+                                        zeit = if (wert.endsWith("Z")) lokal.atZone(ZoneOffset.UTC).withZoneSameInstant(zone).toLocalDateTime.toString else lokal.toString
+                                    }
+                                    if (feld == "DTSTART") beginn = zeit else ende = zeit
+                                }
+                                if (feld == "SUMMARY" && !wert.trim.empty) titel = wert.replace("\\n", " ").replace("\\N", " ").replaceAll("\\\\([\\\\;,])", "$1")
+                                if (feld == "STATUS" && wert.toUpperCase == "CANCELLED") abgesagt = true
+                            }
+                        }
+                    }
+                    Collections.sort(termine)
+
+                    val String jetzt = LocalDateTime.now(zone).withNano(0).toString
+                    var String naechster = ""
+                    var ZonedDateTime naechsterBeginn = null
+                    val ArrayList<String> tagHeute = new ArrayList<String>()
+                    val ArrayList<String> tagMorgen = new ArrayList<String>()
+                    for (var int i = 0; i < termine.size; i++) {
+                        val t = termine.get(i).split("\\|", 4)
+                        val start = LocalDateTime.parse(t.get(0))
+                        val schluss = LocalDateTime.parse(t.get(1))
+                        val boolean ganzTag = t.get(2) == "true"
+                        for (var int tag = 0; tag < 2; tag++) {
+                            val anfang = heute.plusDays(tag).atStartOfDay
+                            val abends = anfang.plusDays(1)
+                            if (start.isBefore(abends) && (schluss.isAfter(anfang) || start == anfang)) {
+                                val String text = (if (ganzTag || start.isBefore(anfang)) "" else start.format(DateTimeFormatter.ofPattern("HH:mm")) + " ") + t.get(3)
+                                if (tag == 0) tagHeute.add(text) else tagMorgen.add(text)
+                            }
+                        }
+                        if (naechsterBeginn === null && t.get(0) > jetzt) {
+                            naechsterBeginn = start.atZone(zone)
+                            naechster = t.get(3)
+                        }
+                    }
+                    Familienkalender_Heute.postUpdate(if (tagHeute.empty) "keine" else String.join(", ", tagHeute))
+                    Familienkalender_Morgen.postUpdate(if (tagMorgen.empty) "keine" else String.join(", ", tagMorgen))
+                    Familienkalender_Naechster.postUpdate(if (naechster.empty) "keiner" else naechster)
+                    if (naechsterBeginn === null) Familienkalender_Naechster_Beginn.postUpdate(UNDEF)
+                    else Familienkalender_Naechster_Beginn.postUpdate(new DateTimeType(naechsterBeginn))
+                }
+            }
+        } catch (Exception fehler) {
+            status = 0
+            logWarn("familienkalender", "Termine nicht gelesen: {} {}", fehler.class.simpleName, fehler.message)
+        }
+        Familienkalender_Status.postUpdate(
+            if (status == 207) "ok"
+            else if (status == 0) "Nextcloud nicht erreichbar"
+            else if (status == 1) "nicht eingerichtet"
+            else if (status == 2) "Kalender nicht gefunden"
+            else if (status == 401) "Anmeldung abgelehnt"
+            else "Fehler " + status)
+    }
+end

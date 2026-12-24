@@ -1,6 +1,7 @@
 """HTTP-Schnittstelle für Skills: ansehen, starten, pausieren, löschen (docs/skills.md).
 
-Anlegen und ändern geht nur im Gespräch: Dort liest Cat vor, was es verstanden hat, und fragt nach.
+Im Gespräch liest Cat vor, was es verstanden hat, und fragt nach. In der Verwaltung sieht der Nutzer
+die Schritte selbst und speichert sie mit einem Klick.
 """
 
 from typing import Any
@@ -11,7 +12,7 @@ from pydantic import BaseModel
 from cat.api_learned import _same_origin, _state
 from cat.auth import require_auth
 from cat.skills.check import SkillError
-from cat.skills.model import PythonStep, Skill, slots_of, walk
+from cat.skills.model import Plan, PythonStep, Skill, slots_of, walk
 from cat.skills.service import SkillService
 
 router = APIRouter(dependencies=[Depends(require_auth)])
@@ -42,6 +43,7 @@ def _row(service: SkillService, skill: Skill) -> dict[str, Any]:
         "origin": skill.origin,
         "status": skill.status,
         "running": service.is_running(skill.id),
+        "edit": skill.model_dump(by_alias=True, include={"name", "phrases", "triggers", "steps"}),
         "needs_value": bool(slots_of(skill.phrases)),
         "runs": skill.runs,
         "last_run": skill.last_run,
@@ -53,6 +55,26 @@ def _row(service: SkillService, skill: Skill) -> dict[str, Any]:
 async def list_skills(request: Request) -> list[dict[str, Any]]:
     service = _state(request).skills
     return [_row(service, s) for s in service.store.all()]
+
+
+@router.post("/api/skills")
+async def create_skill(body: Plan, request: Request) -> dict[str, Any]:
+    _same_origin(request)
+    service = _state(request).skills
+    try:
+        return _row(service, await service.save_plan(body, None))
+    except SkillError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.put("/api/skills/{skill_id}")
+async def save_skill(skill_id: str, body: Plan, request: Request) -> dict[str, Any]:
+    _same_origin(request)
+    service, skill = _find(request, skill_id)
+    try:
+        return _row(service, await service.save_plan(body, skill))
+    except SkillError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.post("/api/skills/{skill_id}/run")

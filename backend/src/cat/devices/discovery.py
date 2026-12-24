@@ -20,6 +20,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from cat.assistant.calendar_openhab import ITEMS as CALENDAR_ITEMS
 from cat.devices.models import DeviceSpec, DeviceType
 
 # Vorgaben (Regex ohne Groß-/Kleinschreibung auf Name, Etikett und die Namen übergeordneter
@@ -180,8 +181,8 @@ def discover_openhab(
     by_name = {str(i["name"]): i for i in items if "name" in i}
     drafts: list[tuple[dict[str, Any], DeviceType, str, bool]] = []
     for item in by_name.values():
-        if item["name"] in taken:
-            continue
+        if item["name"] in taken or item["name"] in CALENDAR_ITEMS:
+            continue  # Der Briefkasten der Kalender-Regel ist kein Gerät
         ancestors = _ancestors(item, by_name)
         label = str(item.get("label") or "")
         texts = [item["name"], label, *(g["name"] for g in ancestors)]
