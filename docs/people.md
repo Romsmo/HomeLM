@@ -35,7 +35,7 @@ Ausdrückliche Vorstellungen ("Ich heiße ...") gelten jederzeit. "Ich bin ..." 
 - **Lernphase:** Nach dem Ja zur Stimme lernen die nächsten 3 Äußerungen der Sitzung mit (eine einzige kurze Probe reicht nicht, um Stimmen zu unterscheiden). Der Fingerabdruck ignoriert Ausreißer (eine fremde Stimme im Gespräch zieht ihn nicht weg).
 - **Schwellen:** erkannt ab 0,60 (und 0,08 Abstand zur zweitähnlichsten Person), "unsicher" ab 0,50 (vorher 0,45), darunter unbekannt. Jede Zuordnung steht im Log (`Stimme: bester Treffer ... 0.52 (zweiter ...)`), damit sich die Schwellen an echten Werten einstellen lassen.
 
-## Seltener fragen, sicherer erkennen (Phase 34)
+## Seltener fragen, sicherer erkennen (Phase 35)
 
 Auf dem Server fragte Cat am 24.12. dreimal in zehn Minuten "Bist du Roman?". Nur die erste Frage kam von der Stimmerkennung, die anderen hatte sehr wahrscheinlich das Sprachmodell aus dem Verlauf nachgeahmt.
 

@@ -1,4 +1,4 @@
-"""Sprachbefehle für die Lautsprecher: Durchsagen, "Nicht stören", Lautstärke, Radio, Geräusche."""
+"""Sprachbefehle für die Lautsprecher: Durchsagen, "Nicht stören", Radio, Geräusche."""
 
 import logging
 import re
@@ -11,20 +11,20 @@ import httpx
 
 from cat.assistant import timeparse as tp
 from cat.assistant.clock import Clock
+from cat.assistant.echo_talk import NOISE_LAYER, EchoTalk
 from cat.assistant.radio import Radio, wanted_station
 from cat.assistant.speakers import Speakers, same_room
 from cat.assistant.store import JsonStore
 from cat.assistant.turn import Done, Turn
-from cat.assistant.words import NUM, flat, german, join, number, tidy
+from cat.assistant.words import flat, join, tidy
 from cat.esphome.entities import DeviceOffline, EntityError
 
 if TYPE_CHECKING:
-    from cat.esphome.link import DeviceLink
+    pass
 
 log = logging.getLogger("cat.assistant")
 
 EVERYWHERE = "*"
-STEP = 0.1  # "lauter" und "leiser", wie eine Stufe von 0 bis 10
 
 _ANNOUNCE = re.compile(
     r"^(?:(?:mache?|starte?|sende?|schicke?|sprich)\s+)?(?:(?:bitte|mal|eine)\s+)*"
@@ -49,26 +49,6 @@ _DND = re.compile(
 )
 _DND_OFF = re.compile(r"\b(?:aus|ausschalten|beenden|deaktivieren|ab)\b")
 
-_IN_THE = r"(?:\s+(?:in\s+der|im|in)\s+(?P<room>[\w-]+))?"
-_LOUDER = re.compile(
-    r"^(?:(?:mache?|stelle?|drehe?)\s+)?(?:(?:es|dich|cat|den ton|die musik|das radio|die lautstarke|"
-    r"bitte|mal|etwas|ein bisschen|ein wenig|noch|viel|ein)\s+)*(?P<way>lauter|leiser)"
-    rf"{_IN_THE}(?:\s+(?:machen|stellen|drehen|bitte))*$"
-)
-_LEVEL = re.compile(
-    r"^(?:(?:stelle?|setze?|mache?|drehe?|andere?)\s+)?(?:die\s+)?lautstarke"
-    rf"{_IN_THE}\s+(?:auf\s+)?(?:stufe\s+)?(?P<n>{NUM})\s*(?P<pct>prozent|%)?(?:\s+(?:stellen|setzen))?$"
-)
-_LEVEL_ASK = re.compile(r"^(?:wie laut bist du|wie (?:hoch )?ist (?:die |deine )lautstarke)\b.*$")
-_MUTE = re.compile(
-    r"^(?:(?:schalte?|mache?|stelle?)\s+(?:(?:dich|den ton|das radio|die musik)\s+)?)?"
-    rf"(?:stumm|ton aus|den ton aus){_IN_THE}(?:\s*schalten)?$"
-)
-_UNMUTE = re.compile(
-    r"^(?:(?:schalte?|mache?|stelle?)\s+(?:den\s+)?)?"
-    rf"(?:ton (?:wieder )?an|stumm aus|stummschaltung aus|nicht mehr stumm){_IN_THE}$"
-)
-
 _WHAT = r"(?:die\s+|das\s+)?(?:musik|radio|wiedergabe|gerausche?|rauschen)"
 _OFF = re.compile(
     rf"^(?:(?:mache?|schalte?|stelle?|stoppe?|beende|halte?)\s+)?{_WHAT}(?:\s+(?:aus|ab|stopp?|stoppen|"
@@ -81,7 +61,6 @@ _GO_ON = re.compile(
     rf"^(?:(?:setze?|spiele?)\s+{_WHAT}\s+(?:fort|weiter)|{_WHAT}\s+(?:weiter|fortsetzen)|spiele?\s+weiter|"
     r"weiterspielen)$"
 )
-_BARE_STOP = re.compile(r"^(?:stopp?|halt|aufhoren|hor auf|aus|ruhe|schluss|genug)$")
 _SLEEP = re.compile(
     r"\b(?:sleep\s?-?timer|schlaf\s?-?timer|einschlaf\s?-?timer)\b|"
     rf"^(?:(?:mache?|schalte?|stelle?|stoppe?|beende)\s+)?{_WHAT}\b.*\b(?:in|nach)\b.*\b(?:aus|ab|stopp?)?$|"
@@ -99,7 +78,6 @@ _NOISE = re.compile(
     rf"(?P<kind>{'|'.join(_NOISES)})(?:es|s)?[\s-]*(?:gerausche?|rauschen|knistern|platschern|zirpen)"
     r"(?:\s+(?:an|ab))?$"
 )
-NOISE_LAYER, NOISE_OFF = "noise_layer_1", "None"
 
 # Nur was nach einem Sender klingt, wird gesucht. "Spiel ein Quiz" geht an das Modell.
 _STATION = re.compile(
@@ -134,7 +112,7 @@ class HouseTalk:
         self._store = store
         self.is_device = is_device
         self._spawn = spawn
-        self._playing: set[str] = set()  # Geräte, auf denen Cat etwas gestartet hat
+        self.echo = EchoTalk(speakers, is_device)
         # Raum -> bis wann (None = bis auf Weiteres)
         self.quiet: dict[str, float | None] = {}
         for room, until in (store.load().get("quiet") or {}).items():
@@ -143,7 +121,13 @@ class HouseTalk:
 
     async def handle(self, turn: Turn) -> Done | None:
         try:
-            for part in (self._announce, self._dnd, self._volume, self._media):
+            for part in (
+                self._announce,
+                self._dnd,
+                self._timed_stop,
+                self.echo.handle,
+                self._media,
+            ):
                 if (done := await part(turn)) is not None:
                     return done
         except (DeviceOffline, EntityError) as exc:
@@ -267,103 +251,43 @@ class HouseTalk:
             "do_not_disturb",
         )
 
-    # --- Lautstärke ---
-
-    def _device(self, turn: Turn, room: str | None = None) -> "DeviceLink":
-        if room:
-            known = next((r for r in self.speakers.rooms() if same_room(r, room)), None)
-            device = self.speakers.device(known) if known else None
-        else:
-            device = self.speakers.device(turn.room)
-        if device is None:
-            if len([s for s in self.speakers.all() if s.device]) > 1 and not (room or turn.room):
-                raise DeviceOffline("Sag bitte den Raum dazu, es sind mehrere Echos verbunden.")
-            raise DeviceOffline("Dafür brauche ich einen verbundenen Echo.")
-        return device
-
-    async def _volume(self, turn: Turn) -> Done | None:
-        plain = turn.plain
-        if found := _LOUDER.match(plain):
-            device = self._device(turn, found["room"])
-            now = device.volume
-            if now is None:
-                raise DeviceOffline("Der Echo verrät mir seine Lautstärke gerade nicht.")
-            step = STEP if found["way"] == "lauter" else -STEP
-            return self._set_volume(device, max(STEP, now + step) if step < 0 else now + step)
-        if found := _LEVEL.match(plain):
-            value = number(found["n"])
-            share = value / 100 if found["pct"] or value > 10 else value / 10
-            return self._set_volume(self._device(turn, found["room"]), share)
-        if _LEVEL_ASK.match(plain):
-            now = self._device(turn).volume
-            level = german(round((now or 0) * 10, 1), 1)
-            return Done(f"Die Lautstärke steht auf {level} von 10.", "volume")
-        if found := _MUTE.match(plain):
-            self._device(turn, found["room"]).media("mute")
-            return Done("Okay, stumm.", "volume")
-        if found := _UNMUTE.match(plain):
-            self._device(turn, found["room"]).media("unmute")
-            return Done("Okay, der Ton ist wieder an.", "volume")
-        return None
-
-    @staticmethod
-    def _set_volume(device: "DeviceLink", share: float) -> Done:
-        share = min(1.0, max(0.0, share))
-        device.set_volume(share)
-        return Done(f"Okay, Lautstärke {german(round(share * 10, 1), 1)}.", "volume")
-
     # --- Radio und Geräusche ---
+
+    async def _timed_stop(self, turn: Turn) -> Done | None:
+        plain = turn.plain
+        if not _SLEEP.search(plain) or not (length := tp.find_duration(plain)):
+            return None
+        room = self.echo.device(turn).device.room
+        await self.clock.remove([e for e in self.clock.of("sleep") if e.room == room])
+        await self.clock.add("sleep", "", room, time.time() + length[0])
+        return Done(
+            f"Okay, in {tp.say_duration(length[0], dative=True)} ist es still.", "sleep_timer"
+        )
 
     async def _media(self, turn: Turn) -> Done | None:
         plain = turn.plain
-        if _SLEEP.search(plain) and (length := tp.find_duration(plain)):
-            device = self._device(turn)
-            await self.clock.remove(
-                [e for e in self.clock.of("sleep") if e.room == device.device.room]
-            )
-            due = time.time() + length[0]
-            await self.clock.add("sleep", "", device.device.room, due)
-            return Done(
-                f"Okay, in {tp.say_duration(length[0], dative=True)} ist es still.", "sleep_timer"
-            )
-        playing = bool(self._playing)
-        if _BARE_STOP.match(plain):
-            if not playing:
-                return None  # "Stopp" kann auch einem Rollladen gelten
-            self._stop(self._device(turn))
-            return Done("Okay.", "media_stop")
         if self.is_device(turn.text):
             return None  # Es gibt ein Gerät dieses Namens: Smart Home geht vor
         if _GO_ON.match(plain):
-            self._device(turn).media("play")
-            return Done("Okay.", "media_play")
-        if _PAUSE.match(plain) or (playing and plain in ("pause", "pausiere", "pausieren")):
-            self._device(turn).media("pause")
-            return Done("Okay, Pause.", "media_pause")
+            return await self.echo.handle(Turn("weiter", turn.channel, turn.room), sure=True)
+        if _PAUSE.match(plain):
+            return await self.echo.handle(Turn("pause", turn.channel, turn.room), sure=True)
         if found := _NOISE.match(plain):
-            device = self._device(turn)
+            device = self.echo.device(turn)
             device.choose(NOISE_LAYER, _NOISES[found["kind"]])
-            self._playing.add(device.device.id)
+            self.echo.playing.add(device.device.id)
             return Done("Okay.", "media_noise")
         if _OFF.match(plain) and plain not in ("radio", "musik", "das radio", "die musik"):
-            self._stop(self._device(turn))
+            self.echo.stop(self.echo.device(turn))
             return Done("Okay.", "media_stop")
         return await self._play(turn)
-
-    def _stop(self, device: "DeviceLink") -> None:
-        device.media("stop")
-        try:
-            device.choose(NOISE_LAYER, NOISE_OFF)
-        except EntityError:
-            pass  # ältere Firmware ohne Geräusche
-        self._playing.discard(device.device.id)
 
     async def sleep(self, room: str | None) -> None:
         """Der Sleeptimer ist abgelaufen."""
         for speaker in self.speakers.in_room(room):
             if speaker.device:
                 try:
-                    self._stop(speaker.device)
+                    self.echo.stop(speaker.device)
                 except (DeviceOffline, EntityError) as exc:
                     log.info("Sleeptimer: %s", exc)
 
@@ -379,7 +303,7 @@ class HouseTalk:
             )
         if name and not (_STATION.search(flat(name)) or self.radio.is_own(name)):
             return None
-        device = self._device(turn)
+        device = self.echo.device(turn)
         try:
             station = await self.radio.find(name)
         except (httpx.HTTPError, ValueError) as exc:
@@ -400,5 +324,5 @@ class HouseTalk:
         title, url = station
         device.play_url(url)
         self.radio.last = station
-        self._playing.add(device.device.id)
+        self.echo.playing.add(device.device.id)
         return Done(f"Okay, {title}.", "radio")

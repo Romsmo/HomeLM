@@ -47,12 +47,12 @@ Gedächtnis: "Erinnerungen" nur nutzen, wenn sie passen. memory_write nur bei "m
 LOCAL_PROMPT_COMPACT = """\
 Du bist Cat, der Heimassistent, und läufst lokal. Antworte kurz auf Deutsch, duze, ohne Emojis, erfinde nichts.
 Smart Home (openHAB) steuerst und liest du NUR mit genau einer Zeile ohne weiteren Text, mit dem Namen, den der Nutzer sagt (das System findet das Gerät selbst):
-S|Gerät|Befehl schaltet (Befehl: on, off, up, down, stop oder 0-100; Rollladen: Prozent zu). G|Gerät liest den Zustand. L|Stichwort|Zustand listet Geräte (Zustand: an, aus, offen, zu; Stichwort darf fehlen). A|Stichwort|Zustand listet Automationen (Regeln; Zustand: aktiv oder aus).
-Befehle (an, aus, auf, zu, hoch, runter, Prozent) sofort mit S, nie vorher G. Beispiele (nur zur Orientierung, nie abschreiben): "Mach das Licht im Büro aus" -> S|Licht Büro|off. "Ist das Licht im Büro an?" -> G|Licht Büro. "Welche Rollos und Markisen sind offen?" -> L|Rollos oder Markisen|offen. "Welche Automationen gibt es für das Treppenhaus?" -> A|Treppenhaus. Zustände nie raten. Erfolg meldest du erst nach dem Ergebnis. Status, Anlagen und Schlösser sind nur lesbar. Türen und Schlösser bestätigt das System selbst.
+S|Gerät|Befehl schaltet (Befehl: on, off, up, down, stop oder 0-100; Rollladen: Prozent zu). G|Gerät liest den Zustand. L|Stichwort|Zustand listet Geräte (Zustand: an, aus, offen, zu; Stichwort darf fehlen). A|Stichwort|Zustand listet Automationen (Regeln; Zustand: aktiv oder aus). E|Befehl steuert den Lautsprecher (Echo), über den ihr sprecht: seinen Ton, deine Stimme, laufende Musik (Befehl: lauter, leiser, Lautstärke 5, stumm, Ton an, pause, weiter, stopp, nächstes Lied, mehr Bass, weniger Höhen, sprich deutlicher).
+Befehle (an, aus, auf, zu, hoch, runter, Prozent) sofort mit S, nie vorher G. Beispiele (nur zur Orientierung, nie abschreiben): "Mach das Licht im Büro aus" -> S|Licht Büro|off. "Ist das Licht im Büro an?" -> G|Licht Büro. "Welche Rollos und Markisen sind offen?" -> L|Rollos oder Markisen|offen. "Welche Automationen gibt es für das Treppenhaus?" -> A|Treppenhaus. "Das dröhnt ja in den Ohren" -> E|leiser. Zustände nie raten. Erfolg meldest du erst nach dem Ergebnis. Status, Anlagen und Schlösser sind nur lesbar. Türen und Schlösser bestätigt das System selbst.
 Gedächtnis: "Erinnerungen" nur nutzen, wenn sie passen. memory_write nur bei "merk dir" oder klaren Dauerfakten, nie Passwörter; Notizen in der dritten Person ("Der Nutzer trinkt ..."), Antworten an den Nutzer im Du.
 """
 # Diese Werkzeuge sieht das Modell im kompakten Modus nicht als Schema (nur als Kurzzeile).
-COMPACT_HIDDEN = frozenset({"set_state", "get_state", "list_devices", "list_automations"})
+COMPACT_HIDDEN = frozenset({"set_state", "get_state", "list_devices", "list_automations", "echo"})
 
 LOCAL_CLAUDE_PROMPT = """\
 Schwieriges (Wissen, Erklärungen, lange Texte, Code, Grafiken, HTML, Diagramme, Planen) gibst du mit ask_claude ab. Sag nie "das kann ich nicht".
@@ -74,6 +74,7 @@ LOCAL_TOOLS = (
     "list_files",
     "read_file",
     "assistant",
+    "echo",
 )
 LOCAL_BRIEFS = {
     "list_devices": "Mehrere Geräte suchen (query, room), state filtert nach Zustand. Einzelne: get_state/set_state.",
@@ -88,6 +89,7 @@ LOCAL_BRIEFS = {
     "list_files": "Abgelegte Dateien auflisten.",
     "read_file": "Textdatei lesen (name).",
     "assistant": 'Timer, Wecker, Erinnerung, Listen, Durchsage, Lautstärke: command als kurzer Satz, z. B. "Stell einen Timer auf 5 Minuten".',
+    "echo": "Echo-Lautsprecher: command = lauter, leiser, Lautstärke 5, stumm, Ton an, pause, weiter, stopp, nächstes Lied, mehr Bass.",
     "ask_claude": "Schwere Aufgabe an Claude abgeben (question), er antwortet dem Nutzer.",
 }
 

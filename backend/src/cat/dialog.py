@@ -129,6 +129,10 @@ async def handle_user_text(
         if hushed is not None:  # Es klingelt gerade: "Stopp" oder "Schlummern"
             user.tooled = True
             return await _say_directly(state, hushed, on_delta, started, manage_voice_state)
+        loudness = await state.assistant.volume(text, channel, room)
+        if loudness is not None:  # "Lauter" ist auch mitten in einer Rückfrage eindeutig
+            user.tooled = True
+            return await _say_directly(state, loudness, on_delta, started, manage_voice_state)
         identity = await state.people.identify_voice(channel, voice_pcm) if voice_pcm else NONE
         if state.people.enabled:
             reply = await state.people.intercept(channel, text)

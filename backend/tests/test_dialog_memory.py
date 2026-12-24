@@ -401,3 +401,17 @@ async def test_late_abort_asks_and_no_keeps_everything(tmp_path: Path) -> None:
     assert "Treppenrollo" in await say(state, "Brich das ab")
     assert "lasse es so" in await say(state, "Nein")
     assert len(backend.sent) == 1
+
+
+async def test_undo_after_an_echo_command_does_not_move_the_shutter(tmp_path: Path) -> None:
+    from cat.assistant.turn import Done
+
+    state, backend = await home(tmp_path)
+    await switch(state, "treppe", "down")
+    state.assistant._remember_undo(
+        Done("Okay, Lautstärke 4.", "volume"),
+        state.assistant.clock.entries,
+        state.assistant.lists.lists,
+    )
+    assert "Lautstärke 4" in await say(state, "Mach das rückgängig")
+    assert len(backend.sent) == 1

@@ -182,7 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     state.widget_refresher = plugins.refresh
     state.plugins = plugins
     if settings.responder == "agent":
-        extra = [*plugins.tools(), *([state.assistant.tool()] if settings.assistant else [])]
+        extra = [*plugins.tools(), *(state.assistant.tools() if settings.assistant else [])]
         state.responder = build_responder(state, extra_tools=extra)
 
     lan_policy = (

@@ -16,6 +16,7 @@ from aioesphomeapi import (
     MediaPlayerCommand,
     MediaPlayerEntityState,
     MediaPlayerInfo,
+    NumberInfo,
     RequiresEncryptionAPIError,
     VoiceAssistantConfigurationResponse,
     VoiceAssistantEventType,
@@ -38,6 +39,8 @@ log = logging.getLogger("cat.esphome")
 RETRY_MIN_S = 2.0
 RETRY_MAX_S = 60.0
 CONFIG_TIMEOUT_S = 10.0
+# Nach dem Aktivierungswort zählt auch ein kurzes "Aus" oder "Stopp" als Sprache.
+SHORT_SPEECH_S = 0.12
 
 
 def _reason(exc: BaseException) -> str:
@@ -227,6 +230,7 @@ class DeviceLink:
             turn.on_audio,
             room=self.device.room,
             on_state=on_state,
+            min_speech_s=SHORT_SPEECH_S,
         )
         try:
             await turn.run(session)
@@ -356,13 +360,26 @@ class DeviceLink:
                 return True
         return False
 
-    def choose(self, object_id: str, option: str) -> None:
-        """Stellt eine Auswahl ein, z. B. das Hintergrundgeräusch."""
-        for info in self._entities.values():
+    def choose(self, object_id: str, value: str | bool | float) -> None:
+        """Stellt etwas ein, z. B. das Hintergrundgeräusch (Auswahl), Bass (Zahl) oder Mikrofon."""
+        command(self._online(), self._setting(object_id)[1], value)()
+
+    def _setting(self, object_id: str) -> tuple[str, EntityInfo]:
+        for key, info in self._entities.items():
             if info.object_id == object_id:
-                command(self._online(), info, option)()
-                return
+                return key, info
         raise EntityError("Das kann dieses Gerät nicht.")
+
+    def setting(self, object_id: str) -> Any:
+        """Aktueller Wert einer Einstellung, None wenn das Gerät ihn noch nicht gemeldet hat."""
+        state = self._states.get(self._setting(object_id)[0])
+        return getattr(state, "state", None)
+
+    def limits(self, object_id: str) -> tuple[float, float]:
+        info = self._setting(object_id)[1]
+        if not isinstance(info, NumberInfo):
+            raise EntityError("Das kann dieses Gerät nicht.")
+        return info.min_value, info.max_value
 
     def _player(self) -> tuple[APIClient, MediaPlayerInfo, MediaPlayerEntityState | None]:
         client = self._online()
@@ -376,6 +393,11 @@ class DeviceLink:
     def volume(self) -> float | None:
         _, _, state = self._player()
         return state.volume if state else None
+
+    @property
+    def muted(self) -> bool:
+        _, _, state = self._player()
+        return bool(state and state.muted)
 
     def set_volume(self, volume: float) -> None:
         client, info, _ = self._player()

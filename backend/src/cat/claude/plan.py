@@ -32,6 +32,7 @@ SUPERVISOR_TOOLS = (
     "list_files",
     "read_file",
     "assistant",
+    "echo",
 )
 MAX_ACTIONS = 6  # je Runde
 MAX_TEACH = 4

@@ -19,6 +19,7 @@ from cat.agent.tools import Tool, ToolContext, ToolError
 from cat.assistant import caldav, quick, weather_talk
 from cat.assistant import timeparse as tp
 from cat.assistant.clock import SNOOZE_S, Clock, Entry
+from cat.assistant.echo_words import parse_echo
 from cat.assistant.house_talk import HouseTalk
 from cat.assistant.later_talk import LaterTalk
 from cat.assistant.lists import SHOPPING, TASKS, Lists
@@ -29,6 +30,9 @@ from cat.assistant.store import JsonStore, NullStore
 from cat.assistant.time_talk import TimeTalk
 from cat.assistant.turn import Done, Turn
 from cat.assistant.words import count, flat, join, strip_lead
+from cat.devices.commands import DeviceError
+from cat.devices.models import DeviceSpec
+from cat.intents.replies import confirm_many
 from cat.intents.text import is_abort
 from cat.people.parse import parse_yes_no
 from cat.plugins.weather import WeatherPlugin
@@ -40,6 +44,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("cat.assistant")
 
 ASK_TTL_S = 60.0
+SHUTTER_RUN_S = 75.0  # so lange kann ein Rollladen nach dem Befehl noch fahren
 HTTP_TIMEOUT_S = 10.0
 MAX_CHARS = 400
 
@@ -48,6 +53,7 @@ _STOP = re.compile(
     r"ich bin (?:schon )?wach|(?:den |der )?(?:wecker|timer|alarm) (?:aus|stopp?|stoppen|ausmachen|"
     r"ausschalten)|(?:stoppe?|mache?|schalte?) (?:den |das )?(?:wecker|timer|alarm|klingeln)(?: aus| ab)?)$"
 )
+_HOLD = re.compile(r"^(?:stopp?|halt|anhalten|stoppen|halt an|das reicht|reicht)$")
 _SNOOZE = re.compile(
     r"^(?:schlummern?|schlummermodus|snooze|noch (?:\w+ )?(?:minuten|minute)(?: schlafen)?|"
     r"weck(?:e)? mich (?:gleich |spater )?(?:noch ?mal|noch einmal|wieder)\b.*|(?:gleich|spater) noch ?mal)$"
@@ -74,7 +80,12 @@ _AND_THEN = re.compile(r"^und\s+(?:wie (?:wird|ist) es\s+)?(?P<when>[^?.!]{2,40}
 # Ändert etwas, lässt sich aber nicht (oder nicht so) zurücknehmen.
 _FINAL = frozenset(
     "announce volume calendar_add timer_shift timer_pause timer_resume alarm_move sleep_timer "
-    "do_not_disturb radio media_stop media_play media_pause media_noise".split()
+    "do_not_disturb radio media_stop media_play media_pause media_noise "
+    "media_skip microphone sound".split()
+)
+ECHO_COMMANDS = (
+    "lauter, leiser, viel leiser, Lautstärke 5, stumm, Ton an, pause, weiter, stopp, nächstes Lied, "
+    "voriges Lied, mehr Bass, weniger Bass, mehr Höhen, weniger Höhen, Bass normal, sprich deutlicher"
 )
 
 
@@ -276,8 +287,40 @@ class AssistantService:
                 await self.publish()
 
             self._state.actions.add(label, restore_lists)
-        elif done.action in _FINAL:
-            self._state.actions.add(label)
+        elif done.action in _FINAL and not done.text.startswith("Die Lautstärke steht"):
+            self._state.actions.add(label if label != "Okay" else "die Wiedergabe am Gerät")
+
+    async def volume(self, text: str, channel: str, room: str | None) -> str | None:
+        """Lautstärke des Echos. Läuft vor allen Rückfragen, sonst würde "Leiser" ein Name."""
+        if not self.enabled or len(text) > MAX_CHARS:
+            return None
+        done = await self.house.echo.volume(Turn(strip_lead(text), channel, room))
+        if done is None:
+            return None
+        self._remember_undo(done, self.clock.entries, self.lists.lists)
+        return await self._finish(text, done)
+
+    async def _stop_shutter(self, turn: Turn) -> Done | None:
+        """ "Stopp", kurz nachdem ein Rollladen losgefahren ist, meint den Rollladen."""
+        if not _HOLD.match(turn.plain):
+            return None
+        devices = self._state.devices
+        moving = [
+            spec
+            for spec, command in devices.last_group(SHUTTER_RUN_S)
+            if spec.type == "shutter" and command != "stop"
+        ]
+        if not moving:
+            return None
+        done: list[tuple[DeviceSpec, str]] = []
+        problems: list[str] = []
+        for spec in moving:
+            try:
+                await devices.command(spec.id, "stop", source="assistant")
+                done.append((spec, "stop"))
+            except DeviceError as exc:
+                problems.append(str(exc))
+        return Done(" ".join([*confirm_many(done), *problems]), "shutter_stop")
 
     async def command(self, text: str, room: str | None) -> str | None:
         """Ein vollständiger Befehl aus einem Skill. Rückfragen gibt es dort nicht: Fehlt etwas,
@@ -310,6 +353,8 @@ class AssistantService:
         lists = Lists(NullStore())
         lists.lists = {n: ["Probe"] for n in (SHOPPING, TASKS, *self.lists.lists)}
         named = self._names_device(turn.text)
+        if parse_echo(turn.plain):
+            return None
         done = await house.handle(turn)
         if done is None and not named:
             done = await TimeTalk(clock).handle(turn)
@@ -352,6 +397,8 @@ class AssistantService:
             return Done(last.text if last else "Ich habe noch nichts gesagt.", "repeat")
         # Durchsagen zuerst: "Sag in der Küche, dass der Timer läuft" ist kein Timer-Befehl.
         named = self._names_device(turn.text)
+        if done := await self._stop_shutter(turn):
+            return done
         for part in (
             self.house.handle,
             *([] if named else [self.time.handle]),
@@ -482,6 +529,40 @@ class AssistantService:
         return " ".join(parts)
 
     # --- Werkzeug für die Sprachmodelle ---
+
+    def tools(self) -> list[Tool]:
+        return [self.tool(), self.echo_tool()]
+
+    def echo_tool(self) -> Tool:
+        """Freie Formulierungen ("Das dröhnt ja") übersetzt das Modell in einen Echo-Befehl."""
+
+        async def run(args: dict[str, Any], ctx: ToolContext) -> str:
+            text = args.get("command")
+            if not isinstance(text, str) or not text.strip():
+                raise ToolError("command fehlt.")
+            done = await self.house.echo.handle(Turn(strip_lead(text), *self._current), sure=True)
+            if done is None:
+                raise ToolError(f"Nicht verstanden. Möglich sind: {ECHO_COMMANDS}.")
+            if done.action == "speaker_failed":
+                raise ToolError(done.text)
+            ctx.final_replies.append(done.text)
+            return done.text
+
+        return Tool(
+            name="echo",
+            description=(
+                "Steuert den Lautsprecher (Echo), über den der Nutzer spricht: Lautstärke, Klang, "
+                f"laufende Musik. command ist einer von: {ECHO_COMMANDS}. Ein Raum geht dazu: "
+                "leiser in der Küche."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {"command": {"type": "string", "description": "Echo-Befehl"}},
+                "required": ["command"],
+            },
+            handler=run,
+            risk="low",
+        )
 
     def tool(self) -> Tool:
         async def run(args: dict[str, Any], ctx: ToolContext) -> str:

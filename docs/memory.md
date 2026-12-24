@@ -44,7 +44,7 @@ Das Gedächtnis ist nicht mehr nur ein Werkzeug, das der Agent auf Zuruf benutzt
 
 **Macht es das Modell schneller?** Nicht dadurch, dass das Modell "schneller denkt": Ein 4B-Modell hat kein assoziatives Gedächtnis, und Notizen im Prompt **kosten** Zeit (die CPU verarbeitet nur 38 Token/s, jedes Token also ca. 26 ms; deshalb bekommen Geräteanfragen keine Erinnerungen mehr). Das Tempo kommt aus den festen Schichten **vor** dem Modell, die bekannte Fälle abfangen: gelernter Kurzbefehl 0,0 s statt 2 bis 4 s, Wissens-Cache 0,0 s statt 5 bis 40 s (lokal) oder Claude, erklärter Begriff ohne Rückfrage und ohne Modelltoken. Die Notizen selbst verbessern vor allem Treffsicherheit und Persönlichkeit (Vorlieben, Namen, Wissen), nicht die Geschwindigkeit.
 
-## Kurz- und Langzeitgedächtnis nach menschlichem Vorbild (Phase 34)
+## Kurz- und Langzeitgedächtnis nach menschlichem Vorbild (Phase 35)
 
 ### Was die Forschung sagt
 

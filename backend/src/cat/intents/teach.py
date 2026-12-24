@@ -130,7 +130,8 @@ _ELLIPSIS = (
     | FILLERS
 )
 _NUDGE_FILL = frozenset(
-    "ein mal kleines bisschen etwas noch weiter stueck wenig mach mache fahr fahre stell stelle dreh wieder "
+    "ein mal kleines bisschen etwas noch weiter stueck "
+    "wenig mach mache fahr fahre stell stelle dreh wieder "
     "bitte nochmal".split()
 )
 # Wort -> (Gerätetyp, Richtung, braucht "etwas" oder "weiter")
