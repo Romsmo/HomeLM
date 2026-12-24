@@ -40,6 +40,7 @@ FALLBACK = {"et": "0,4", "cn": "0,1", "md": "0,1,2", "tp": "UDP", "sr": "44100",
 MODES = ("1", "1auth", "2")
 ERRORS = (
     OSError,  # auch TimeoutError und ConnectionError
+    RuntimeError,  # pyatv: "not connected to remote"
     exceptions.ProtocolError,
     exceptions.AuthenticationError,
     exceptions.ConnectionFailedError,
@@ -85,6 +86,33 @@ class LiveSource(AudioSource):
         return 0
 
 
+def alac_frame(pcm: bytes) -> bytes:
+    """Verpackt 16-Bit-Stereo (höchstwertiges Byte zuerst) als ALAC-Rahmen ohne Kompression.
+
+    Kopf: 001 (Stereo), 4 Bit Nummer, 12 Bit frei, 1 Bit "Länge folgt nicht", 2 Bit 0, 1 (roh).
+    Danach die Werte und 111 als Ende, aufgefüllt auf ganze Bytes.
+    """
+    bits = (0b001 << 20 | 1) << len(pcm) * 8 | int.from_bytes(pcm)
+    return ((bits << 3 | 0b111) << 6).to_bytes(len(pcm) + 4)
+
+
+class _Rtsp(RtspSession):
+    """Kündigt ALAC an. pyatv nennt rohes PCM und beschreibt es zugleich wie ALAC, daraus macht
+    zum Beispiel shairport-sync Rauschen. ALAC senden auch Apples eigene Geräte."""
+
+    async def exchange(self, method: str, *args: Any, **kwargs: Any) -> Any:
+        if method == "ANNOUNCE":
+            kwargs["body"] = kwargs["body"].replace("L16/44100/2", "AppleLossless")
+        return await super().exchange(method, *args, **kwargs)
+
+
+class _AirPlayV1(airplayv1.AirPlayV1):
+    async def send_audio_packet(
+        self, transport: asyncio.DatagramTransport, rtp_header: bytes, audio: bytes
+    ) -> tuple[int, bytes]:
+        return await super().send_audio_packet(transport, rtp_header, alac_frame(audio))
+
+
 class _Client(StreamClient):
     force_auth = False
 
@@ -117,6 +145,7 @@ class AirPlaySender:
         self._task: asyncio.Task[None] | None = None
         self.host = ""
         self.error: str | None = None
+        self._stopping = False
 
     @property
     def connected(self) -> bool:
@@ -125,7 +154,7 @@ class AirPlaySender:
     async def start(self, host: str, pcm: LivePcm, mode: str = "1", volume: float = 30) -> None:
         """Verbindet und beginnt zu senden. `volume` (0 bis 100) gilt ab dem ersten Ton."""
         await self.stop()
-        self.host, self.error = host, None
+        self.host, self.error, self._stopping = host, None, False
         try:
             port, properties = await lookup(host)
             async with asyncio.timeout(CONNECT_TIMEOUT_S):
@@ -150,11 +179,11 @@ class AirPlaySender:
         # pyatv verbindet sich nur mit Adressen, nicht mit Namen.
         found = await asyncio.get_running_loop().getaddrinfo(host, port, family=socket.AF_INET)
         self._connection = await http_connect(str(found[0][4][0]), port)
-        self._rtsp = RtspSession(self._connection)
+        self._rtsp = (RtspSession if mode == "2" else _Rtsp)(self._connection)
         self._context = StreamContext()
         service = MutableService(None, Protocol.RAOP, port, properties)
         self._context.credentials = extract_credentials(service) if mode == "2" else NO_CREDENTIALS
-        kind = airplayv2.AirPlayV2 if mode == "2" else airplayv1.AirPlayV1
+        kind = airplayv2.AirPlayV2 if mode == "2" else _AirPlayV1
         self._client = _Client(self._rtsp, self._context, kind(self._context, self._rtsp), settings)
         self._client.force_auth = mode == "1auth"
         await self._client.initialize(properties)
@@ -162,7 +191,8 @@ class AirPlaySender:
     async def _send(self, client: _Client, source: LiveSource, volume: float | None) -> None:
         try:
             await client.send_audio(source, EMPTY_METADATA, volume=volume)
-            self.error = "Die Anlage hat die Verbindung beendet."
+            if not self._stopping:
+                self.error = "Die Anlage hat die Verbindung beendet."
         except ERRORS as exc:
             log.warning("AirPlay unterbrochen: %s", exc.__cause__ or exc)
             self.error = "Die Verbindung zur Anlage ist abgebrochen."
@@ -202,6 +232,7 @@ class AirPlaySender:
     async def stop(self) -> None:
         if self._task:
             if self._client:
+                self._stopping = True
                 self._client.stop()  # verlässt die Sendeschleife und meldet sich ab
             _, pending = await asyncio.wait({self._task}, timeout=3)
             if pending:

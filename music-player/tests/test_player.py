@@ -6,7 +6,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from catmusic import player as player_module
-from catmusic.airplay import AirPlayError
+from catmusic.airplay import AirPlayError, alac_frame
 from catmusic.audio import FRAME, RATE, LivePcm
 from catmusic.browser import key_events
 from catmusic.player import Output, Player, PlayerError
@@ -259,3 +259,11 @@ async def test_http_interface(player, tmp_path, caplog):
         await client.post("/login/open")
         assert (await client.post("/login/input", json=secret)).status == 200
     assert typed == ["geheim123"] and "geheim123" not in caplog.text
+
+
+def test_alac_frame_holds_the_samples_bit_by_bit():
+    pcm = bytes(range(256)) * 5 + bytes(128)  # 352 Werte je Kanal
+    bits = "".join(f"{b:08b}" for b in alac_frame(pcm))
+    assert bits[:23] == "001" + "0" * 19 + "1"
+    assert int(bits[23 : 23 + len(pcm) * 8], 2).to_bytes(len(pcm)) == pcm
+    assert bits[23 + len(pcm) * 8 :].startswith("111")
