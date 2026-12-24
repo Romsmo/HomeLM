@@ -369,6 +369,12 @@ _CONVERT = (
 )
 
 
+_SINGULAR = {
+    "Tage": "Tag", "Stunden": "Stunde", "Minuten": "Minute", "Sekunden": "Sekunde",
+    "Wochen": "Woche", "Meilen": "Meile", "Tonnen": "Tonne", "Unzen": "Unze",
+}  # fmt: skip
+
+
 def convert(plain: str) -> str | None:
     for pattern in _CONVERT:
         found = pattern.match(plain)
@@ -388,6 +394,8 @@ def convert(plain: str) -> str | None:
             digits = 2 if result >= 1 else 4
         rounded = round(result, digits)
         exact = math.isclose(rounded, result, rel_tol=1e-9)
+        if value == 1:
+            shown_a = _SINGULAR.get(shown_a, shown_a)
         return (
             f"{_result(value)} {shown_a} sind {'' if exact else 'ungefähr '}"
             f"{_result(rounded)} {shown_b}."

@@ -231,7 +231,7 @@ class TimeTalk:
             return (
                 await self._choose(turn, timers, "Welchen Timer", self._cancel) if timers else none
             )
-        if not setting:
+        if not setting or re.search(r"\b(?:wissen|was|wie|warum)\b", plain):
             return None
         return await self._new_timer(turn, length)
 

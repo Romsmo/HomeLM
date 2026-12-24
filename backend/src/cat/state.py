@@ -3,7 +3,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from cat.agent.tools import ToolTrace
 from cat.assistant.service import AssistantService
@@ -34,6 +34,7 @@ from cat.plugins.pending import PendingPlugins
 from cat.quick.coach import Coach
 from cat.quick.service import QuickService
 from cat.quick.store import QuickStore
+from cat.reflex.service import Reflex
 from cat.sandbox.client import SandboxClient
 from cat.satellites import SatelliteRegistry
 from cat.scripts.service import ScriptLibrary
@@ -73,6 +74,7 @@ class AppState:
         self.auth = Auth(settings)
         self.hub = Hub()
         self.chat: list[ChatMessage] = []
+        self.turn_stage: Literal["local", "claude"] = "local"  # wer die laufende Runde beantwortet
         self.turn_tooled = False  # hat die laufende Runde Werkzeuge benutzt?
         self.stage = StageStore()
         self.widgets: dict[str, WidgetUpdate] = {}
@@ -174,6 +176,7 @@ class AppState:
             settings.learned_file, self.devices, settings.learn_after, settings.learn
         )
         # Wird vom Plugin-Manager gesetzt (Phase 3): Widget neu laden, True bei Erfolg.
+        self.reflex = Reflex(self)  # Stufe 1 (docs/reflex.md)
         self.widget_refresher: Callable[[str], Awaitable[bool]] | None = None
 
     async def set_provider(self, name: str, offline: bool) -> None:

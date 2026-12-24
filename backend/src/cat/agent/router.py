@@ -19,7 +19,13 @@ import re
 import time
 from collections.abc import AsyncIterator
 
-from cat.agent.context import current_conversation, recent_exchanges, refers_back
+from cat.agent.context import (
+    FOLLOW_UP_CHARS,
+    current_conversation,
+    is_follow_up,
+    recent_exchanges,
+    refers_back,
+)
 from cat.agent.loop import Agent, to_llm_messages
 from cat.agent.prompt import build_context
 from cat.agent.tools import Escalation, Tool, ToolContext, ToolError
@@ -185,7 +191,11 @@ class RoutedResponder:
         back = refers_back(question)
         if not back:
             history = current_conversation(history)
-        just_now = recent_exchanges(history[:-1], 1 if ctx.device_related else 2)
+        # Runden der ersten Stufe: wenige, bei einer Rückfrage dazu mehr und ausführlicher
+        if is_follow_up(question):
+            just_now = recent_exchanges(history[:-1], 4, latest_chars=FOLLOW_UP_CHARS)
+        else:
+            just_now = recent_exchanges(history[:-1], 1 if ctx.device_related else 2)
         hint = "\n".join(p for p in (self._state.devices.last_device_hint(), just_now) if p)
         if ctx.device_related:
             # Geräteanfragen brauchen weder Uhrzeit noch Erinnerungen: Jedes Token davon kostet
@@ -249,8 +259,8 @@ class RoutedResponder:
                         shown = True
                         yield head
                     else:
+                        ctx.escalation = ctx.escalation or Escalation("refused", head.strip())
                         head = ""  # Absage verworfen
-                        ctx.escalation = ctx.escalation or Escalation("refused")
         except LLMError as exc:
             if self._claude and not shown:
                 log.warning("Lokales Modell ausgefallen, Claude übernimmt: %s", exc)
@@ -266,7 +276,7 @@ class RoutedResponder:
 
         t2 = time.perf_counter()
         if not deciding and not shown and head and looks_like_refusal(head):
-            ctx.escalation = ctx.escalation or Escalation("refused")
+            ctx.escalation = ctx.escalation or Escalation("refused", head.strip())
         escalation = ctx.escalation or (None if shown else Escalation("empty"))
         if escalation is None:
             await self._state.learn_from(question, ctx.trace, room, previous, context)
@@ -297,7 +307,10 @@ class RoutedResponder:
             yield self._refusal(escalation, reason)
             return
         question = next((m.text for m in reversed(history) if m.role == "user"), "")
+        if not refers_back(question):
+            history = current_conversation(history)
         settings = self._state.settings
+        self._state.turn_stage = "claude"
         if escalation.reason != "explicit":
             parts = [p async for p in self._from_memory(question, spoken)]
             if parts:
@@ -312,6 +325,8 @@ class RoutedResponder:
             memory = f"{self._state.people.context_line(who)}\n\n{memory}".strip()
         # Das lokale Modell darf die Frage präzisieren; bei Ausfall steht dort nur der Fehlertext.
         note = escalation.question if escalation.reason == "model" else ""
+        if escalation.reason == "refused" and escalation.question:
+            note = f"(Es kam nicht weiter, sein Anfang war: „{escalation.question[:300]}“)"
         files = await asyncio.to_thread(self._file_note)
         if self.supervisor is not None:
             async for part in self._supervise(

@@ -324,6 +324,11 @@ def parse_when(text: str, now: datetime) -> When:
             when.day = now.date() + timedelta(days=ahead or 7)
             when.part = _part_name(found_w["part"] or "")
             take(found_w.span())
+    if when.day is None and not when.repeat and (found_e := _WEEKENDS.search(rest)):
+        # "am Wochenende": der Samstag, am Sonntag selbst heute
+        ahead = 0 if now.weekday() == 6 else 5 - now.weekday()
+        when.day = now.date() + timedelta(days=ahead)
+        take(found_e.span())
     if clock := _clock(rest):
         when.hour, when.minute, span, when.exact = clock
         take(span)

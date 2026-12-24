@@ -67,7 +67,8 @@ _LEAD = re.compile(
     r"^(?:(?:hey|hallo|okay|ok|also|ahm?|ah|ach|und|jetzt|bitte|cat|so|ja|gut|dann|du|alexa|jarvis|nabu)\b[\s,.!]*)+"
 )
 _POLITE = re.compile(
-    r"^(?:kannst|konntest|wurdest|kannste)\s+(?:du\s+)?(?:(?:mir|bitte|mal|uns)\s+)*"
+    r"^(?:kannst|konntest|wurdest|kannste)\s+(?:du\s+)?(?:(?:mir|bitte|mal|uns|vielleicht|eben|kurz)\s+)*|"
+    r"^sei (?:bitte )?so (?:nett|lieb|gut)(?:,| und)\s+"
 )
 
 

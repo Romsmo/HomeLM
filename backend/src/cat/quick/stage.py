@@ -2,7 +2,6 @@
 
 from typing import TYPE_CHECKING
 
-from cat.intents import smalltalk
 from cat.skills.speech import match_start
 
 if TYPE_CHECKING:
@@ -24,8 +23,8 @@ async def who_answers(state: "AppState", text: str) -> dict[str, str]:
         return {"stage": "quick", "by": plan[0], "detail": plan[1]}
     if state.learner.enabled and state.learner.match(text) is not None:
         return {"stage": "quick", "by": "Gelernter Kurzbefehl", "detail": ""}
-    if state.quick.on("smalltalk") and smalltalk.answer(text) is not None:
-        return {"stage": "quick", "by": "Danke, Hallo und Ähnliches", "detail": ""}
+    if by := await state.reflex.preview(text):
+        return {"stage": "quick", "by": by[0], "detail": by[1]}
     return {
         "stage": "ki",
         "by": "Die KI",

@@ -1,0 +1,773 @@
+# Katalog der Sprachbefehle: was Alexa und die Sprachsteuerung von Home Assistant können, in eigenen
+# Worten. Er ist Prüfliste (tests/test_reflex.py), Hilfe ("Was kannst du?") und Quelle für
+# docs/befehle.md (scripts/command_docs.py) in einem.
+#
+# stufe: 1 = sofort ohne Modell, 2 = lokales Modell oder Claude, 0 = geht mit Cat nicht (Cat sagt das
+# sofort). quelle: a = Alexa, h = Home Assistant, c = nur Cat.
+# Platzhalter stehen für echte Geräte: {lampe} {dimmer} {farblampe} {rollo} {heizung} {tuer}
+# {schalter} {im_raum} {im_heizraum}. Sie werden in Test, Hilfe und Doku eingesetzt.
+
+Licht:
+  - id: licht_schalten
+    titel: Licht an- und ausschalten
+    quelle: ah
+    say:
+      - Schalte {lampe} ein
+      - Mach {lampe} aus
+      - "{lampe} an"
+      - Kannst du bitte {lampe} ausschalten?
+      - Mach mal das Licht {im_raum} an
+      - Licht {im_raum} aus
+      - Knips das Licht {im_raum} aus
+      - Ich möchte, dass du {lampe} einschaltest
+      - Würdest du {lampe} bitte anmachen
+      - "{im_raum} Licht an"
+  - id: licht_gruppen
+    titel: Mehrere Lichter auf einmal
+    quelle: ah
+    say:
+      - Alle Lichter aus
+      - Mach überall das Licht aus
+      - Schalte alle Lampen im Haus aus
+      - Mach alle Lichter {im_raum} aus
+      - Alle Lichter außer {lampe} aus
+      - Mach {lampe} und {dimmer} an
+  - id: licht_nachfrage
+    titel: Nachfragen, welches Licht gemeint ist
+    quelle: a
+    say:
+      - Mach das Licht an
+      - Licht aus
+  - id: licht_dimmen
+    titel: Dimmen auf einen Wert
+    quelle: ah
+    say:
+      - Stell {dimmer} auf 30 Prozent
+      - Dimme {dimmer} auf die Hälfte
+      - "{dimmer} auf 20"
+      - Stelle die Helligkeit von {dimmer} auf 50 Prozent
+      - "{dimmer} auf volle Helligkeit"
+      - Mach {dimmer} ganz hell
+      - Dimme {dimmer}
+  - id: licht_relativ
+    titel: Heller und dunkler
+    quelle: ah
+    say:
+      - Mach {dimmer} heller
+      - "{dimmer} etwas dunkler"
+      - Mach {dimmer} um 20 Prozent heller
+      - Dimme {dimmer} um 10 Prozent runter
+      - Erhöhe die Helligkeit von {dimmer}
+  - id: licht_farbe
+    titel: Lichtfarbe
+    quelle: ah
+    say:
+      - Mach {farblampe} rot
+      - Stell {farblampe} auf Blau
+      - "{farblampe} grün"
+      - Ändere die Farbe von {farblampe} auf Lila
+      - Färbe {farblampe} orange
+  - id: licht_weiss
+    titel: Warmes und kaltes Weiß
+    quelle: ah
+    say:
+      - Stell {farblampe} auf Warmweiß
+      - Mach {farblampe} kaltweiß
+      - "{farblampe} auf Tageslicht"
+  - id: licht_bezug
+    titel: Folgesätze ohne Gerätenamen
+    quelle: a
+    davor: Mach {dimmer} an
+    say:
+      - Mach es wieder aus
+      - Heller
+      - Etwas dunkler bitte
+      - Auf 40 Prozent
+      - Und {lampe} auch
+      - Wieder aus
+
+Rollläden und Markisen:
+  - id: rollo_fahren
+    titel: Hoch, runter, öffnen, schließen
+    quelle: ah
+    say:
+      - Fahr {rollo} runter
+      - "{rollo} hoch"
+      - Öffne {rollo}
+      - Schließ bitte {rollo}
+      - Mach {rollo} zu
+      - Lass {rollo} herunter
+      - Zieh {rollo} hoch
+      - Alle Rollos runter
+      - Mach alle Rollläden zu
+  - id: rollo_position
+    titel: Auf eine Stellung fahren
+    quelle: ah
+    say:
+      - "{rollo} auf 50 Prozent"
+      - Fahr {rollo} auf 30 Prozent
+      - Mach {rollo} halb zu
+      - "{rollo} zur Hälfte runter"
+      - Stell {rollo} auf 80 Prozent
+  - id: rollo_stopp
+    titel: Anhalten
+    quelle: ah
+    say:
+      - Stopp {rollo}
+      - Halt {rollo} an
+      - "{rollo} stopp"
+  - id: tuer_nur_mit_ja
+    titel: Türen, Schlösser, Garage (nur mit Bestätigung)
+    quelle: ah
+    stufe: 2
+    hinweis: Stufe 1 schaltet sie nie, das Modell fragt vorher nach einem Ja.
+    say:
+      - Öffne {tuer}
+      - Schließ {tuer} auf
+
+Heizung:
+  - id: heizung_wert
+    titel: Temperatur einstellen
+    quelle: ah
+    say:
+      - Stell {heizung} auf 21 Grad
+      - "{heizung} auf 19,5 Grad"
+      - Stelle die Temperatur {im_heizraum} auf 22 Grad
+      - Heize {im_heizraum} auf 20 Grad
+  - id: heizung_relativ
+    titel: Wärmer und kälter
+    quelle: ah
+    say:
+      - Mach es {im_heizraum} wärmer
+      - "{heizung} zwei Grad wärmer"
+      - Dreh {heizung} etwas runter
+      - Erhöhe die Temperatur {im_heizraum} um 1 Grad
+      - Mach {heizung} kälter
+      - Senke {heizung} um 2 Grad
+
+Schalter, Steckdosen und mehr:
+  - id: schalter
+    titel: Steckdosen, Ventilatoren und andere Schalter
+    quelle: ah
+    say:
+      - Schalte {schalter} ein
+      - "{schalter} aus"
+      - Starte {schalter}
+  - id: spaeter
+    titel: Später schalten
+    quelle: ah
+    say:
+      - Mach {lampe} in 10 Minuten aus
+      - Schalte {lampe} um 22 Uhr aus
+      - In einer halben Stunde {rollo} runter
+      - Welche Schaltungen sind geplant
+  - id: szenen
+    titel: Szenarien, Routinen und eigene Sätze
+    quelle: ah
+    hinweis: Eigene Sätze legt man unter Quick-Response oder als Skill an.
+    say: []
+  - id: mehrere_befehle
+    titel: Mehrere Befehle in einem Satz
+    quelle: a
+    say:
+      - Mach {lampe} aus und stell einen Timer auf 5 Minuten
+      - "{lampe} aus und {rollo} runter"
+      - Mach {lampe} an und dann {rollo} hoch
+      - Setz Milch auf die Einkaufsliste und sag mir, wie spät es ist
+  - id: rueckgaengig
+    titel: Zurücknehmen
+    quelle: c
+    davor: Mach {lampe} an
+    say:
+      - Mach das rückgängig
+      - Was hast du gerade gemacht
+
+Zustände abfragen:
+  - id: zustand_geraet
+    titel: Ein Gerät abfragen
+    quelle: ah
+    say:
+      - Ist {lampe} an?
+      - Ist {rollo} zu?
+      - Ist {tuer} geschlossen?
+      - Brennt {lampe} noch?
+      - Wie hell ist {dimmer}?
+      - Ist {im_raum} das Licht an?
+  - id: zustand_gruppe
+    titel: Mehrere Geräte abfragen
+    quelle: ah
+    say:
+      - Welche Lichter sind an?
+      - Sind alle Lichter aus?
+      - Ist noch irgendwo Licht an?
+      - Wie viele Lichter sind an?
+      - Welche Rollos sind offen?
+      - Sind alle Rollos zu?
+      - Ist irgendein Licht an?
+      - Habe ich das Licht ausgemacht?
+  - id: temperatur_raum
+    titel: Raumtemperatur
+    quelle: ah
+    say:
+      - Wie warm ist es {im_heizraum}?
+      - Welche Temperatur ist {im_heizraum}?
+      - Wie viel Grad sind es {im_heizraum}?
+      - Auf wie viel Grad steht {heizung}?
+  - id: geraete_liste
+    titel: Geräte aufzählen
+    quelle: a
+    say:
+      - Welche Geräte kennst du?
+      - Welche Geräte gibt es {im_raum}?
+      - Welche Lampen habe ich?
+      - Welche Räume kennst du?
+  - id: geraete_suchen
+    titel: Neue Geräte suchen
+    quelle: a
+    say:
+      - Suche neue Geräte
+      - Finde meine Geräte
+
+Timer:
+  - id: timer_stellen
+    titel: Timer stellen
+    quelle: ah
+    say:
+      - Stell einen Timer auf 10 Minuten
+      - Timer 5 Minuten
+      - Stelle einen Timer für eine halbe Stunde
+      - 20 Minuten Timer
+      - Starte einen Countdown von 30 Sekunden
+      - Stell einen zweiten Timer auf 3 Minuten
+      - Timer auf anderthalb Stunden
+      - Timer
+  - id: timer_name
+    titel: Timer mit Namen
+    quelle: ah
+    say:
+      - Stell einen Nudel-Timer auf 8 Minuten
+      - Stelle einen Timer für die Pizza auf 12 Minuten
+      - Timer Eier 6 Minuten
+  - id: timer_abfragen
+    titel: Restzeit
+    quelle: ah
+    davor: Stell einen Timer auf 10 Minuten
+    say:
+      - Wie lange läuft der Timer noch?
+      - Wie viel Zeit ist noch auf dem Timer?
+      - Welche Timer laufen?
+      - Wie lange noch?
+      - Restzeit
+  - id: timer_aendern
+    titel: Pausieren, verlängern, löschen
+    quelle: ah
+    davor: Stell einen Timer auf 10 Minuten
+    say:
+      - Pausiere den Timer
+      - Verlängere den Timer um 5 Minuten
+      - Füge 2 Minuten zum Timer hinzu
+      - Verkürze den Timer um eine Minute
+      - Stopp den Timer
+      - Lösch alle Timer
+      - Timer abbrechen
+
+Wecker:
+  - id: wecker_stellen
+    titel: Wecker stellen
+    quelle: a
+    say:
+      - Weck mich morgen um 7 Uhr
+      - Stell einen Wecker für halb acht
+      - Wecker auf 6 Uhr 30
+      - Weck mich in einer Stunde
+      - Stelle einen Wecker für Samstag um 9 Uhr
+  - id: wecker_wiederholt
+    titel: Wiederkehrende Wecker
+    quelle: a
+    say:
+      - Weck mich jeden Werktag um 6 Uhr
+      - Stelle einen Wecker für jeden Montag um 7
+      - Wecker am Wochenende um 9 Uhr
+  - id: wecker_verwalten
+    titel: Abfragen, ändern, löschen
+    quelle: a
+    davor: Weck mich morgen um 7 Uhr
+    say:
+      - Wann klingelt mein Wecker?
+      - Welche Wecker sind gestellt?
+      - Auf wie viel Uhr steht mein Wecker?
+      - Lösch den Wecker um 7 Uhr
+      - Wecker aus
+      - Verschieb den Wecker auf 8 Uhr
+
+Erinnerungen:
+  - id: erinnern
+    titel: Erinnern lassen
+    quelle: a
+    say:
+      - Erinnere mich um 18 Uhr an den Müll
+      - Erinnere mich morgen früh daran, Mama anzurufen
+      - Erinnere mich in 20 Minuten an die Wäsche
+      - Erinnere mich jeden Dienstag um 19 Uhr an die Mülltonne
+      - Denk dran, mich um 17 Uhr an den Kuchen zu erinnern
+  - id: erinnerungen_verwalten
+    titel: Erinnerungen abfragen und löschen
+    quelle: a
+    davor: Erinnere mich um 18 Uhr an den Müll
+    say:
+      - Welche Erinnerungen habe ich?
+      - Lösch die Erinnerung an den Müll
+
+Listen:
+  - id: einkaufsliste
+    titel: Einkaufsliste füllen
+    quelle: ah
+    say:
+      - Setz Milch auf die Einkaufsliste
+      - Füge Butter und Eier zur Einkaufsliste hinzu
+      - Schreib Brot auf die Einkaufsliste
+      - Pack Käse auf die Liste
+      - Wir brauchen Klopapier
+      - Ich brauche noch Tomaten
+  - id: einkaufsliste_lesen
+    titel: Einkaufsliste vorlesen und kürzen
+    quelle: ah
+    davor: Setz Milch auf die Einkaufsliste
+    say:
+      - Was steht auf der Einkaufsliste?
+      - Lies meine Einkaufsliste vor
+      - Streich Milch von der Einkaufsliste
+      - Steht Milch auf der Einkaufsliste?
+      - Leere die Einkaufsliste
+      - Was muss ich einkaufen?
+  - id: aufgaben
+    titel: Aufgaben und eigene Listen
+    quelle: ah
+    say:
+      - Setz Steuer machen auf die Aufgabenliste
+      - Was steht auf meiner To-do-Liste?
+      - Setz Zelt auf die Packliste
+      - Welche Listen habe ich?
+      - Erstelle eine Liste Urlaub
+  - id: notizen
+    titel: Notizen
+    quelle: a
+    say:
+      - Merk dir, dass der Schlüssel im Schrank liegt
+
+Kalender:
+  - id: kalender_fragen
+    titel: Termine abfragen
+    quelle: a
+    braucht: Kalender
+    say:
+      - Was steht heute im Kalender?
+      - Welche Termine habe ich morgen?
+      - Was ist mein nächster Termin?
+      - Habe ich am Freitag Termine?
+  - id: kalender_eintragen
+    titel: Termine eintragen, verschieben, löschen
+    quelle: a
+    braucht: Kalender
+    say:
+      - Trag morgen um 15 Uhr Friseur in den Kalender ein
+      - Verschieb den Termin Friseur auf Montag
+      - Lösch den Termin Friseur
+  - id: ueberblick
+    titel: Tagesüberblick
+    quelle: a
+    say:
+      - Was steht heute an?
+      - Gib mir meinen Tagesüberblick
+
+Lautstärke und Ton:
+  - id: lautstaerke
+    titel: Lauter, leiser, stumm
+    quelle: ah
+    braucht: Echo
+    say:
+      - Lauter
+      - Mach leiser
+      - Lautstärke 5
+      - Stell die Lautstärke auf 30 Prozent
+      - Stumm
+      - Ton an
+      - Wie laut bist du?
+      - Lautstärke auf Maximum
+  - id: klang
+    titel: Bass und Höhen
+    quelle: a
+    braucht: Echo
+    say:
+      - Mehr Bass
+      - Höhen runter
+      - Klang zurücksetzen
+
+Musik und Radio:
+  - id: musik_spielen
+    titel: Musik starten
+    quelle: ah
+    braucht: Musik
+    say:
+      - Spiel Musik
+      - Spiel Queen
+      - Spiel Bohemian Rhapsody von Queen
+      - Spiel meine Playlist Sport
+      - Spiel das Album Thriller
+      - Spiel entspannte Musik
+  - id: musik_steuern
+    titel: Pause, weiter, nächstes Lied
+    quelle: ah
+    braucht: Echo
+    say:
+      - Pause
+      - Weiter
+      - Nächstes Lied
+      - Voriges Lied
+      - Musik aus
+      - Stopp die Musik
+      - Überspringen
+  - id: musik_fragen
+    titel: Was läuft gerade?
+    quelle: a
+    braucht: Musik
+    say:
+      - Was läuft gerade?
+      - Wer singt das?
+      - Wie heißt das Lied?
+  - id: radio
+    titel: Radio
+    quelle: a
+    braucht: Radio
+    say:
+      - Spiel Radio
+      - Spiel WDR 2
+      - Radio aus
+  - id: geraeusche
+    titel: Einschlafgeräusche und Sleeptimer
+    quelle: a
+    braucht: Echo
+    say:
+      - Spiel Regengeräusche
+      - Mach in 30 Minuten die Musik aus
+      - Stell einen Sleeptimer auf 20 Minuten
+
+Durchsagen:
+  - id: durchsage
+    titel: Durchsagen in Räume
+    quelle: ah
+    braucht: Echo
+    say:
+      - Durchsage Das Essen ist fertig
+      - Sag überall, dass das Essen fertig ist
+      - Sag in der Küche, dass ich gleich komme
+  - id: nicht_stoeren
+    titel: Nicht stören
+    quelle: a
+    braucht: Echo
+    say:
+      - Bitte nicht stören
+      - Nicht stören ausschalten
+
+Wetter:
+  - id: wetter
+    titel: Wetter jetzt und später
+    quelle: ah
+    braucht: Wetter
+    say:
+      - Wie ist das Wetter?
+      - Wie wird das Wetter morgen?
+      - Wetter am Wochenende
+      - Wie warm ist es draußen?
+      - Wie wird es heute?
+      - Wie viel Grad hat es draußen?
+  - id: regen
+    titel: Regen, Schnee, Schirm
+    quelle: a
+    braucht: Wetter
+    say:
+      - Regnet es heute?
+      - Brauche ich einen Regenschirm?
+      - Schneit es morgen?
+      - Wird es morgen regnen?
+      - Soll ich einen Schirm mitnehmen?
+  - id: sonne
+    titel: Sonnenaufgang und Sonnenuntergang
+    quelle: a
+    braucht: Wetter
+    say:
+      - Wann geht die Sonne unter?
+      - Wann ist Sonnenaufgang?
+      - Wann wird es dunkel?
+  - id: wetter_ort
+    titel: Wetter an anderen Orten
+    quelle: a
+    stufe: 2
+    say:
+      - Wie ist das Wetter in Hamburg?
+
+Uhrzeit und Datum:
+  - id: uhrzeit
+    titel: Uhrzeit
+    quelle: ah
+    say:
+      - Wie spät ist es?
+      - Wie viel Uhr ist es?
+      - Uhrzeit
+      - Wie spät ist es in New York?
+      - Sag mir die Uhrzeit
+      - Wie viel Uhr haben wir gerade?
+  - id: datum
+    titel: Datum, Wochentag, Kalenderwoche
+    quelle: ah
+    say:
+      - Welcher Tag ist heute?
+      - Welches Datum haben wir?
+      - Der wievielte ist heute?
+      - Welche Kalenderwoche haben wir?
+      - Welcher Tag war gestern?
+      - Datum
+      - Welches Jahr haben wir?
+  - id: feiertage
+    titel: Feiertage und "Wie lange noch bis ...?"
+    quelle: a
+    say:
+      - Wie viele Tage sind es noch bis Weihnachten?
+      - Wann ist Ostern?
+      - Welcher Wochentag ist der 3. Oktober?
+      - Wie lange noch bis Silvester?
+      - Wann ist der nächste Feiertag?
+      - Wann ist die nächste Zeitumstellung?
+  - id: mond
+    titel: Mondphase
+    quelle: a
+    say:
+      - Wann ist Vollmond?
+      - Welche Mondphase haben wir?
+
+Rechnen und Umrechnen:
+  - id: rechnen
+    titel: Rechnen
+    quelle: a
+    say:
+      - Was ist 12 mal 7?
+      - Wie viel ist 100 geteilt durch 8?
+      - Was ist die Wurzel aus 144?
+      - 15 Prozent von 80
+      - 3 plus 4
+      - Was ist 2 hoch 10?
+      - Ist 17 eine Primzahl?
+      - Was ist die Hälfte von 90?
+  - id: umrechnen
+    titel: Einheiten
+    quelle: a
+    say:
+      - Wie viel sind 5 Meilen in Kilometer?
+      - 100 Fahrenheit in Celsius
+      - Wie viele Gramm hat ein Pfund?
+      - Wie viele Sekunden hat ein Tag?
+  - id: waehrung
+    titel: Währungen und Aktien
+    quelle: a
+    stufe: 2
+    say:
+      - Wie viel sind 10 Dollar in Euro?
+      - Wie steht der DAX?
+
+Zufall und Spiele:
+  - id: zufall
+    titel: Münze, Würfel, Karte, Zufallszahl
+    quelle: a
+    say:
+      - Wirf eine Münze
+      - Kopf oder Zahl?
+      - Würfel
+      - Wirf zwei Würfel
+      - Nenn mir eine Zahl zwischen 1 und 10
+      - Zieh eine Karte
+      - Sag mir eine Zufallszahl
+      - Wirf einen Würfel mit 20 Seiten
+  - id: entscheiden
+    titel: Entscheiden lassen
+    quelle: a
+    say:
+      - Entscheide dich zwischen Pizza und Pasta
+      - Wähle Rot, Grün oder Blau
+      - Ja oder nein?
+  - id: schere_stein
+    titel: Schere, Stein, Papier
+    quelle: a
+    say:
+      - Schere, Stein, Papier
+      - Lass uns Schere, Stein, Papier spielen
+  - id: zahlenraten
+    titel: Zahlenraten
+    quelle: a
+    say:
+      - Lass uns Zahlenraten spielen
+  - id: buchstabieren
+    titel: Buchstabieren
+    quelle: a
+    say:
+      - Buchstabiere Rhythmus
+      - Wie schreibt man Portemonnaie?
+
+Unterhaltung:
+  - id: witz
+    titel: Witze
+    quelle: a
+    say:
+      - Erzähl mir einen Witz
+      - Kennst du einen Witz?
+      - Noch einen Witz
+      - Bring mich zum Lachen
+      - Erzähl einen Flachwitz
+  - id: raetsel
+    titel: Rätsel
+    quelle: a
+    say:
+      - Gib mir ein Rätsel
+      - Stell mir ein Rätsel
+  - id: zungenbrecher
+    titel: Zungenbrecher
+    quelle: a
+    say:
+      - Sag einen Zungenbrecher
+      - Kennst du einen Zungenbrecher?
+  - id: fakt
+    titel: Fakten und Sprüche
+    quelle: a
+    say:
+      - Erzähl mir einen Fakt
+      - Erzähl mir was Interessantes
+      - Mach mir ein Kompliment
+      - Motivier mich
+      - Gib mir ein Zitat
+  - id: singen
+    titel: Singen, Gedicht, Beatbox
+    quelle: a
+    say:
+      - Sing ein Lied
+      - Sing Happy Birthday
+      - Sag ein Gedicht auf
+  - id: ueber_cat
+    titel: Fragen an Cat selbst
+    quelle: ah
+    say:
+      - Wie heißt du?
+      - Wer bist du?
+      - Wie alt bist du?
+      - Bist du ein Mensch?
+      - Wer hat dich gebaut?
+      - Wie geht es dir?
+      - Was machst du gerade?
+      - Hörst du mir die ganze Zeit zu?
+      - Wo gehen meine Daten hin?
+      - Bist du besser als Alexa?
+      - Ich liebe dich
+      - Du bist doof
+      - Magst du mich?
+      - Hast du Gefühle?
+  - id: hoeflich
+    titel: Grüße, Danke, Entschuldigung
+    quelle: ah
+    say:
+      - Hallo
+      - Guten Morgen
+      - Gute Nacht
+      - Danke
+      - Tschüss
+      - Entschuldigung
+      - Ich bin wieder da
+      - Frohe Weihnachten
+
+Bedienung:
+  - id: hilfe
+    titel: Was kannst du?
+    quelle: a
+    say:
+      - Was kannst du?
+      - Was kannst du alles?
+      - Hilfe
+      - Was kannst du mit Timern machen?
+      - Welche Befehle kennst du?
+  - id: wiederholen
+    titel: Wiederholen
+    quelle: a
+    davor: Wie spät ist es?
+    say:
+      - Wiederhole das
+      - Wie bitte?
+      - Was hast du gesagt?
+      - Nochmal bitte
+  - id: abbrechen
+    titel: Abbrechen
+    quelle: ah
+    say:
+      - Abbrechen
+      - Vergiss es
+      - Stopp
+      - Schon gut
+      - Sei still
+  - id: stimmen
+    titel: Personen und Stimmen
+    quelle: a
+    stufe: 1
+    braucht: Personen
+    say:
+      - Wer bin ich?
+
+Nachrichten und Wissen:
+  - id: nachrichten
+    titel: Nachrichten
+    quelle: a
+    say:
+      - Was gibt es Neues?
+      - Was sind die Nachrichten?
+      - Schlagzeilen
+      - Lies mir die Nachrichten vor
+  - id: wissen
+    titel: Wissensfragen, Definitionen, Übersetzen, Rezepte
+    quelle: a
+    stufe: 2
+    say:
+      - Wer war Albert Einstein?
+      - Wie hoch ist der Mount Everest?
+      - Was heißt Guten Morgen auf Spanisch?
+      - Was bedeutet Empathie?
+      - Wie macht man Pfannkuchen?
+      - Erzähl mir eine Geschichte
+  - id: aktuelles
+    titel: Sport, Verkehr, Kino, Orte in der Nähe
+    quelle: a
+    stufe: 2
+    hinweis: Dafür hat Cat keine Live-Daten, höchstens Claude hilft weiter.
+    say:
+      - Wie hat Schalke gespielt?
+      - Wie ist der Verkehr zur Arbeit?
+
+Geht mit Cat nicht:
+  - id: anrufen
+    titel: Anrufe und Nachrichten verschicken
+    quelle: a
+    stufe: 0
+    say:
+      - Ruf Mama an
+      - Schick Papa eine Nachricht
+      - Wähle 0170 123456
+  - id: einkaufen
+    titel: Bestellen und Pakete verfolgen
+    quelle: a
+    stufe: 0
+    say:
+      - Bestell Waschmittel
+      - Wo ist mein Paket?
+      - Bestell mir eine Pizza
+  - id: fernseher
+    titel: Video, Hörbuch, Podcast, Bluetooth
+    quelle: a
+    stufe: 0
+    say:
+      - Spiel den Podcast Fest und Flauschig
+      - Lies mein Hörbuch weiter
+      - Verbinde mein Handy über Bluetooth

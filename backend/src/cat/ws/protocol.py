@@ -34,6 +34,8 @@ class ChatMessage(_Event):
     # Die Antwort ohne "Hallo Roman!" und "Bist du Roman?", falls Cat das angefügt hat. Im Verlauf
     # des Modells steht nur sie: Es stellte die Frage sonst selbst bei jeder zweiten Antwort.
     model_text: str = Field(default="", exclude=True)
+    # Wer geantwortet hat: feste Antwort, lokales Modell oder Claude (docs/reflex.md)
+    stage: Literal["", "reflex", "local", "claude"] = Field(default="", exclude=True)
 
 
 class ChatDelta(_Event):

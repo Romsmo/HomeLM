@@ -33,6 +33,7 @@ class EchoCommand:
 
 _ROOM = re.compile(
     r"\s*\b(?:(?P<all>uberall|in allen (?:raumen|zimmern)|im ganzen haus|auf allen (?:echos|geraten))|"
+    r"(?P<here>hier(?: in diesem (?:raum|zimmer))?|in diesem (?:raum|zimmer))|"
     r"(?:in der|im)\s+(?!moment\b|hintergrund\b)(?P<room>[a-z][\w-]*))\b"
 )
 _SMALL_TALK = re.compile(r"\b(?:bitte|mal|doch|jetzt|sofort|gleich|cat)\b")
@@ -43,7 +44,7 @@ _FILLER = frozenset(
     """mach mache machen stell stelle stellen dreh drehe drehen setz setze setzen schalte schalten
     regle regel andere es das dich die den der du ich ton musik radio lautsprecher echo wiedergabe
     stimme deine deinen dein sprich spreche rede noch wieder ein einen um auf stufe ist bist mir
-    kannst""".split()
+    kannst der stufe andern verandern einstellen""".split()
 )
 _AMOUNT = {
     "bisschen": STEP, "wenig": STEP, "etwas": STEP, "tick": STEP, "stuck": STEP,
@@ -55,6 +56,10 @@ _STEP = re.compile(
     r"(?P<way>lauter|leiser)$"
 )
 _LEVEL = re.compile(rf"^lautstarke (?P<n>{NUM}) ?(?P<pct>prozent|%)?$")
+_VOLUME_BY = re.compile(
+    rf"^(?:(?P<verb>erhohe|erhoh|senke|senk|verringere|verringer|reduziere|reduzier) )?lautstarke "
+    rf"(?P<n>{NUM}) ?(?P<pct>prozent|%)?(?: (?P<way>[a-z]+))?$"
+)
 _HIGHER = "hoher|hoch|rauf|erhohen|anheben|plus"
 _LOWER = "niedriger|runter|herunter|senken|verringern|reduzieren|minus"
 # Feste Wendungen nach dem Streichen der Füllwörter
@@ -77,7 +82,7 @@ _VOLUME: tuple[tuple[re.Pattern[str], Action, float], ...] = (
     (
         re.compile(
             r"^(?:volle|maximale|hochste) (?:lautstarke|pulle)$|^(?:ganz|voll) laut$|"
-            r"^so laut wie moglich$|^lautstarke (?:maximum|maximal|max|voll)$"
+            r"^so laut wie moglich$|^lautstarke (?:maximum|maximal|max|voll|volle|hochste|maximale)$"
         ),
         "level",
         1.0,
@@ -85,7 +90,7 @@ _VOLUME: tuple[tuple[re.Pattern[str], Action, float], ...] = (
     (
         re.compile(
             r"^(?:minimale|niedrigste|leiseste) lautstarke$|^ganz leise$|^so leise wie moglich$|"
-            r"^lautstarke (?:minimum|minimal|min)$"
+            r"^lautstarke (?:minimum|minimal|min|niedrigste|minimale)$"
         ),
         "level",
         QUIET,
@@ -222,6 +227,14 @@ def parse_echo(plain: str) -> EchoCommand | None:
     if found := _LEVEL.match(core):
         value = number(found["n"])
         return EchoCommand("level", value / (100 if found["pct"] or value > 10 else 10), room)
+    if found := _VOLUME_BY.match(core):  # "Erhöhe die Lautstärke um 20 Prozent"
+        way = found["verb"] or found["way"] or ""
+        up, down = way.startswith("erhoh") or way in _HIGHER.split("|"), way in _LOWER.split("|")
+        down = down or way.startswith(("senk", "verringer", "reduzier"))
+        if up != down:
+            value = number(found["n"])
+            step = value / (100 if found["pct"] or value > 10 else 10)
+            return EchoCommand("step", step if up else -step, room)
     for pattern, action, value in _VOLUME:
         if pattern.match(core):
             return EchoCommand(action, value, room)

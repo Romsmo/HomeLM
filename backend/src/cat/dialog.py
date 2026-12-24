@@ -5,7 +5,6 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from cat.claude.text import is_explicit_request, needs_claude
-from cat.intents import smalltalk
 from cat.intents.fillers import category_for
 from cat.intents.smalltalk import is_cancelled, self_repair
 from cat.people.echo import QuestionFilter
@@ -92,8 +91,8 @@ async def handle_user_text(
 ) -> Reply:
     """Nimmt eine Nutzernachricht an, streamt die Antwort und pflegt den Verlauf.
 
-    Gelernte Kurzbefehle erledigen Wiederholtes zuerst (ohne LLM). `room` ist der Raum des
-    Satelliten (er gilt für Kurzbefehle und als Kontext für das Modell).
+    Zuerst versucht es Stufe 1 ohne Sprachmodell (`reflex/service.py`). `room` ist der Raum des
+    Satelliten (er gilt für alle Stufen).
     `spoken=True`: Die Antwort wird vorgelesen (kurz, ohne Markdown). `on_delta` bekommt die
     Textteile der Antwort (für die satzweise Sprachausgabe). Gibt den Antworttext zurück.
     """
@@ -145,54 +144,19 @@ async def handle_user_text(
             return await _say_directly(
                 state, "Okay, dann nicht.", on_delta, started, manage_voice_state
             )
-        skill = await state.skills.intercept(
+        # Stufe 1: alles, was ohne Modell geht (docs/reflex.md). Gibt sie None zurück, sind das
+        # lokale Modell und danach Claude dran.
+        fixed = await state.reflex.answer(
             text, channel, room, lambda note: _say_progress(state, note, on_filler)
         )
-        if skill is not None:  # Skill anlegen, starten oder verwalten (docs/skills.md)
+        if fixed is not None:
             user.tooled = True
-            return await _say_directly(state, skill, on_delta, started, manage_voice_state)
-        # Eigene Quick-Responses gehen vor allem Eingebauten, außer Cat wartet auf eine Antwort.
-        if not state.assistant.asking(channel):
-            quick = await state.quick.intercept(text, room)
-            if quick is not None:
-                user.tooled = True
-                return await _say_directly(state, quick, on_delta, started, manage_voice_state)
-        daily = await state.assistant.intercept(text, channel, room)
-        if daily is not None:  # Timer, Listen, Durchsagen, Uhrzeit ...: nie an das Modell
-            user.tooled = True
-            return await _say_directly(state, daily, on_delta, started, manage_voice_state)
-        taught = await state.teach.intercept(text)
-        if taught is not None:  # Erklärung, Korrektur oder "merk dir": nie an das Modell
-            user.tooled = True
-            return await _say_directly(state, taught, on_delta, started, manage_voice_state)
-        scene = await state.scenes.intercept(text)
-        if scene is not None:  # Szenario starten oder erklären: nie an das Modell
-            user.tooled = True
-            return await _say_directly(state, scene, on_delta, started, manage_voice_state)
-
-        if state.learner.enabled:
-            fast = await _try_learned(state, text, room, spoken=on_delta is not None)
-            if fast is not None:
-                user.tooled = True
-                if on_delta:
-                    await on_delta(fast)
-                if manage_voice_state:
-                    await state.emit(VoiceState(state="idle"))
-                return Reply(fast, time.perf_counter() - started, fastpath=True)
-
-        house = await state.quick.house(text, room)
-        if house is not None:  # Gerät schalten oder abfragen, eindeutig gesagt: ohne Modell
-            user.tooled = True
-            return await _say_directly(state, house, on_delta, started, manage_voice_state)
-
-        who = state.current_speaker
-        polite = smalltalk.answer(text, who.name if who else "")
-        if polite is not None and state.quick.on("smalltalk"):
-            user.tooled = True
-            return await _say_directly(state, polite, on_delta, started, manage_voice_state)
+            log.info("Stufe 1 (%s): %.0f ms", fixed.reader, (time.perf_counter() - checked) * 1000)
+            return await _say_directly(state, fixed.text, on_delta, started, manage_voice_state)
 
         responding = time.perf_counter()
         state.turn_tooled = False
+        state.turn_stage = "local"
         assistant_id = uuid.uuid4().hex
         assistant = ChatMessage(id=assistant_id, role="assistant", text="", ts=_now())
         # Leere Nachricht anlegen, damit das Frontend die Blase sofort zeigt.
@@ -262,6 +226,7 @@ async def handle_user_text(
                     text, who.name if who else None, state.devices.mentions_device(text)
                 )
             assistant.tooled = user.tooled = state.turn_tooled
+            assistant.stage = state.turn_stage
             log.info(
                 "Dialog: vorher %.2f s, Lernprüfung %.2f s, Antwort %.1f s (erste Ausgabe %s)",
                 checked - started,
@@ -308,7 +273,14 @@ async def _say_directly(
     """Eine feste Antwort ohne Sprachmodell (Vorstellung, Rückfragen, Vergessen)."""
     if on_delta:
         text = state.acknowledger.vary(text)
-    answer = ChatMessage(id=uuid.uuid4().hex, role="assistant", text=text, ts=_now(), tooled=True)
+    answer = ChatMessage(
+        id=uuid.uuid4().hex,
+        role="assistant",
+        text=text,
+        ts=_now(),
+        tooled=True,
+        stage="reflex",
+    )
     state.chat.append(answer)
     state.memory.sessions.append("assistant", text)
     await state.emit(answer)
@@ -318,29 +290,3 @@ async def _say_directly(
     if manage_voice_state:
         await state.emit(VoiceState(state="idle"))
     return Reply(text, time.perf_counter() - started, fastpath=True)
-
-
-async def _try_learned(
-    state: AppState, text: str, room: str | None, spoken: bool = False
-) -> str | None:
-    """Antwort eines gelernten Kurzbefehls (ohne Sprachmodell), sonst None."""
-    try:
-        result = await state.learner.handle(text, room)
-    except Exception:
-        log.exception("Gelernter Kurzbefehl fehlgeschlagen, der Agent übernimmt")
-        return None
-    if result is None:
-        return None
-    reply = state.acknowledger.vary(result.text) if spoken else result.text
-    answer = ChatMessage(id=uuid.uuid4().hex, role="assistant", text=reply, ts=_now(), tooled=True)
-    state.chat.append(answer)
-    state.memory.sessions.append("assistant", answer.text)
-    await state.emit(answer)
-    await state.emit(ChatDone(id=answer.id))
-    await state.audit.record(
-        "learned_shortcut",
-        {"text": text, "device": result.device_id, "command": result.command},
-        result.text,
-        source="learned",
-    )
-    return reply

@@ -26,6 +26,11 @@ _KNOWN = frozenset(
     sonnenuntergang noch denn draussen drausen bei hier zu hause daheim aus mal bitte vorhersage
     fur den am in so gerade jetzt werden viel wochenende""".split()
 )
+_ACCUSATIVE = {
+    "Leichter": "leichten", "Starker": "starken", "Gefrierender": "gefrierenden",
+    "gefrierender": "gefrierenden", "Leichte": "leichte", "Heftige": "heftige",
+    "Schweres": "schweres",
+}  # fmt: skip
 _WET = frozenset((51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99))
 _SNOW = frozenset((71, 73, 75, 77, 85, 86))
 
@@ -65,9 +70,19 @@ def _rain(day: dict[str, Any]) -> str:
     return f"die Wahrscheinlichkeit für {what} liegt bei {round(chance)} Prozent"
 
 
+def _sky(code: Any) -> str:
+    """ "wird es bedeckt", "gibt es leichten Regen"."""
+    label = wmo_label(code)
+    if not isinstance(code, int) or code < 45 or label == "Unbekannt":
+        return f"wird es {label.lower()}"
+    words = label.split()
+    return f"gibt es {' '.join([_ACCUSATIVE.get(w, w) for w in words])}"
+
+
 def _summary(name: str, day: dict[str, Any]) -> str:
+    sky = _sky(day.get("code"))
     return (
-        f"{name} wird es {wmo_label(day.get('code')).lower()} bei {_degrees(day.get('tmin'))} bis "
+        f"{name} {sky} bei {_degrees(day.get('tmin'))} bis "
         f"{_degrees(day.get('tmax'))} Grad, {_rain(day)}."
     )
 
