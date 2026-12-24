@@ -16,7 +16,9 @@ Alles hier läuft ohne Sprachmodell: sofort und exakt. Cat erkennt die Sätze an
 | Später schalten | "Mach das Licht im Flur in 10 Minuten aus", "Fahr die Markise um 20 Uhr ein", "Was ist geplant?" |
 | Durchsagen | "Sag in der Küche, dass das Essen fertig ist", "Durchsage: Wir fahren los" (alle Räume außer deinem) |
 | Nicht stören | "Nicht stören bis 16 Uhr", "Nicht stören aus". Gilt für Durchsagen und Ansagen von Skills. Wecker, Timer und Erinnerungen kommen trotzdem. |
-| Lautstärke (Echo) | "Lauter", "Lautstärke 5", "Lautstärke 30 Prozent", "Stumm", "Ton an" |
+| Lautstärke (Echo) | "Lauter", "Viel leiser", "Das ist zu laut", "Lautstärke 5", "Volle Lautstärke", "Stumm", "Ton an", "Leiser in der Küche", "Überall leiser" |
+| Stopp und Pause (Echo) | "Stopp", "Aus", "Sei still", "Pause", "Weiter" (nach einer Pause), "Nächstes Lied" |
+| Klang und Mikrofon (Echo) | "Mehr Bass", "Höhen auf 3", "Sprich deutlicher", "Mikrofon aus" |
 | Radio (Echo) | "Spiel Radio Bremen", "Radio aus", "Mach das Radio in 30 Minuten aus" |
 | Geräusche (Echo) | "Spiel Regengeräusche", "Meeresrauschen", "Kaminknistern", "Geräusche aus" |
 | Auskunft | Uhrzeit (auch "in New York"), Datum, Kalenderwoche, Tage bis zu einem Datum, Feiertage, Rechnen, Prozent, Umrechnen, Würfeln, Münze |
@@ -27,6 +29,16 @@ Alles hier läuft ohne Sprachmodell: sofort und exakt. Cat erkennt die Sätze an
 | Wiederholen | "Was hast du gesagt?" |
 
 Timer, Wecker, geplante Schaltungen und Listen erscheinen als Karten im Arbeitsraum und lassen sich dort löschen und ergänzen. Klingelt etwas, zeigt jeder offene Browser (auch das Handy) einen Stopp-Knopf.
+
+## Befehle an den Echo selbst
+
+Sie gelten für den Echo, an dem du sprichst, und kommen nie beim Sprachmodell an.
+
+- **"Stopp" und Rollläden:** Ist in den letzten 75 Sekunden ein Rollladen losgefahren, hält "Stopp" ihn an. Sonst beendet es den Ton am Echo.
+- **"Aus" allein** meint den Ton. "Mach das aus" oder "Licht aus" meint weiter ein Gerät.
+- **Freie Formulierungen** ("Das dröhnt ja in den Ohren") versteht das lokale Modell, notfalls Claude. Es gibt einen der Befehle oben an den Echo zurück (Werkzeug `echo`). Das dauert so lange wie jede andere Frage an das Modell.
+- **"Mikrofon aus"** lässt sich nicht per Sprache zurücknehmen, nur mit der Taste am Echo oder in der Verwaltung.
+- Neustart, Updates und Fernzugriff des Echos sind absichtlich nicht per Sprache erreichbar.
 
 ## Wo es klingelt
 
@@ -94,7 +106,8 @@ Quellen: [303 Alexa-Befehle bei home&smart](https://www.homeandsmart.de/alle-wic
 | `service.py` | Reihenfolge, Rückfragen (60 Sekunden je Gerät), Werkzeug, Karten, Tagesüberblick |
 | `clock.py`, `time_talk.py`, `later_talk.py` | Zeitgeber und Klingeln, Sprache dazu, geplante Schaltungen |
 | `lists.py`, `quick.py`, `weather_talk.py`, `news.py`, `radio.py`, `caldav.py` | je ein Bereich |
-| `house_talk.py`, `speakers.py` | Durchsagen, Lautstärke, Radio, verbundene Lautsprecher |
+| `house_talk.py`, `speakers.py` | Durchsagen, Radio, verbundene Lautsprecher |
+| `echo_words.py`, `echo_talk.py` | Befehle an den Echo selbst: verstehen und ausführen |
 | `timeparse.py`, `words.py` | deutsche Zeitangaben und Zahlen |
 
 Gespeichert wird in `data/clock.json`, `data/lists.json` und `data/do-not-disturb.json`. Jede Aktion steht im Audit-Log (`assistant.*`).

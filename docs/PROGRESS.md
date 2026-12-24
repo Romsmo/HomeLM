@@ -741,3 +741,21 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - **Nicht geprüft:** wie gut das echte lokale Modell und Claude die Pläne schreiben, wie lange der Bau auf dem Server dauert, echte Geräte, echte Sprache. Das geht erst auf dem Server.
 
 **Rollback:** `CAT_SKILLS=false` schaltet alles ab. Beim Zurückdrehen der Commits stört `data/skills.json` nicht.
+
+## Phase 34: Befehle an den Echo selbst (2026-12-24)
+
+**Auftrag:** "fixe, dass befehle, die nur den jeweiligen Echo betreffen wie lauter, leiser, stopp, pause, aus,... direkt ausgeführt werden und auf den sateliten gehen und nicht direkt an die ki [...] außerdem sollen solche befehle, die nicht standard sind von der ki verstanden werden und dann auch wieder zum echo zurückgehen als ausgeführte aktion".
+
+**Gebaut:** `assistant/echo_words.py` und `echo_talk.py`, Werkzeug `echo` für das lokale Modell (Kurzzeile `E|Befehl`) und Claude. Bedienung und Grenzen: `docs/assistant.md`.
+
+**Entscheidungen**
+- Lautstärke läuft vor allen Rückfragen, "Leiser" wird also nie als Name verstanden.
+- "Stopp" hält einen Rollladen an, der in den letzten 75 Sekunden losgefahren ist, sonst den Ton.
+- Nach dem Aktivierungswort zählt Sprache schon ab 0,12 s (vorher 0,3 s), damit ein kurzes "Aus" nicht als Geräusch gilt.
+- Der Prompt des lokalen Modells ist um zwei Sätze länger.
+
+**Abnahme**
+- Automatische Tests grün, vom Ton des nachgestellten Echo Dot bis zum Befehl an ihn.
+- **Nicht geprüft:** echter Echo Dot, und wie zuverlässig das echte lokale Modell freie Formulierungen übersetzt (das Modell ist in der Bauumgebung nicht erreichbar).
+
+**Rollback:** Commit zurückdrehen, es gibt keine neuen Daten.

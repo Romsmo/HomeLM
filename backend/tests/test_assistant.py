@@ -50,6 +50,8 @@ class FakeDevice:
         self.device = SimpleNamespace(id=id, name=id, room=room)
         self.connected = True
         self.volume: float | None = 0.5
+        self.muted = False
+        self.values: dict[str, Any] = {"bass": 0.0, "treble": 5.0}
         self.calls: list[tuple[Any, ...]] = []
         self.said: list[str] = []
 
@@ -61,10 +63,19 @@ class FakeDevice:
         if name.startswith("_"):
             raise AttributeError(name)
 
-        def call(*args: Any) -> None:
+        def call(*args: Any) -> Any:
+            if name == "setting":
+                return self.values[args[0]]
+            if name == "limits":
+                return -6.0, 6.0
             if name == "set_volume":
                 self.volume = args[0]
+            if name == "media" and args[0] in ("mute", "unmute"):
+                self.muted = args[0] == "mute"
+            if name == "choose":
+                self.values[args[0]] = args[1]
             self.calls.append((name, *args))
+            return True
 
         return call
 
@@ -246,7 +257,6 @@ async def test_question_expires_and_other_topics_pass(
         "Wie funktioniert ein Wecker?",
         "Mach das Licht im Büro an",
         "Mach die Rollos zu",
-        "Stopp",
         "Guten Morgen",
         "Gute Nacht",
         "Was ist die Hauptstadt von Frankreich?",
@@ -463,6 +473,129 @@ async def test_volume(house: House) -> None:
     await house.say("Stumm")
     await house.say("Ton an")
     assert echo.did("media") == [("mute",), ("unmute",)]
+
+
+@pytest.mark.parametrize(
+    ("text", "level"),
+    [
+        ("Alexa, leiser!", 0.4),
+        ("Mach die Musik ein bisschen leiser bitte", 0.4),
+        ("Viel lauter", 0.8),
+        ("Zwei Stufen lauter", 0.7),
+        ("Um 20 Prozent leiser", 0.3),
+        ("Das ist zu laut", 0.4),
+        ("Nicht so laut", 0.4),
+        ("Ich höre dich kaum", 0.6),
+        ("Sprich lauter", 0.6),
+        ("Leise", 0.4),
+        ("Volle Lautstärke", 1.0),
+        ("Stell die Lautstärke auf Maximum", 1.0),
+        ("Ganz leise", 0.1),
+        ("Halb so laut", 0.25),
+        ("Mach in der Küche leiser", 0.4),
+        ("Überall leiser", 0.4),
+        ("Erhöhe die Lautstärke", 0.6),
+    ],
+)
+async def test_volume_in_everyday_words(house: House, text: str, level: float) -> None:
+    echo = house.echo("Küche")
+    assert await house.cat.volume(text, "küche", "Küche") == (
+        f"Okay, Lautstärke {str(round(level * 10, 1)).replace('.', ',').removesuffix(',0')}."
+    )
+    assert echo.volume == pytest.approx(level)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Stopp.", ("media", "stop")),
+        ("Aus", ("media", "stop")),
+        ("Sei still", ("media", "stop")),
+        ("Pause", ("media", "pause")),
+        ("Nächstes Lied", ("press", "next_track")),
+        ("Das Lied überspringen", ("press", "next_track")),
+        ("Voriges Lied", ("press", "previous_track")),
+        ("Mehr Bass", ("choose", "bass", 2.0)),
+        ("Stell den Bass auf minus 3", ("choose", "bass", -3.0)),
+        ("Mehr Höhen", ("choose", "treble", 6.0)),
+        ("Sprich deutlicher", ("choose", "clearer_speech", True)),
+        ("Mikrofon aus", ("choose", "mic_mute", True)),
+        ("Schalte dich stumm", ("media", "mute")),
+    ],
+)
+async def test_echo_commands_go_straight_to_the_echo(
+    house: House, text: str, expected: tuple[Any, ...]
+) -> None:
+    echo = house.echo("Wohnzimmer")
+    other = house.echo("Küche")
+    assert (await house.say(text, "Wohnzimmer") or "").startswith("Okay")
+    assert expected in echo.calls and not other.calls
+
+
+async def test_echo_leaves_other_sentences_alone(house: House) -> None:
+    echo = house.echo("Küche")
+    for text in (
+        "Mach das aus", "Alles aus", "Brich das ab", "Revidiere das", "Weiter", "Doch nicht",
+        "Mach den Fernseher lauter", "Mach das Licht aus", "Warum ist es so laut?", "Vergiss es",
+        "Mach eine Pause vom Lernen", "Stell das Licht auf 5",
+    ):  # fmt: skip
+        assert await house.say(text, "Küche") is None, text
+    assert not echo.calls
+    await house.say("Pause", "Küche")
+    assert await house.say("Weiter", "Küche") == "Okay."
+    assert echo.did("media") == [("pause",), ("play",)]
+
+
+async def test_louder_ends_mute(house: House) -> None:
+    echo = house.echo("Küche")
+    await house.say("Stumm")
+    await house.say("Lauter")
+    assert not echo.muted and echo.volume == 0.6
+
+
+async def test_volume_does_not_answer_an_open_question(house: House) -> None:
+    house.echo("Küche")
+    await house.say("Starte einen Timer")
+    assert await house.cat.volume("Leiser", "chat", None) == "Okay, Lautstärke 4."
+    assert "12 Minuten" in str(await house.say("zwölf"))
+
+
+async def test_stop_means_the_shutter_that_just_started(
+    house: House, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    echo = house.echo("Küche")
+    spec = DeviceSpec(
+        id="rollo", backend="openhab", item="R", name="Rollo Küche", room="Küche", type="shutter"
+    )
+    sent: list[tuple[str, str]] = []
+
+    async def command(ref: str, raw: str, source: str = "agent") -> str:
+        sent.append((ref, raw))
+        return ""
+
+    devices = house.state.devices
+    monkeypatch.setattr(devices, "command", command)
+    monkeypatch.setattr(devices, "last_group", lambda _=None: [(spec, "down")])
+    assert await house.say("Stopp", "Küche") == "Okay, Rollo Küche hält an."
+    assert sent == [("rollo", "stop")] and not echo.calls
+    monkeypatch.setattr(devices, "last_group", lambda _=None: [(spec, "stop")])
+    assert await house.say("Stopp", "Küche") == "Okay."
+    assert echo.did("media") == [("stop",)] and len(sent) == 1
+
+
+async def test_model_steers_the_echo(house: House) -> None:
+    echo = house.echo("Küche")
+    tool = house.cat.echo_tool()
+    ctx = ToolContext(emit=house.state.emit, stage=StageStore())
+    house.cat._current = ("küche", "Küche")
+    assert await tool.handler({"command": "leiser"}, ctx) == "Okay, Lautstärke 4."
+    assert await tool.handler({"command": "weiter"}, ctx) == "Okay."
+    assert ctx.final_replies == ["Okay, Lautstärke 4.", "Okay."]
+    with pytest.raises(ToolError, match="Möglich sind"):
+        await tool.handler({"command": "tanze"}, ctx)
+    echo.connected = False
+    with pytest.raises(ToolError, match="verbundenen Echo"):
+        await tool.handler({"command": "lauter"}, ctx)
 
 
 async def test_repeat(house: House) -> None:

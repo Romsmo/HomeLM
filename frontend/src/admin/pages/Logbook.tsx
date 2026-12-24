@@ -20,6 +20,7 @@ const TOOL: Record<string, string> = {
   get_state: "Zustand gelesen",
   list_devices: "Geräte nachgesehen",
   list_automations: "Automationen nachgesehen",
+  echo: "Echo gesteuert",
   confirm: "Bestätigung",
   scene: "Szenario gestartet",
   get_weather: "Wetter abgefragt",
@@ -59,6 +60,10 @@ const ASSISTANT: Record<string, string> = {
   calendar: "Kalender",
   radio: "Radio",
   ring: "Klingeln beendet",
+  media: "Wiedergabe am Echo",
+  sound: "Klang am Echo",
+  microphone: "Mikrofon am Echo",
+  shutter: "Rollladen angehalten",
 };
 
 /** "assistant.timer_set" -> "Timer" */
