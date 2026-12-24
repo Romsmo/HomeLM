@@ -893,5 +893,8 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Abnahme**
 - Automatische Tests grün. Im Browser am PC- und Handyformat mit nachgestellter Brücke: fragen, nachsehen, übernehmen, Bericht.
 - Erste Probe mit echtem Claude (24.12.2026, 62988d1): Statt JSON kamen als Text ausgeschriebene Werkzeugaufrufe, und Cat zeigte sie als Antwort. Seitdem weist Cat so etwas ab und fragt neu.
+- Zweite Probe (fc9ba5b, leerer Datenordner): Beide Testfragen sinnvoll beantwortet, eine mit passender Reparatur, eine mit Fundstellen im Code.
+- Auf dem Server seit 24.12.2026, 21:06 Uhr (fc9ba5b): healthy, openHAB verbunden. Sicherung `~/homelm-backup-20261224-210240`. Ganz ohne Fehlerhilfe: Image `homelm-backend:rollback-20261224-205217`.
+- **Nicht geprüft:** die Seite im Browser auf dem Server, Reparaturen an echten Daten.
 
 **Rollback:** Älteres Image starten. `data/cat.log` und `data/doctor-chat.json` stören es nicht.
