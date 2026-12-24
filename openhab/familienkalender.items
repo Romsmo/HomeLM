@@ -1,0 +1,11 @@
+// Familienkalender (Nextcloud) in openHAB. Gehört zu familienkalender.rules, Anleitung: docs/kalender.md
+Group  Familienkalender                    "Familienkalender"                          <calendar>
+String Familienkalender_Heute              "Termine heute [%s]"                        <calendar> (Familienkalender)
+String Familienkalender_Morgen             "Termine morgen [%s]"                       <calendar> (Familienkalender)
+String Familienkalender_Naechster          "Nächster Termin [%s]"                      <calendar> (Familienkalender)
+DateTime Familienkalender_Naechster_Beginn "Beginn nächster Termin [%1$td.%1$tm. %1$tH:%1$tM]" <time> (Familienkalender)
+String Familienkalender_Status             "Verbindung Familienkalender [%s]"          <network>  (Familienkalender)
+
+// Nur für Cat: Anfrage rein, Antwort raus (Format steht in familienkalender.rules)
+String Familienkalender_Anfrage            "Familienkalender Anfrage" { autoupdate="false" }
+String Familienkalender_Antwort            "Familienkalender Antwort"
