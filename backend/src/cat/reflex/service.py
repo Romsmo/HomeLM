@@ -64,6 +64,14 @@ _RESCAN = re.compile(
     r"^(?:lies|lade) (?:die )?gerate(?:liste)? (?:neu|noch ?mal)(?: ein)?$"
 )
 
+# Hier zählt jedes frei gesagte Wort. Ob es stimmt, merkt die erste Stufe nicht: Das hört sich die
+# gründliche Spracherkennung an.
+_FREE_TEXT = re.compile(
+    r"\b(?:\w*liste[n]?|notiz\w*|notier\w*|merk|merke|erinner\w*|durchsage|sag|sage|spiel|spiele|such|suche|"
+    r"termin|kalender|trag|trage|schreib|schreibe|buchstabier\w*|ubersetz\w*|heisst|nenn|nenne|kaufen|"
+    r"brauchen?|skill|befehl|lern\w*|wetter in|fur den namen|heise)\b"
+)
+
 # Danach kommt noch etwas ("Rollo auf ... fünfzig Prozent"). "an" und "zu" beenden den Befehl.
 _GOES_ON = frozenset(
     "und oder aber mit ohne auf um in im am bei vom von fur ausser der die das den dem "
@@ -251,6 +259,25 @@ class Reflex:
         if " ".join(words) in _SHORT_ORDERS:
             return True
         return self._clear(text, room)
+
+    async def understands(self, text: str, channel: str, room: str | None) -> bool:
+        """Genügt dieser Text der schnellen Spracherkennung? Ja, wenn die erste Stufe ihn sicher
+        versteht und nichts frei Gesprochenes darin steht. Hat keine Wirkung."""
+        if self.complete(text, channel, room):
+            return True
+        state = self._state
+        if not state.quick.enabled or len(text) > MAX_CHARS:
+            return False
+        if self.asking(channel) or state.assistant.asking(channel):
+            return False  # die Antwort auf eine Rückfrage kann alles sein
+        if _FREE_TEXT.search(flat(text)) or is_explicit_request(text):
+            return False
+        text = awning_terms(smalltalk.self_repair(text))
+        if await self._knows(text, room):
+            return True
+        return bool(
+            await split(text, lambda p: self._knows(p, room), lambda t: self._clear(t, room))
+        )
 
     # --- Mehrere Befehle --------------------------------------------------------------------------
 

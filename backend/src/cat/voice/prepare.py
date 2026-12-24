@@ -22,6 +22,7 @@ log = logging.getLogger("cat.voice")
 IDLE_S = 120.0  # so lange muss es still sein
 PAUSE_S = 1.0  # zwischen zwei Sätzen, damit der Server nicht durchgehend rechnet
 EVERY_S = 300.0
+WARM_EVERY_S = 60.0
 MAX_SENTENCES = 600  # je Satz knapp 100 KB auf der Platte
 _COMMANDS = {
     "light": ("on", "off"),
@@ -100,3 +101,21 @@ class Preparer:
             except Exception:
                 log.exception("Vorbereiten der Stimme fehlgeschlagen")
             await asyncio.sleep(EVERY_S)
+
+
+async def keep_warm(state: "AppState") -> None:
+    """Alle Teile der ersten Stufe jede Minute kurz benutzen. Der Arbeitsspeicher des Servers ist
+    knapp: Was Minuten ungenutzt ist, lagert er aus, und der nächste Befehl wartet dann darauf."""
+    while True:
+        await asyncio.sleep(WARM_EVERY_S)
+        engine = state.voice
+        if engine is None or not engine.ready or time.monotonic() - state.last_activity < 20:
+            continue
+        try:
+            for part in (engine.stt, engine.tts):
+                if warm := getattr(part, "keep_warm", None):
+                    await warm()
+            await state.reflex.understands("Mach das Licht im Flur aus", "warm", None)
+            await state.reflex.understands("Wie wird das Wetter morgen", "warm", None)
+        except Exception:
+            log.exception("Warmhalten der Spracherkennung fehlgeschlagen")

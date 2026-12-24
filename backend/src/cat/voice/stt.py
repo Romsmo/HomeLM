@@ -82,7 +82,7 @@ class WhisperStt:
         text = " ".join(seg.text.strip() for seg in segments).strip()
         return "" if _HALLUCINATIONS.match(text) else text
 
-    async def transcribe(self, pcm: bytes, prompt: str = "") -> str:
+    async def transcribe(self, pcm: bytes, prompt: str = "", accept: object = None) -> str:
         if self._model is None:
             raise RuntimeError("Das Erkennungsmodell ist noch nicht geladen")
         return await asyncio.get_running_loop().run_in_executor(

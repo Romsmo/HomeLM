@@ -7,6 +7,7 @@ from pathlib import Path
 
 from cat.config import Settings
 from cat.devices.service import DeviceService
+from cat.voice.fast_stt import CheckedStt, ParakeetStt
 from cat.voice.pipeline import VoiceEngine
 from cat.voice.speaker import SpeakerEncoder, ensure_model
 from cat.voice.stt import WhisperStt
@@ -48,15 +49,23 @@ def build_tts(settings: Settings) -> SupertonicTts | PiperTts:
     )
 
 
+def build_stt(settings: Settings) -> WhisperStt | CheckedStt:
+    whisper = WhisperStt(
+        settings.stt_model,
+        settings.models_dir / "whisper",
+        settings.stt_compute,
+        settings.stt_threads,
+        nice=settings.voice_nice,
+    )
+    if not settings.stt_fast:
+        return whisper
+    fast = ParakeetStt(settings.models_dir, settings.stt_threads, settings.voice_nice)
+    return CheckedStt(fast, whisper)
+
+
 def build_engine(settings: Settings, devices: DeviceService) -> VoiceEngine:
     return VoiceEngine(
-        stt=WhisperStt(
-            settings.stt_model,
-            settings.models_dir / "whisper",
-            settings.stt_compute,
-            settings.stt_threads,
-            nice=settings.voice_nice,
-        ),
+        stt=build_stt(settings),
         tts=build_tts(settings),
         vad_factory=SileroVad,
         vad_config=VadConfig(

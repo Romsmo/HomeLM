@@ -40,7 +40,7 @@ from cat.plugins.manager import PluginManager
 from cat.plugins.registry import PluginServices, build_plugins
 from cat.quick.replies import Workshop
 from cat.state import AppState
-from cat.voice.prepare import Preparer
+from cat.voice.prepare import Preparer, keep_warm
 from cat.voice.setup import build_engine, load_engine
 from cat.ws import endpoint
 from cat.ws import voice as voice_ws
@@ -171,7 +171,7 @@ def _start_voice(state: AppState) -> "asyncio.Task[None] | None":
         await load_engine(state.voice, state.settings)
         if getattr(state.voice, "speaker", None) is not None:
             state.people.encoder = state.voice.speaker
-        await Preparer(state).run()
+        await asyncio.gather(Preparer(state).run(), keep_warm(state))
 
     return asyncio.create_task(start())
 

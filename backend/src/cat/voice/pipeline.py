@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
+from cat.voice.fast_stt import Accept
 from cat.voice.sentences import SentenceChunker
 from cat.voice.vad import Segmenter, SegmentEvent, VadConfig
 from cat.voice.wake import WakeDetector, WakeWindow
@@ -16,7 +17,9 @@ log = logging.getLogger("cat.voice")
 
 
 class Stt(Protocol):
-    async def transcribe(self, pcm: bytes, prompt: str = "") -> str: ...
+    async def transcribe(
+        self, pcm: bytes, prompt: str = "", accept: Accept | None = None
+    ) -> str: ...
 
 
 class Tts(Protocol):
@@ -104,8 +107,10 @@ class VoiceSession:
         wake: WakeDetector | None = None,
         min_speech_s: float | None = None,
         complete: Complete | None = None,
+        accept: Accept | None = None,
     ) -> None:
         self._engine = engine
+        self._understood = accept  # siehe voice/fast_stt.py
         self._complete = complete
         self._handle_text = handle_text
         self._send_json = send_json
@@ -165,6 +170,23 @@ class VoiceSession:
                 task.add_done_callback(self._tasks.discard)
                 return  # alles Weitere gehört schon zur Antwortphase
 
+    async def _transcribe(self, pcm: bytes) -> str:
+        accept = self._accept if self._understood else None
+        return await self._engine.stt.transcribe(pcm, self._engine.prompt(), accept)
+
+    async def _accept(self, text: str) -> bool:
+        """Reicht der Text der schnellen Erkennung? Im Zweifel nicht."""
+        assert self._understood is not None
+        if self._wake is not None and self._window is not None:
+            heard = self._wake.match(text)
+            if heard.woke:
+                text = heard.rest
+                if not text:
+                    return True  # nur "Hey Cat"
+            elif not self._window.is_open:
+                return False  # vielleicht hat sie die Phrase überhört
+        return await self._understood(text)
+
     def _start_guess(self, pcm: bytes) -> None:
         """Die Pause ist noch nicht lang genug, aber meistens ist der Satz zu Ende: schon
         erkennen. Nur, wenn die Spracheinheit gerade frei ist."""
@@ -173,7 +195,7 @@ class VoiceSession:
 
         async def run() -> str:
             async with self._engine.lock:
-                return await self._engine.stt.transcribe(pcm, self._engine.prompt())
+                return await self._transcribe(pcm)
 
         def done(task: asyncio.Task[str]) -> None:
             if not task.cancelled() and task.exception() is None:
@@ -230,7 +252,7 @@ class VoiceSession:
                 if not thinking:
                     await self._state("thinking")
                 if text is None:
-                    text = await self._engine.stt.transcribe(pcm, self._engine.prompt())
+                    text = await self._transcribe(pcm)
                 latency.stt_ms = since()
                 if not text:
                     await self._send_json({"type": "voice.empty"})

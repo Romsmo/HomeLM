@@ -239,6 +239,7 @@ class DeviceLink:
             on_state=on_state,
             min_speech_s=SHORT_SPEECH_S,
             complete=lambda text: state.reflex.complete(text, self._channel, self.device.room),
+            accept=lambda text: state.reflex.understands(text, self._channel, self.device.room),
         )
         try:
             await turn.run(session)

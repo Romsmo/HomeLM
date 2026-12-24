@@ -202,7 +202,7 @@ class FakeStt:
         self.prompts: list[str] = []
         self.model_name = "fake"
 
-    async def transcribe(self, pcm: bytes, prompt: str = "") -> str:
+    async def transcribe(self, pcm: bytes, prompt: str = "", accept: Any = None) -> str:
         self.prompts.append(prompt)
         await asyncio.sleep(0.05)  # unter Windows feuern Timer < 15 ms sofort
         return self.text

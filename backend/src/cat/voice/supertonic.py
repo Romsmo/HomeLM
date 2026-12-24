@@ -1,16 +1,13 @@
 """Sprachausgabe mit Supertonic 3 (docs/voice.md): natürlicher als Piper, ohne Grafikkarte.
 
-Gerechnet wird mit sherpa-onnx und dem verkleinerten Modell (int8). Piper bleibt geladen und
-spricht, wenn Supertonic fehlt oder einen Fehler macht.
+Gerechnet wird mit sherpa-onnx und dem verkleinerten Modell (int8). Piper
+springt ein, wenn Supertonic fehlt oder einen Fehler macht.
 """
 
 import asyncio
 import hashlib
 import logging
 import re
-import shutil
-import tarfile
-import urllib.request
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from cat.voice.audio import float32_to_pcm16, resample
+from cat.voice.models import fetch_model
 from cat.voice.stt import lower_priority
 from cat.voice.tts import PiperTts, speakable
 
@@ -112,30 +110,8 @@ def model_dir(models_dir: Path) -> Path:
 
 
 def ensure_model(models_dir: Path) -> Path:
-    """Das Modell bereitstellen (einmal herunterladen, ca. 130 MB, Prüfsumme kontrollieren)."""
-    target = model_dir(models_dir)
-    if target.is_dir():
-        return target
-    root = target.parent
-    root.mkdir(parents=True, exist_ok=True)
-    log.info("Supertonic: lade das Modell einmalig herunter")
-    archive, unpacked = root / "model.part", root / "unpacked.part"
-    try:
-        digest = hashlib.sha256()
-        with urllib.request.urlopen(MODEL_URL, timeout=60) as resp, archive.open("wb") as out:
-            while block := resp.read(1 << 20):
-                digest.update(block)
-                out.write(block)
-        if digest.hexdigest() != MODEL_SHA256:
-            raise ValueError("Prüfsumme des Modells stimmt nicht")
-        shutil.rmtree(unpacked, ignore_errors=True)
-        with tarfile.open(archive, "r:bz2") as tar:
-            tar.extractall(unpacked, filter="data")
-        (unpacked / MODEL_NAME).rename(target)  # erst jetzt gilt das Modell als vorhanden
-    finally:
-        archive.unlink(missing_ok=True)
-        shutil.rmtree(unpacked, ignore_errors=True)
-    return target
+    """Das Modell bereitstellen (einmal herunterladen, ca. 130 MB)."""
+    return fetch_model(model_dir(models_dir), MODEL_URL, MODEL_SHA256)
 
 
 def _store(target: Path, pcm: bytes) -> None:
@@ -177,6 +153,8 @@ class SupertonicTts:
         self._pool = ThreadPoolExecutor(1, "tts", lower_priority, (nice,))
         self._cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()
         self._cached = 0
+        self._fallback_lock = asyncio.Lock()
+        self._fallback_ready = False
 
     @property
     def voice_name(self) -> str:
@@ -198,11 +176,18 @@ class SupertonicTts:
             raise ValueError("Das Modell liefert keinen Ton")
 
     async def load(self) -> None:
-        await self._fallback.load()
         try:
             await asyncio.get_running_loop().run_in_executor(self._pool, self._load)
         except Exception:
             log.exception("Supertonic konnte nicht geladen werden, Piper spricht")
+            await self._load_fallback()
+
+    async def _load_fallback(self) -> None:
+        """Piper belegt rund 100 MB und wird deshalb erst geladen, wenn er gebraucht wird."""
+        async with self._fallback_lock:
+            if not self._fallback_ready:
+                await self._fallback.load()
+                self._fallback_ready = True
 
     def _render(self, text: str, voice: str) -> bytes:
         import sherpa_onnx as so
@@ -222,8 +207,15 @@ class SupertonicTts:
             if pcm := await self._speak(part) if self._model else b"":
                 yield pcm
                 continue
+            await self._load_fallback()
             async for chunk in self._fallback.synthesize(part):
                 yield resample(chunk, self._fallback.sample_rate, RATE)
+
+    async def keep_warm(self) -> None:
+        """Einmal kurz rechnen, damit der Server das Modell nicht auslagert."""
+        if self._model is not None:
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(self._pool, self._render, "Ja.", self._voice())
 
     # --- Vorbereitete Sätze (voice/prepare.py) ---
 

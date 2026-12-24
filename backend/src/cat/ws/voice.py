@@ -145,6 +145,7 @@ async def voice_endpoint(ws: WebSocket) -> None:
             else None
         ),
         complete=lambda text: state.reflex.complete(text, session.channel, session.room),
+        accept=lambda text: state.reflex.understands(text, session.channel, session.room),
     )
 
     async def drop() -> None:
