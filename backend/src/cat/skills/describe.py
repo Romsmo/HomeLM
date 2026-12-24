@@ -3,6 +3,7 @@
 from cat.devices.commands import describe_command
 from cat.devices.service import DeviceService
 from cat.intents.replies import join_names
+from cat.scripts.service import ScriptLibrary
 from cat.skills.model import (
     WEEKDAYS,
     AssistantStep,
@@ -12,6 +13,7 @@ from cat.skills.model import (
     RepeatStep,
     SayStep,
     SceneStep,
+    ScriptStep,
     SetStep,
     Skill,
     Step,
@@ -32,6 +34,8 @@ _DAY_NAMES = dict(
 )
 _OPS = {"==": "gleich", "!=": "nicht gleich", "<": "unter", "<=": "höchstens", ">": "über",
         ">=": "mindestens"}  # fmt: skip
+_COMMAND_WORDS = {"on": "einschalten", "off": "ausschalten", "up": "hochfahren",
+                  "down": "herunterfahren", "stop": "anhalten"}  # fmt: skip
 _STATE_WORDS = {"on": "an", "off": "aus", "open": "offen", "closed": "zu"}
 
 
@@ -53,10 +57,13 @@ def _spoken(text: str) -> str:
 
 
 class Describer:
-    def __init__(self, devices: DeviceService) -> None:
+    def __init__(self, devices: DeviceService, scripts: ScriptLibrary | None = None) -> None:
         self._devices = devices
+        self.scripts = scripts
 
     def _name(self, device_id: str) -> str:
+        if device_id.startswith("{"):
+            return "das genannte Gerät"
         spec = next((s for s in self._devices.specs if s.id == device_id), None)
         return spec.name if spec else f"{device_id} (gibt es nicht mehr)"
 
@@ -67,6 +74,8 @@ class Describer:
                 specs = [s for i in ids for s in self._devices.specs if s.id == i]
                 names = join_names([self._name(i) for i in ids])
                 if not specs or refs(step.command):
+                    if step.command in _COMMAND_WORDS:
+                        return f"{names} {_COMMAND_WORDS[step.command]}"
                     return f"{names} auf {_spoken(step.command)} stellen"
                 what = describe_command(specs[0], step.command)
                 text = what.replace(f"'{specs[0].name}'", names)
@@ -87,6 +96,11 @@ class Describer:
                 return f"„{_spoken(step.command)}“ ausführen"
             case PythonStep():
                 return step.note or "etwas berechnen"
+            case ScriptStep():
+                script = self.scripts.get(step.script) if self.scripts else None
+                given = ", ".join(f"{k}: {_spoken(v)}" for k, v in step.args.items() if v)
+                name = script.name if script else "(gibt es nicht mehr)"
+                return f"das Skript {name} ausführen" + (f" ({given})" if given else "")
             case WriteStep():
                 return f"mir einen Text ausdenken ({_spoken(step.prompt)})"
             case IfStep():

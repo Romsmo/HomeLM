@@ -129,6 +129,14 @@ FIELDS: tuple[Field, ...] = (
         pattern=r"[a-z]{2}_[A-Z]{2}-[a-z0-9_]+-(x_low|low|medium|high)",
     ),
     Field(
+        "quick",
+        "Antworten",
+        "Quick-Response",
+        "Feste Sätze und Gerätebefehle beantwortet Cat sofort, ohne auf die KI zu warten.",
+        "bool",
+        live=True,
+    ),
+    Field(
         "filler",
         "Antworten",
         "Füllsätze beim Nachdenken",

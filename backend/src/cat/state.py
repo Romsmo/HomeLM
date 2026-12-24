@@ -29,8 +29,12 @@ from cat.people.service import PeopleService
 from cat.people.store import PeopleStore, Person
 from cat.plugins.manager import PluginManager
 from cat.plugins.pending import PendingPlugins
+from cat.quick.coach import Coach
+from cat.quick.service import QuickService
+from cat.quick.store import QuickStore
 from cat.sandbox.client import SandboxClient
 from cat.satellites import SatelliteRegistry
+from cat.scripts.service import ScriptLibrary
 from cat.settings_store import SettingsStore
 from cat.skills.service import SkillService
 from cat.skills.store import SkillStore
@@ -125,6 +129,19 @@ class AppState:
             self._claude_working,
             enabled=settings.skills,
         )
+        self.scripts = ScriptLibrary(
+            settings.scripts_file, self.sandbox if settings.sandbox else None
+        )
+        self.skills.use_scripts(self.scripts)
+        self.quick = QuickService(
+            QuickStore(settings.quick_file),
+            self.devices,
+            self.skills,
+            self.scripts,
+            self.audit,
+            lambda: settings.quick,
+        )
+        self.coach = Coach(self.quick, self.skills.catalog_text, self.audit, self._claude_working)
         self.esphome: EsphomeHub | None = None  # von main.create_app gesetzt
         self.assistant = AssistantService(self)
         self.skills.use_assistant(self.assistant.command, self.assistant.check)

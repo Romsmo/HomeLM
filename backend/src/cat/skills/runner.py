@@ -11,7 +11,9 @@ from cat.devices.commands import DeviceError, normalize_command
 from cat.devices.service import DeviceService
 from cat.intents.scenes import SceneService
 from cat.sandbox.client import SandboxClient, SandboxError
-from cat.skills.check import SkillError
+from cat.scripts.model import ScriptError
+from cat.scripts.service import ScriptLibrary
+from cat.skills.check import SkillError, device_slot
 from cat.skills.model import (
     AssistantStep,
     GetStep,
@@ -20,6 +22,7 @@ from cat.skills.model import (
     RepeatStep,
     SayStep,
     SceneStep,
+    ScriptStep,
     SetStep,
     Step,
     WaitStep,
@@ -49,6 +52,8 @@ class Run:
     problems: list[str] = field(default_factory=list)
     actions: int = 0
     room: str | None = None
+    # Geräte aus dem Satz: Platzhalter -> ids (Quick-Response mit {geraet})
+    devices: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -62,6 +67,7 @@ class Runner:
     assistant: Callable[[str, str | None], Awaitable[str | None]] | None = None
     # Probe desselben Befehls ohne Wirkung: was dagegen spricht, sonst None.
     check_assistant: Callable[[str], Awaitable[str | None]] | None = None
+    scripts: ScriptLibrary | None = None
     now: Callable[[], datetime] = lambda: datetime.now().astimezone()
 
     async def run(self, steps: list[Step], run: Run) -> None:
@@ -94,6 +100,8 @@ class Runner:
                 await self._assist(step, run)
             case PythonStep():
                 run.values[step.into] = await self._python(step, run)
+            case ScriptStep():
+                await self._script(step, run)
             case WriteStep():
                 if run.dry:
                     run.values[step.into] = "(Text)"
@@ -114,13 +122,23 @@ class Runner:
             # wenn die Bedingung einmal zutrifft. Seine Texte zählen nicht.
             async def silent(_: str) -> None: ...
 
-            shadow = Run(silent, run.pause, dict(run.values), True, run.problems, run.actions)
+            shadow = Run(
+                silent,
+                run.pause,
+                dict(run.values),
+                True,
+                run.problems,
+                run.actions,
+                run.room,
+                run.devices,
+            )
             await self.run(other, shadow)
         await self.run(taken, run)
 
     async def _set(self, step: SetStep, run: Run) -> None:
         command = fill(step.command, run.values)
-        ids = [step.device] if isinstance(step.device, str) else step.device
+        names = [step.device] if isinstance(step.device, str) else step.device
+        ids = [i for n in names for i in self._ids(n, run)]
         for device_id in ids:
             spec = next((s for s in self.devices.specs if s.id == device_id), None)
             if spec is None:
@@ -139,8 +157,17 @@ class Runner:
                     raise SkillError(str(exc)) from exc
                 run.problems.append(str(exc))
 
+    @staticmethod
+    def _ids(name: str, run: Run) -> list[str]:
+        slot = device_slot(name)
+        return run.devices.get(slot, []) if slot else [name]
+
     async def _get(self, step: GetStep, run: Run) -> None:
-        spec = next((s for s in self.devices.specs if s.id == step.device), None)
+        ids = self._ids(step.device, run)
+        if run.dry and not ids:  # {geraet}: Welches, steht erst im Satz des Nutzers
+            run.values[step.into] = "an"
+            return
+        spec = next((s for s in self.devices.specs if s.id in ids), None)
         if spec is None:
             raise SkillError(f"Das Gerät {step.device} gibt es nicht mehr.")
         # Nicht get_state(): "mach es wieder aus" soll nie ein nur abgelesenes Gerät meinen.
@@ -176,6 +203,20 @@ class Runner:
             run.problems.append(f"„{command}“ habe ich nicht verstanden.")
         else:
             await run.say(reply)
+
+    async def _script(self, step: ScriptStep, run: Run) -> None:
+        script = self.scripts.get(step.script) if self.scripts else None
+        if self.scripts is None or script is None:
+            raise SkillError("Das Python-Skript gibt es nicht mehr.")
+        args = {name: fill(value, run.values) for name, value in step.args.items()}
+        try:
+            result = await self.scripts.run(script.code, args)
+        except ScriptError as exc:
+            log.info("Skript %s: %s", script.name, exc)
+            raise SkillError(f"Skript „{script.name}“: {exc}") from exc
+        run.values[step.into] = result.text
+        for name, value in result.fields.items():
+            run.values[f"{step.into}_{name}"] = value
 
     async def _python(self, step: PythonStep, run: Run) -> str:
         if self.sandbox is None:

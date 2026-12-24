@@ -143,6 +143,17 @@ class Settings(BaseSettings):
 
     skills: bool = True  # mündlich beschriebene Skills (skills/, docs/skills.md)
 
+    # Erste Stufe vor dem lokalen Modell: feste Sätze und Gerätebefehle (quick/, docs/quick.md)
+    quick: bool = True
+
+    @property
+    def quick_file(self) -> Path:
+        return self.data_dir / "quick.json"
+
+    @property
+    def scripts_file(self) -> Path:
+        return self.data_dir / "scripts.json"
+
     @property
     def skills_file(self) -> Path:
         return self.data_dir / "skills.json"

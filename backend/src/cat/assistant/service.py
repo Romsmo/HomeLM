@@ -224,6 +224,11 @@ class AssistantService:
             return await self._finish(text, Done("Okay.", "ring_stop"))
         return None
 
+    def asking(self, channel: str) -> bool:
+        """Wartet hier noch eine Rückfrage auf Antwort?"""
+        asked = self._asked.get(channel)
+        return asked is not None and asked[0] > time.monotonic()
+
     async def intercept(self, text: str, channel: str, room: str | None) -> str | None:
         """Die Antwort, wenn der Satz eine Alltagsfunktion meint, sonst None."""
         self._current = (channel, room)
@@ -411,7 +416,9 @@ class AssistantService:
             return done
         if _BRIEFING.match(plain):
             return Done(await self.briefing(), "briefing")
-        if when := weather_talk.asks_weather(turn.text, now):
+        quick_on = self._state.quick.on
+        when = weather_talk.asks_weather(turn.text, now) if quick_on("wetter") else None
+        if when:
             if data := await self._weather():
                 return Done(weather_talk.answer(turn.text, when, data, now), "weather")
             return None
@@ -420,7 +427,7 @@ class AssistantService:
                 hint = "Nachrichten sind ausgeschaltet. Einschalten geht mit CAT_NEWS=true in der .env."
                 return Done(hint, "news")
             return Done(await self.news.answer(), "news")
-        if reply := quick.answer(turn.text, now):
+        if quick_on("auskunft") and (reply := quick.answer(turn.text, now)):
             return Done(reply, "quick")
         return None
 
