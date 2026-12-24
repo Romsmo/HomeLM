@@ -67,6 +67,10 @@ Ausschalten: `CAT_CLAUDE_SUPERVISE=false` (dann antwortet Claude nur mit Text). 
 
 Für Skills, die das lokale Modell nicht schafft, liefert Claude einen Plan als JSON (`docs/skills.md`). Cat prüft ihn, spielt ihn zur Probe durch und speichert ihn erst nach dem Ja des Nutzers. Das zählt als eine Frage im Tageslimit.
 
+## Fehlerhilfe
+
+In der Verwaltung sucht Claude mit dir Fehler von Cat: `docs/doctor.md`. Dafür liest es auch Log und Protokoll. Eine Nachricht zählt als eine Frage im Tageslimit.
+
 ## Schutz und Grenzen
 
 - **Tageslimit** `CAT_CLAUDE_DAILY_LIMIT` (Standard 25 Fragen pro Tag, `0` = Claude aus). Der Zähler steht in `data/claude-usage.json` und überlebt Neustarts.

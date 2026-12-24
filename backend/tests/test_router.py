@@ -25,7 +25,7 @@ class FakeClaude:
         self.prompts: list[str] = []
         self.systems: list[str] = []
 
-    async def ask(self, prompt: str, system: str) -> ClaudeResult:
+    async def ask(self, prompt: str, system: str, memory: bool = True) -> ClaudeResult:
         self.prompts.append(prompt)
         self.systems.append(system)
         return self._results.pop(0)

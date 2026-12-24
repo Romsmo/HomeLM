@@ -117,6 +117,7 @@ docs/            # cat-plan.md, phase-prompts.md, PROGRESS.md, server-inventory.
 ## 9. Sicherheitsregeln für Cat selbst (verbindlich)
 
 - **Verwaltung** (`docs/admin.md`): Änderungen aus der Oberfläche liegen in `data/config/overrides.json` und `settings.json` (gilt vor `.env`). Sie dürfen Cat nur vorsichtiger machen, Lockern der Gerätesteuerung verlangt das Passwort, Geheimnisse und Netzwerk bleiben in der `.env`.
+- **Fehlerhilfe** (`docs/doctor.md`): Claude liest nur und schlägt vor. Neue Reparaturen kommen in `doctor/fixes.py`, laufen erst nach "Übernehmen", schalten keine Geräte und lockern nichts. Alles, was Claude liest, geht durch `doctor/redact.py` (außer Cats Quelltext).
 - **Keine Secrets im Code oder Repo.** Nur `.env` (gitignored) plus `.env.example` ohne echte Werte. Secrets nie loggen.
 - **Gerätesteuerung** nur über Allowlist. Risikostufen `low`, `medium`, `high`. Bei `high` (Türen, Schlösser, Garage) ist eine ausdrückliche Bestätigung Pflicht (UI oder Sprache), **im Backend erzwungen**, nicht nur im Prompt.
 - **Alltagsfunktionen** (`docs/assistant.md`, Paket `assistant/`): Timer, Wecker, Listen, Durchsagen, Uhrzeit und Ähnliches laufen fest vor dem Modell, weil Zeiten exakt sein müssen. Im Zweifel gibt `intercept` None zurück. Aus einem Gespräch heraus nie auf eine Durchsage warten (die Sprachausgabe ist belegt), immer `state.announce(text, raum)`.

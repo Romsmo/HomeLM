@@ -12,6 +12,7 @@ import {
   mdiRobot,
   mdiScriptTextOutline,
   mdiSchool,
+  mdiStethoscope,
   mdiTextBoxOutline,
   mdiViewDashboard,
 } from "@mdi/js";
@@ -24,6 +25,7 @@ import { AdminContext, type AdminData, message } from "./data";
 import { count } from "./format";
 import Automations from "./pages/Automations";
 import Devices from "./pages/Devices";
+import Doctor from "./pages/Doctor";
 import Home from "./pages/Home";
 import Learned from "./pages/Learned";
 import Logbook from "./pages/Logbook";
@@ -64,6 +66,7 @@ const NAV: { title: string | null; items: { page: Page; label: string; icon: str
   {
     title: "Diagnose",
     items: [
+      { page: "fehlerhilfe", label: "Fehlerhilfe", icon: mdiStethoscope },
       { page: "protokoll", label: "Protokoll", icon: mdiTextBoxOutline },
       { page: "system", label: "System", icon: mdiHeartPulse },
     ],
@@ -82,6 +85,7 @@ const VIEWS: Record<Page, (props: { query: URLSearchParams }) => React.ReactNode
   satelliten: Satellites,
   gelerntes: Learned,
   einstellungen: SettingsPage,
+  fehlerhilfe: Doctor,
   protokoll: Logbook,
   system: System,
 };

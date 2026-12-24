@@ -877,3 +877,20 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - **Nicht geprüft:** Klang am Echo Dot, Tempo während das lokale Modell rechnet.
 
 **Rollback:** In der Verwaltung "Piper" wählen und Cat neu starten. Vor einer älteren Version die Einstellungen "Sprachausgabe" und "Supertonic-Stimme" zurücksetzen: Sie kennt die beiden in `settings.json` nicht und schaltet dann die Gerätesteuerung auf "nur lesen".
+
+## Phase 40: Fehlerhilfe mit Claude (2026-12-24)
+
+**Auftrag:** "bau [...] noch einen claude chat in die verwaltung von cat ein, womit man fehler beheben kann". Gelesen als: Claude findet die Ursache selbst und repariert, was sich in Cat einstellen lässt, nach Bestätigung.
+
+**Gebaut:** Paket `doctor/`, Seite "Fehlerhilfe", Log-Datei `data/cat.log`. Beschreibung: `docs/doctor.md`. Der Chat der Quick-Responses und dieser teilen sich `claude/chat.py` und `ClaudeChat.tsx`.
+
+**Entscheidungen**
+- Claude bekommt keine Shell und keinen Zugriff auf den Server. Es bittet Cat um Einblicke, und Cat hat eine feste Liste von Reparaturen.
+- Programmfehler behebt es nicht selbst, sondern schreibt einen Bericht. Auf dem Server läuft nur, was der Nutzer freigibt.
+- Kein neuer Container und keine Änderung an der Brücke.
+
+**Abnahme**
+- Automatische Tests grün. Im Browser am PC- und Handyformat mit nachgestellter Brücke: fragen, nachsehen, übernehmen, Bericht.
+- **Nicht geprüft:** echtes Claude, Betrieb auf dem Server.
+
+**Rollback:** Älteres Image starten. `data/cat.log` und `data/doctor-chat.json` stören es nicht.

@@ -11,6 +11,7 @@ from cat import (
     __version__,
     api_admin,
     api_assistant,
+    api_doctor,
     api_esphome,
     api_files,
     api_fillers,
@@ -27,6 +28,7 @@ from cat import (
 )
 from cat.agent.responder import build_local_provider, build_responder
 from cat.config import Settings, get_settings
+from cat.doctor.logfile import attach
 from cat.esphome.hub import EsphomeHub
 from cat.intents.fillers import FillerWorkshop
 from cat.lan import LanOnlyMiddleware, LanPolicy, split_list
@@ -219,6 +221,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        detach_log = attach(settings.log_file)
         lan_task = (
             asyncio.create_task(lan_policy.run()) if lan_policy and lan_policy.hosts else None
         )
@@ -254,12 +257,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if reflect_task:
                 reflect_task.cancel()
             await state.coach.stop()
+            await state.doctor.stop()
             await state.skills.stop()
             if hub:
                 await hub.stop()
             await state.music.stop()
             await state.assistant.stop()
             await plugins.stop()
+            detach_log()
 
     app = FastAPI(title="Cat", version=__version__, lifespan=lifespan)
     app.state.cat = state
@@ -284,6 +289,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_esphome.router)
     app.include_router(api_files.router)
     app.include_router(api_assistant.router)
+    app.include_router(api_doctor.router)
     app.include_router(api_learned.router)
     app.include_router(api_fillers.router)
     app.include_router(api_memory.router)

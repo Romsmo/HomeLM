@@ -7,13 +7,13 @@ from pydantic import BaseModel, Field
 
 from cat.api_learned import _same_origin, _state
 from cat.auth import require_auth
-from cat.intents import smalltalk
-from cat.quick.coach import Message, Proposal
+from cat.claude.chat import Message
+from cat.quick.coach import Proposal
 from cat.quick.model import Draft, Entry, Reply
 from cat.quick.patterns import Match
+from cat.quick.stage import who_answers
 from cat.scripts.model import ScriptError
 from cat.skills.check import SkillError
-from cat.skills.speech import match_start
 from cat.state import AppState
 
 router = APIRouter(dependencies=[Depends(require_auth)])
@@ -99,29 +99,7 @@ async def drop_variant(body: Variant, request: Request) -> dict[str, bool]:
 async def test_sentence(body: Sentence, request: Request) -> dict[str, str]:
     """Wer würde diesen Satz beantworten? Führt nichts aus."""
     _same_origin(request)
-    state = _state(request)
-    text = body.text.strip()
-    active = [s for s in state.skills.store.all() if s.status == "active"]
-    if state.skills.enabled and (skill := match_start(text, active)):
-        return {"stage": "quick", "by": f"Skill „{skill[0].name}“", "detail": ""}
-    if state.quick.enabled and (found := state.quick.find(text)):
-        entry, got = found
-        values = ", ".join(f"{k} = {v}" for k, v in got.values.items())
-        return {"stage": "quick", "by": f"Eigener Eintrag „{entry.name}“", "detail": values}
-    if state.settings.assistant and await state.assistant.check(text) is None:
-        return {"stage": "quick", "by": "Eingebaute Alltagsfunktion", "detail": ""}
-    if plan := state.quick.preview_house(text):
-        return {"stage": "quick", "by": plan[0], "detail": plan[1]}
-    if state.learner.enabled and state.learner.match(text) is not None:
-        return {"stage": "quick", "by": "Gelernter Kurzbefehl", "detail": ""}
-    if state.quick.on("smalltalk") and smalltalk.answer(text) is not None:
-        return {"stage": "quick", "by": "Danke, Hallo und Ähnliches", "detail": ""}
-    return {
-        "stage": "ki",
-        "by": "Die KI",
-        "detail": "Keine Quick-Response passt genau. Das lokale Modell antwortet, bei schweren "
-        "Fragen Claude.",
-    }
+    return await who_answers(_state(request), body.text)
 
 
 @router.put("/api/quick/{entry_id}")
@@ -192,7 +170,7 @@ def _proposal(state: AppState, proposal: Proposal) -> dict[str, Any]:
     }
 
 
-def _message(state: AppState, message: Message) -> dict[str, Any]:
+def _message(state: AppState, message: Message[Proposal]) -> dict[str, Any]:
     return {
         "id": message.id,
         "role": message.role,

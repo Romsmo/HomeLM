@@ -14,6 +14,7 @@ from cat.devices.allowlist import load_allowlist
 from cat.devices.confirm import ConfirmManager
 from cat.devices.overrides import DeviceOverrides
 from cat.devices.service import DeviceService
+from cat.doctor.service import Doctor
 from cat.files import Inbox
 from cat.intents.fillers import FillerBank
 from cat.intents.learned import Learner
@@ -166,6 +167,7 @@ class AppState:
             on_new=self._person_created,
             on_forget=self._person_forgotten,
         )
+        self.doctor = Doctor(self, self._claude_working)  # Fehlerhilfe in der Verwaltung
         self.last_activity = 0.0  # time.monotonic() der letzten Nutzeraktivität
         self.activity_gen = 0  # zählt Aktivität: Hintergrundaufgaben brechen dann ab
         self.learner = Learner(

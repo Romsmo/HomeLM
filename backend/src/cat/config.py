@@ -157,6 +157,14 @@ class Settings(BaseSettings):
     quick: bool = True
 
     @property
+    def log_file(self) -> Path:
+        return self.data_dir / "cat.log"
+
+    @property
+    def doctor_file(self) -> Path:
+        return self.data_dir / "doctor-chat.json"
+
+    @property
     def quick_file(self) -> Path:
         return self.data_dir / "quick.json"
 

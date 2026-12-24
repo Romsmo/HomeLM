@@ -19,6 +19,7 @@ Solange die Verwaltung offen ist, hört das Mikrofon im Browser nicht zu. Satell
 | Satelliten | Raspberry Pis und Echo Dots anlegen, umziehen, Durchsage sprechen, Zugang erneuern, entfernen |
 | Gelerntes | Kurzbefehle, die Cat gelernt hat |
 | Einstellungen | Gerätesteuerung, Sprache, Antworten, Claude, Lernen und Gedächtnis |
+| Fehlerhilfe | Chat mit Claude, der Ursachen sucht und Reparaturen vorschlägt (`docs/doctor.md`) |
 | Protokoll | was Cat ausgeführt hat und was hier geändert wurde |
 | System | Zustand der Dienste, gesetzte Geheimnisse (nur ja oder nein), Neustart |
 

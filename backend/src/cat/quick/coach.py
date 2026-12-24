@@ -6,20 +6,17 @@ Gespeichert wird erst, wenn der Nutzer den Vorschlag übernimmt. Eine Nachricht 
 im Tageslimit.
 """
 
-import asyncio
 import json
 import logging
-import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import ValidationError
 
 from cat.audit import AuditLog
-from cat.claude.bridge import ClaudeBridge
-from cat.claude.budget import ClaudeBudget
+from cat.claude.chat import ClaudeChat, Message, Status
 from cat.intents.text import fold
 from cat.quick.model import Draft, Entry
 from cat.quick.prompts import COACH_SYSTEM
@@ -32,8 +29,6 @@ from cat.skills.check import SkillError
 log = logging.getLogger("cat.quick")
 
 ROUNDS = 3
-HISTORY = 12
-MAX_MESSAGE = 4000
 KNOWN_CHARS = 10_000  # so viel Platz bekommen Einträge und Skripte im Prompt je
 MAX_ITEMS = 10
 
@@ -44,24 +39,17 @@ class Proposal:
     scripts: list[Script] = field(default_factory=list)
     delete: list[Entry] = field(default_factory=list)
     trials: dict[str, str] = field(default_factory=dict)  # Name -> Ergebnis des Probelaufs
-    status: Literal["open", "accepted", "rejected"] = "open"
+    status: Status = "open"
 
     @property
     def empty(self) -> bool:
         return not (self.entries or self.scripts or self.delete)
 
 
-@dataclass
-class Message:
-    role: Literal["user", "claude", "error"]
-    text: str
-    proposal: Proposal | None = None
-    raw: str = ""  # Claudes JSON, damit es sich im nächsten Prompt darauf beziehen kann
-    id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
-    ts: float = field(default_factory=time.time)
+class Coach(ClaudeChat[Proposal]):
+    error = SkillError
+    audit_tool = "quick_chat"
 
-
-class Coach:
     def __init__(
         self,
         quick: QuickService,
@@ -69,65 +57,11 @@ class Coach:
         audit: AuditLog,
         on_claude: Callable[[bool], Awaitable[None]],
     ) -> None:
+        super().__init__(audit, on_claude)
         self._quick = quick
         self._catalog = catalog
-        self._audit = audit
-        self._on_claude = on_claude
-        self.claude: tuple[ClaudeBridge, ClaudeBudget] | None = None
-        self.messages: list[Message] = []
-        self._task: asyncio.Task[None] | None = None
 
-    @property
-    def busy(self) -> bool:
-        return self._task is not None and not self._task.done()
-
-    def unavailable(self) -> str | None:
-        """Warum gerade kein Chat möglich ist, sonst None."""
-        if self.claude is None:
-            return "Claude ist nicht eingerichtet (docs/claude.md)."
-        return self.claude[1].blocked()
-
-    def send(self, text: str) -> None:
-        """Nimmt eine Nachricht an, die Antwort kommt im Hintergrund. Wirft SkillError."""
-        if self.busy:
-            raise SkillError("Claude antwortet noch auf die letzte Nachricht.")
-        if reason := self.unavailable():
-            raise SkillError(reason)
-        for message in self.messages:  # überholt: Es gilt der nächste Vorschlag
-            if message.proposal and message.proposal.status == "open":
-                message.proposal.status = "rejected"
-        self.messages.append(Message("user", text.strip()[:MAX_MESSAGE]))
-        self._task = asyncio.create_task(self._run())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            await asyncio.gather(self._task, return_exceptions=True)
-
-    async def clear(self) -> None:
-        await self.stop()
-        self.messages = []
-
-    async def _run(self) -> None:
-        await self._on_claude(True)
-        try:
-            answer = await self._ask()
-        except Exception:
-            log.exception("Der Chat zu Quick-Responses ist fehlgeschlagen")
-            answer = Message("error", "Dabei ist intern etwas schiefgegangen. Details im Log.")
-        finally:
-            await self._on_claude(False)
-        self.messages.append(answer)
-        self.messages = self.messages[-60:]
-        await self._audit.record(
-            "quick_chat",
-            {"question": self.messages[-2].text[:500] if len(self.messages) > 1 else ""},
-            answer.text[:500],
-            ok=answer.role != "error",
-            source="ui",
-        )
-
-    async def _ask(self) -> Message:
+    async def _ask(self) -> Message[Proposal]:
         assert self.claude is not None
         bridge, budget = self.claude
         base = self._prompt()
@@ -168,22 +102,11 @@ class Coach:
     # --- Prompt -----------------------------------------------------------------------------------
 
     def _prompt(self) -> str:
-        talk = []
-        for message in self.messages[-HISTORY:]:
-            if message.role == "error":
-                continue
-            who = "Nutzer" if message.role == "user" else "Du"
-            talk.append(f"{who}: {message.raw or message.text}")
-            if message.proposal and message.proposal.status != "open":
-                done = "übernommen" if message.proposal.status == "accepted" else "nicht übernommen"
-                talk.append(f"(Der Nutzer hat den Vorschlag {done}.)")
-        while len(talk) > 1 and sum(map(len, talk)) > 14_000:
-            talk.pop(0)
         parts = (
             self._catalog()[:10_000],
             "Vorhandene Quick-Responses:\n" + (self._entries() or "keine"),
             "Vorhandene Skripte:\n" + (self._scripts() or "keine"),
-            "Gespräch:\n" + "\n".join(talk),
+            "Gespräch:\n" + self._talk(),
         )
         return "\n\n".join(p for p in parts if p)
 
@@ -264,12 +187,6 @@ class Coach:
 
     # --- Übernehmen -------------------------------------------------------------------------------
 
-    def _open(self, message_id: str) -> Proposal:
-        found = next((m for m in self.messages if m.id == message_id and m.proposal), None)
-        if found is None or found.proposal is None or found.proposal.status != "open":
-            raise SkillError("Diesen Vorschlag gibt es nicht mehr.")
-        return found.proposal
-
     async def accept(self, message_id: str) -> list[str]:
         """Speichert den Vorschlag. Gibt die Namen zurück."""
         proposal = self._open(message_id)
@@ -294,9 +211,6 @@ class Coach:
             names.append(saved.name)
         proposal.status = "accepted"
         return names
-
-    def reject(self, message_id: str) -> None:
-        self._open(message_id).status = "rejected"
 
 
 def _rows(data: dict[str, Any], key: str) -> list[dict[str, Any]]:

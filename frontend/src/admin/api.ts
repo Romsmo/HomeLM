@@ -142,13 +142,39 @@ export interface QuickProposal {
   delete: string[];
 }
 
-export interface QuickChat {
+export interface ChatMessage {
+  id: string;
+  role: "user" | "claude" | "error";
+  text: string;
+}
+
+/** Ein Chat mit Claude in der Verwaltung. */
+export interface ChatBase<M extends ChatMessage> {
   busy: boolean;
   /** Warum Claude gerade nicht gefragt werden kann, sonst null. */
   blocked: string | null;
   used: number;
   limit: number;
-  messages: { id: string; role: "user" | "claude" | "error"; text: string; proposal: QuickProposal | null }[];
+  messages: M[];
+}
+
+export type QuickChat = ChatBase<ChatMessage & { proposal: QuickProposal | null }>;
+
+export interface DoctorMessage extends ChatMessage {
+  /** Was Claude sich für die Antwort angesehen hat. */
+  looked: string[];
+  /** Fehlerbericht zum Weitergeben, sonst leer. */
+  report: string;
+  proposal: {
+    status: "open" | "accepted" | "rejected";
+    steps: string[];
+    results: { ok: boolean; text: string }[];
+  } | null;
+}
+
+export interface DoctorChat extends ChatBase<DoctorMessage> {
+  /** Was gerade passiert, leer wenn nichts läuft. */
+  activity: string;
 }
 
 export interface ScriptParam {
@@ -279,6 +305,11 @@ export const api = {
   clearQuickChat: () => call<QuickChat>("DELETE", "/api/quick-chat"),
   decideQuickChat: (id: string, verdict: "accept" | "reject") =>
     call<QuickChat>("POST", `/api/quick-chat/${seg(id)}/${verdict}`),
+  doctorChat: () => call<DoctorChat>("GET", "/api/doctor"),
+  sendDoctorChat: (text: string) => call<DoctorChat>("POST", "/api/doctor", { text }),
+  clearDoctorChat: () => call<DoctorChat>("DELETE", "/api/doctor"),
+  decideDoctorChat: (id: string, verdict: "accept" | "reject") =>
+    call<DoctorChat>("POST", `/api/doctor/${seg(id)}/${verdict}`),
   scripts: () => call<{ scripts: ScriptRow[]; sandbox: boolean }>("GET", "/api/scripts"),
   createScript: (body: ScriptEdit) => call<ScriptRow>("POST", "/api/scripts", body),
   saveScript: (id: string, body: ScriptEdit) => call<ScriptRow>("PUT", `/api/scripts/${seg(id)}`, body),

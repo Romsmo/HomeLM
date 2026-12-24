@@ -18,6 +18,7 @@ export const PAGES = [
   "satelliten",
   "gelerntes",
   "einstellungen",
+  "fehlerhilfe",
   "protokoll",
   "system",
 ] as const;

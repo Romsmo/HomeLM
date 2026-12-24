@@ -56,6 +56,7 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 "src/cat/assistant/*" = ["E501"]
 "src/cat/skills/prompts.py" = ["E501"]
 "src/cat/quick/prompts.py" = ["E501"]
+"src/cat/doctor/prompts.py" = ["E501"]
 # Testdaten (YAML-Zeilen) dürfen lang sein.
 "tests/*" = ["E501"]
 "src/cat/music/words.py" = ["E501"]

@@ -7,33 +7,32 @@ im Audit-Log. An openHAB ändert die Verwaltung nichts: Namen, Räume und Sperre
 
 import asyncio
 import json
-import os
 import re
-import signal
-import threading
 import time
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from cat import __version__
+from cat.admin_ops import (
+    apply_live,
+    name_clash,
+    overview_of,
+    restart_available,
+    restart_soon,
+)
 from cat.agent.tools import ToolError
+from cat.audit import read_tail
 from cat.auth import require_auth
 from cat.devices.commands import DeviceError, is_controllable
 from cat.devices.models import DeviceSpec
 from cat.devices.overrides import DeviceOverride
 from cat.esphome.hub import EsphomeHub
 from cat.plugins.openhab.automations import parse_rules
-from cat.plugins.registry import AVAILABLE
 from cat.satellites import KINDS, Satellite
 from cat.settings_store import check
 from cat.state import AppState
-
-AUDIT_TAIL = 1024 * 1024  # so viel vom Ende des Protokolls wird gelesen
-RESTART_GRACE_S = 20.0
 
 
 def _same_origin(request: Request) -> None:
@@ -59,72 +58,9 @@ class _Body(BaseModel):
 # --- Übersicht ---
 
 
-def restart_available() -> bool:
-    """Nur im Container startet Docker Cat nach dem Beenden wieder (restart: unless-stopped)."""
-    return Path("/.dockerenv").exists()
-
-
-def _plugins(state: AppState) -> list[dict[str, Any]]:
-    enabled = state.settings.enabled_plugins
-    return [
-        {
-            "name": name,
-            "enabled": name in enabled,
-            "running": bool(state.plugins and state.plugins.running(name)),
-        }
-        for name in [*AVAILABLE, *(n for n in enabled if n not in AVAILABLE)]
-    ]
-
-
 @router.get("/admin/overview")
 async def overview(request: Request) -> dict[str, Any]:
-    state = _state(request)
-    s = state.settings
-    voice = state.voice
-    budget = getattr(state.responder, "budget", None)
-    specs = state.devices.specs
-    problems = [
-        *state.devices.errors,
-        *(e for e in (state.settings_store.error, state.satellites.error) if e),
-    ]
-    return {
-        "version": __version__,
-        "started_at": state.started_at,
-        "problems": problems,
-        "devices": {
-            "control": state.devices.control,
-            "total": len(specs),
-            "listed": sum(1 for d in specs if d.listed),
-            "offline": sum(1 for d in specs if d.listed and state.devices.is_offline(d.id)),
-            "backends": state.devices.backends,
-        },
-        "voice": {
-            "enabled": voice is not None,
-            "ready": bool(voice and voice.ready),
-            "error": voice.error if voice else None,
-        },
-        "model": {"name": state.provider_state.name, "offline": state.provider_state.offline},
-        "claude": {
-            "enabled": budget is not None,
-            "used": budget.used_today if budget else 0,
-            "limit": budget.limit if budget else s.claude_daily_limit,
-            "blocked": budget.blocked() if budget else None,
-        },
-        "plugins": _plugins(state),
-        "pending_plugins": state.pending_plugins.list(),
-        # Nur ob etwas gesetzt ist, nie der Wert.
-        "secrets": [
-            {"name": "CAT_PASSWORD", "set": s.password is not None},
-            {"name": "CAT_SESSION_SECRET", "set": bool(s.session_secret)},
-            {"name": "CAT_OPENHAB_TOKEN", "set": bool(s.openhab_token)},
-            {"name": "CAT_HA_TOKEN", "set": bool(s.ha_token)},
-        ],
-        "lan_only": s.lan_only,
-        "restart": {
-            "available": restart_available(),
-            "pending": len(state.settings_store.pending()),
-        },
-    }
+    return overview_of(_state(request))
 
 
 @router.post("/admin/restart")
@@ -132,12 +68,7 @@ async def restart(request: Request) -> dict[str, bool]:
     if not restart_available():
         raise HTTPException(409, "Cat läuft nicht im Container. Bitte von Hand neu starten.")
     await _state(request).audit.record("restart", {}, "Neustart angefordert", source="ui")
-    # Erst antworten, dann beenden. Hängt etwas beim Herunterfahren, beendet der Wecker hart:
-    # Docker startet nur neu, was wirklich beendet ist.
-    asyncio.get_running_loop().call_later(0.5, os.kill, os.getpid(), signal.SIGTERM)
-    alarm = threading.Timer(RESTART_GRACE_S, os._exit, args=(0,))
-    alarm.daemon = True
-    alarm.start()
+    restart_soon()
     return {"ok": True}
 
 
@@ -185,17 +116,8 @@ async def edit_device(device_id: str, body: DeviceOverride, request: Request) ->
     """Ersetzt die Anpassungen eines Geräts. Ein leerer Eintrag stellt das Original wieder her."""
     state = _state(request)
     spec = _device(state, device_id)
-    base = state.devices.base(device_id) or spec
-    if body.name:
-        # Zwei gleiche Namen im selben Raum könnte Cat bei einem Befehl nicht unterscheiden.
-        target = (body.room or state.devices.room_of(base)).lower()
-        for other in state.devices.specs:
-            if (
-                other.id != device_id
-                and other.name.lower() == body.name.lower()
-                and other.room.lower() == target
-            ):
-                raise HTTPException(409, f"Im Raum „{other.room}“ heißt schon ein Gerät so.")
+    if clash := name_clash(state, spec, body):
+        raise HTTPException(409, clash)
     try:
         await state.devices.set_override(device_id, body)
     except (ValueError, OSError) as exc:
@@ -454,22 +376,6 @@ def _check_password(state: AppState, password: str | None, request: Request) -> 
     state.auth.limiter.reset(key)
 
 
-async def _apply_live(state: AppState, keys: list[str]) -> None:
-    """Dienste, die sich einen Wert beim Start gemerkt haben, bekommen den neuen."""
-    s = state.settings
-    if "device_control" in keys:
-        await state.devices.set_control(s.device_control)
-    if "context_ttl_s" in keys:
-        state.devices.context_ttl_s = s.context_ttl_s
-    if "learn" in keys:
-        state.learner.enabled = s.learn
-    if "filler" in keys:
-        state.fillers.enabled = s.filler
-    budget = getattr(state.responder, "budget", None)
-    if "claude_daily_limit" in keys and budget is not None:
-        budget.limit = s.claude_daily_limit
-
-
 @router.patch("/admin/settings")
 async def settings_edit(body: SettingsEdit, request: Request) -> dict[str, Any]:
     state = _state(request)
@@ -488,7 +394,7 @@ async def settings_edit(body: SettingsEdit, request: Request) -> dict[str, Any]:
         live = store.save(values, body.reset)
     except (ValueError, OSError) as exc:
         raise _save_failed(exc) from exc
-    await _apply_live(state, live)
+    await apply_live(state, live)
     await state.audit.record(
         "settings_edit", {**values, "zurückgesetzt": body.reset}, "gespeichert", source="ui"
     )
@@ -498,32 +404,12 @@ async def settings_edit(body: SettingsEdit, request: Request) -> dict[str, Any]:
 # --- Protokoll ---
 
 
-def _tail(path: Path) -> list[dict[str, Any]]:
-    """Die letzten Einträge, neueste zuerst. Kaputte Zeilen werden übersprungen."""
-    try:
-        with path.open("rb") as fh:
-            size = fh.seek(0, os.SEEK_END)
-            fh.seek(max(0, size - AUDIT_TAIL))
-            raw = fh.read()
-    except FileNotFoundError:
-        return []
-    rows = []
-    for line in reversed(raw.splitlines()):
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue  # angeschnittene erste Zeile
-        if isinstance(entry, dict):
-            rows.append(entry)
-    return rows
-
-
 @router.get("/admin/audit")
 async def audit(
     request: Request, q: str = "", source: str = "", failed: bool = False, limit: int = 200
 ) -> dict[str, Any]:
     state = _state(request)
-    rows = await asyncio.to_thread(_tail, state.settings.audit_file)
+    rows = await asyncio.to_thread(read_tail, state.settings.audit_file)
     sources = sorted({str(r.get("source")) for r in rows})
     needle = q.strip().lower()
     names = {s.id: s.name for s in state.devices.specs}
