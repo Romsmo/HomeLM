@@ -19,6 +19,8 @@ from cat import (
     api_memory,
     api_music,
     api_people,
+    api_quick,
+    api_scripts,
     api_skills,
     api_tls,
     auth,
@@ -33,6 +35,7 @@ from cat.llm.litellm_provider import LiteLLMProvider
 from cat.memory.sessions import summarize_old_sessions
 from cat.plugins.manager import PluginManager
 from cat.plugins.registry import PluginServices, build_plugins
+from cat.quick.replies import Workshop
 from cat.state import AppState
 from cat.voice.setup import build_engine, load_engine
 from cat.ws import endpoint
@@ -134,6 +137,28 @@ def _start_fillers(state: AppState) -> "asyncio.Task[None] | None":
     return asyncio.create_task(FillerWorkshop(state.fillers, _local_generate(state), idle).run())
 
 
+def _start_quick_variants(state: AppState) -> "asyncio.Task[None] | None":
+    """Neue Formulierungen für Quick-Responses schreiben lassen, wenn Cat untätig ist."""
+    settings = state.settings
+    if not (settings.local_model and settings.responder == "agent"):
+        return None
+
+    def idle() -> bool:
+        return not state.run_lock.locked() and time.monotonic() - state.last_activity > 90
+
+    workshop = Workshop(state.quick.jobs, state.quick.store.save, _local_generate(state), idle)
+
+    async def run() -> None:
+        while True:
+            await asyncio.sleep(840)
+            try:
+                await workshop.run_once()
+            except Exception:
+                log.exception("Neue Formulierungen für Quick-Responses fehlgeschlagen")
+
+    return asyncio.create_task(run())
+
+
 def _start_voice(state: AppState) -> "asyncio.Task[None] | None":
     """Lädt die Sprachmodelle im Hintergrund (Cat ist sofort erreichbar, Sprache folgt)."""
     if not state.settings.voice or state.voice is None:
@@ -205,6 +230,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary_task = _start_summaries(state)
         voice_task = _start_voice(state)
         filler_task = _start_fillers(state)
+        variants_task = _start_quick_variants(state)
         await asyncio.to_thread(state.export_learned)
         reflect_task = _start_reflection(state)
         await state.skills.start()
@@ -223,8 +249,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 voice_task.cancel()
             if filler_task:
                 filler_task.cancel()
+            if variants_task:
+                variants_task.cancel()
             if reflect_task:
                 reflect_task.cancel()
+            await state.coach.stop()
             await state.skills.stop()
             if hub:
                 await hub.stop()
@@ -261,6 +290,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_music.device_router)
     app.include_router(api_music.router)
     app.include_router(api_people.router)
+    app.include_router(api_quick.router)
+    app.include_router(api_scripts.router)
     app.include_router(api_skills.router)
     app.include_router(api_tls.router)
     app.include_router(api_lexicon.router)

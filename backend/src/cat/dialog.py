@@ -151,6 +151,12 @@ async def handle_user_text(
         if skill is not None:  # Skill anlegen, starten oder verwalten (docs/skills.md)
             user.tooled = True
             return await _say_directly(state, skill, on_delta, started, manage_voice_state)
+        # Eigene Quick-Responses gehen vor allem Eingebauten, außer Cat wartet auf eine Antwort.
+        if not state.assistant.asking(channel):
+            quick = await state.quick.intercept(text, room)
+            if quick is not None:
+                user.tooled = True
+                return await _say_directly(state, quick, on_delta, started, manage_voice_state)
         daily = await state.assistant.intercept(text, channel, room)
         if daily is not None:  # Timer, Listen, Durchsagen, Uhrzeit ...: nie an das Modell
             user.tooled = True
@@ -174,8 +180,14 @@ async def handle_user_text(
                     await state.emit(VoiceState(state="idle"))
                 return Reply(fast, time.perf_counter() - started, fastpath=True)
 
+        house = await state.quick.house(text, room)
+        if house is not None:  # Gerät schalten oder abfragen, eindeutig gesagt: ohne Modell
+            user.tooled = True
+            return await _say_directly(state, house, on_delta, started, manage_voice_state)
+
         who = state.current_speaker
-        if (polite := smalltalk.answer(text, who.name if who else "")) is not None:
+        polite = smalltalk.answer(text, who.name if who else "")
+        if polite is not None and state.quick.on("smalltalk"):
             user.tooled = True
             return await _say_directly(state, polite, on_delta, started, manage_voice_state)
 

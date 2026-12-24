@@ -149,9 +149,12 @@ def build_responder(
         claude = claude or build_claude(state)
         routed = _build_routed(state, registry, provider, claude)
         state.skills.attach(_text_generator(state, provider, routed), claude)
+        state.coach.claude = claude
         return routed
     provider = provider or _build_provider(state)
-    state.skills.attach(_text_generator(state, provider, None), claude or build_claude(state))
+    claude = claude or build_claude(state)
+    state.skills.attach(_text_generator(state, provider, None), claude)
+    state.coach.claude = claude
     agent = Agent(
         provider=provider,
         registry=registry,

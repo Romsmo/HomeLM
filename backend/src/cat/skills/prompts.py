@@ -34,6 +34,7 @@ CLAUDE_SYSTEM = (
 {"do":"repeat","times":3,"steps":[...]} wiederholt, höchstens 20 Mal.
 {"do":"write","prompt":"...","into":"x"} lässt das kleine lokale Modell einen kurzen Text schreiben (Witz, Gruß, Geschichte).
 {"do":"python","code":"...","into":"x","note":"was es berechnet, in wenigen Worten"} für alles, was Rechnen, Zufall oder Datum braucht. Python 3.12 mit Standardbibliothek und numpy, ohne Netzwerk, ohne Zugriff auf Geräte oder Dateien, höchstens 15 Sekunden. Alle Platzhalter stehen als Text im dict `daten`, die Ausgabe von print landet in {x}. Leere Werte abfangen.
+{"do":"script","script":"Name","args":{"wert":"{zahl}"},"into":"x"} führt ein gespeichertes Skript aus der Liste aus. Die Rückgabe steht in {x}, bei einem dict zusätzlich in {x_schluessel}. Passt ein vorhandenes Skript, nimm es statt "python".
 Immer vorhanden: {uhrzeit}, {stunde}, {minute}, {datum}, {wochentag}. Platzhalter gelten in text, prompt, command, left und right.
 Startsätze dürfen genau einen Platzhalter {zahl} oder {text} enthalten ("Trinkgeld für {zahl} Euro").
 Auslöser, nur wenn der Nutzer sie verlangt: {"kind":"time","at":"07:00","days":["mo","sa"]} (days leer = täglich) oder {"kind":"device","device":"...","op":"==","value":"offen"} (startet beim Wechsel). Ein Skill mit Auslöser darf keine Türen, Schlösser oder Garagen schalten.

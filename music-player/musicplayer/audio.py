@@ -11,7 +11,7 @@ from collections import deque
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-log = logging.getLogger("catmusic.audio")
+log = logging.getLogger("musicplayer.audio")
 
 RATE, CHANNELS, WIDTH = 44100, 2, 2
 FRAME = CHANNELS * WIDTH
@@ -205,7 +205,7 @@ class UrlPlayer:
             "-protocol_whitelist", "http,https,tcp,tls,crypto,hls,httpproxy",
             "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "10",
             "-i", url, "-vn", "-ac", str(CHANNELS), "-ar", str(RATE), "-f", "pulse",
-            "-device", SINK, "Cat Radio",
+            "-device", SINK, "Radio",
         )  # fmt: skip
 
     async def stop(self) -> None:

@@ -16,6 +16,13 @@ def _no_people_questions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CAT_PEOPLE", "false")
 
 
+@pytest.fixture(autouse=True)
+def _no_quick_responses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Eindeutige Gerätebefehle erreichen das Modell sonst nicht mehr: Die Tests des Weges über
+    das Modell laufen ohne Quick-Response, tests/test_quick.py schaltet sie ausdrücklich ein."""
+    monkeypatch.setenv("CAT_QUICK", "false")
+
+
 @pytest.fixture
 def settings() -> Settings:
     return Settings(

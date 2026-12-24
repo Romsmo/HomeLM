@@ -143,6 +143,17 @@ class Settings(BaseSettings):
 
     skills: bool = True  # mündlich beschriebene Skills (skills/, docs/skills.md)
 
+    # Erste Stufe vor dem lokalen Modell: feste Sätze und Gerätebefehle (quick/, docs/quick.md)
+    quick: bool = True
+
+    @property
+    def quick_file(self) -> Path:
+        return self.data_dir / "quick.json"
+
+    @property
+    def scripts_file(self) -> Path:
+        return self.data_dir / "scripts.json"
+
     @property
     def skills_file(self) -> Path:
         return self.data_dir / "skills.json"
@@ -185,8 +196,11 @@ class Settings(BaseSettings):
     caldav_password: SecretStr | None = None
     caldav_write: bool = False
     caldav_calendar: str = ""
-    # Musik (docs/music.md): Adresse des Containers `music`, in dem Apple Music läuft. Leer = aus.
+    # Familienkalender über openHAB lesen und schreiben (docs/kalender.md). Geht vor CalDAV.
+    calendar_openhab: bool = False
+    # Musik-Player, eigene Anwendung (docs/music.md). Er zeigt beide Zeilen selbst an.
     music_url: str = ""
+    music_token: SecretStr | None = None
     # openHAB (Phase 4). Token optional (lokal ist die REST-API oft offen).
     openhab_url: str = "http://host.docker.internal:8080"
     openhab_token: SecretStr | None = None
@@ -222,19 +236,6 @@ class Settings(BaseSettings):
     @property
     def radio_file(self) -> Path:
         return self.data_dir / "config" / "radio.yaml"
-
-    @property
-    def music_file(self) -> Path:
-        return self.data_dir / "config" / "music.json"
-
-    @property
-    def music_token_file(self) -> Path:
-        """Gemeinsames Geheimnis von Cat und dem Musik-Player (dort /data/api.token)."""
-        return self.data_dir / "music" / "api.token"
-
-    @property
-    def music_openhab_token_file(self) -> Path:
-        return self.data_dir / "config" / "music-openhab.token"
 
     @property
     def ui_settings_file(self) -> Path:

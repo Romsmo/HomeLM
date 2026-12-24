@@ -18,9 +18,9 @@ from typing import Any
 
 import aiohttp
 
-from catmusic.audio import SINK, end
+from musicplayer.audio import SINK, end
 
-log = logging.getLogger("catmusic.browser")
+log = logging.getLogger("musicplayer.browser")
 
 HOME_URL = "https://music.apple.com/"
 WIDTH, HEIGHT = 1000, 720

@@ -90,6 +90,11 @@ def confirm_many(items: list[tuple[DeviceSpec, str]]) -> list[str]:
     return lines
 
 
+def confirm_group(specs: list[DeviceSpec], command: str) -> str:
+    """Viele Geräte auf einmal: Anzahl statt aller Namen."""
+    return f"Okay, {len(specs)} Geräte {_plural_tail(specs[0], command)}."
+
+
 def done_line(line: str) -> str:
     """ "Okay, Rollo Küche fährt runter." -> "Rollo Küche fährt runter." """
     return line.removeprefix("Okay, ")

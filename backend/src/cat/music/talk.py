@@ -46,7 +46,7 @@ class MusicTalk:
         if self._music is None:
             return False
         try:
-            return self._music.where(room).amp is not None
+            return self._music.where(room).echo is None
         except MusicError:
             return False
 
@@ -102,7 +102,7 @@ class MusicTalk:
     async def transport(self, turn: Turn, command: EchoCommand) -> Done | None:
         """Pause, Weiter, Lauter: gilt der Musik, wenn welche läuft. Sonst None (dann der Echo)."""
         music = self._music
-        if music is None or self._probe or command.room == EVERYWHERE or not music.target:
+        if music is None or self._probe or command.room == EVERYWHERE:
             return None
         if any(word in turn.plain for word in _ECHO):
             return None
@@ -122,15 +122,13 @@ class MusicTalk:
         return None
 
     def _here(self, room: str) -> bool:
-        assert self._music is not None and self._music.target is not None
-        target = self._music.target
-        place = target.amp.room if target.amp else target.echo.device.room if target.echo else ""
-        return bool(place) and same_room(place, room)
+        assert self._music is not None
+        return bool(self._music.room) and same_room(self._music.room, room)
 
     async def _volume(self, command: EchoCommand) -> Done:
         music = self._music
-        assert music is not None and music.target is not None
-        now, name = music.volume, music.target.name
+        assert music is not None
+        now, name = music.volume, music.place
         if command.action == "ask" or (now is None and command.action != "level"):
             if now is None:
                 return Done("Die Anlage verrät mir ihre Lautstärke gerade nicht.", "volume")

@@ -1,0 +1,35 @@
+# Musik-Player: eigenes Compose-Modul für /srv/docker, der Code liegt daneben in ./musik (README.md).
+# Caddy erreicht ihn unter musik-player:8098 im Netz docker_proxy.
+services:
+  musik-player:
+    build: ./musik
+    image: musik-player:latest
+    container_name: musik-player
+    restart: unless-stopped
+    networks: [proxy]
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 600
+    # Im Leerlauf klein. Mit Musik läuft Google Chrome, die Grenze schützt den Rest des Servers.
+    mem_limit: 1200m
+    cpus: 2.0
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    ports:
+      # Nur für openHAB, das im Netz des Servers läuft. Von außen und im Heimnetz nicht erreichbar.
+      - "127.0.0.1:8098:8098"
+      # Rückkanal von AirPlay: Die Anlage fragt hier nach der Uhrzeit und nach verlorenen Paketen.
+      # Caddy kann das nicht übernehmen. Es lauscht nur etwas, solange Musik auf einer Anlage läuft.
+      - "6001:6001/udp"
+      - "6002:6002/udp"
+    environment:
+      TZ: Europe/Berlin
+      MUSIK_URL: https://musik.catscastlecloud.de/
+    volumes:
+      - musik-data:/data
+
+volumes:
+  musik-data:

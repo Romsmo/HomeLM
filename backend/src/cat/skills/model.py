@@ -79,6 +79,27 @@ class PythonStep(_Base):
     note: str = Field(default="", max_length=120)
 
 
+class ScriptStep(_Base):
+    """Ein gespeichertes Python-Skript (scripts/, docs/scripts.md) mit Übergabewerten."""
+
+    do: Literal["script"]
+    script: str = Field(min_length=1, max_length=60)  # im Plan der Name, gespeichert die id
+    args: dict[str, str] = Field(default_factory=dict, max_length=20)
+    into: str = Field(default="ergebnis", pattern=_VAR)
+
+    @field_validator("args", mode="before")
+    @classmethod
+    def _texts(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        # JSON-Zahlen und true/false als Text, wie sie aus Platzhaltern kämen
+        return {
+            k: ("ja" if v else "nein") if isinstance(v, bool)
+            else str(v) if isinstance(v, int | float) else v
+            for k, v in value.items()
+        }  # fmt: skip
+
+
 class WriteStep(_Base):
     """Das lokale Modell schreibt einen Text (ohne Werkzeuge)."""
 
@@ -118,6 +139,7 @@ Step = Annotated[
     | WeatherStep
     | AssistantStep
     | PythonStep
+    | ScriptStep
     | WriteStep
     | IfStep
     | RepeatStep,

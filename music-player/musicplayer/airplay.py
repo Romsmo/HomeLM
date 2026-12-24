@@ -28,9 +28,9 @@ from pyatv.support.http import http_connect
 from pyatv.support.metadata import EMPTY_METADATA, MediaMetadata
 from pyatv.support.rtsp import RtspSession
 
-from catmusic.audio import CHANNELS, FRAME, RATE, WIDTH, LivePcm
+from musicplayer.audio import CHANNELS, FRAME, RATE, WIDTH, LivePcm
 
-log = logging.getLogger("catmusic.airplay")
+log = logging.getLogger("musicplayer.airplay")
 
 RAOP_PORT = 7000
 CONNECT_TIMEOUT_S = 15.0

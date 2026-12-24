@@ -1,18 +1,19 @@
-"""Wo Musik läuft: Anlagen im Haus und die Standardausgabe (data/config/music.json)."""
+"""Wo Musik läuft: Anlagen im Haus und die Standardausgabe (config.json im Datenordner)."""
 
 import json
 import logging
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from cat.assistant.words import flat
-from cat.files_atomic import write_atomic
+from musicplayer.files import write_atomic
+from musicplayer.player import Output
+from musicplayer.wish import flat
 
-log = logging.getLogger("cat.music")
+log = logging.getLogger("musicplayer")
 
-ECHO = "echo"  # der Echo, mit dem gerade gesprochen wird
+ECHO = "echo"  # ein Echo holt sich den Ton als Stream, Cat schaltet ihn dort ein
 AIRPLAY_MODES = ("auto", "1", "1auth", "2")
 _HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}")
 
@@ -27,20 +28,16 @@ class Amp:
     room: str = ""
     mode: str = "auto"
     start_volume: int = 25  # Prozent, wenn sie vorher aus war
-    max_volume: int = 60  # Prozent, darüber geht Cat nie
+    max_volume: int = 60  # Prozent, darüber geht der Player nie
 
-    def output(self) -> dict[str, Any]:
-        row = asdict(self)
-        return {"kind": "airplay"} | {
-            k: row[k] for k in ("host", "mode", "start_volume", "max_volume")
-        }
+    def output(self) -> Output:
+        return Output("airplay", self.host, self.mode, self.start_volume, self.max_volume)
 
 
 @dataclass(frozen=True)
 class MusicConfig:
     amps: tuple[Amp, ...] = ()
     default: str = ECHO  # ECHO oder die id einer Anlage
-    rooms: dict[str, str] = field(default_factory=dict)  # Raum des Echos -> Ausgabe
 
     def amp(self, amp_id: str) -> Amp | None:
         return next((a for a in self.amps if a.id == amp_id), None)
@@ -78,10 +75,9 @@ def parse_config(raw: dict[str, Any]) -> MusicConfig:
         raise ValueError("Zwei Anlagen haben denselben Namen")
     known = {ECHO, *(a.id for a in amps)}
     default = str(raw.get("default") or ECHO)
-    rooms = {str(r): str(o) for r, o in (raw.get("rooms") or {}).items()}
-    if default not in known or not set(rooms.values()) <= known:
+    if default not in known:
         raise ValueError("Diese Musikausgabe gibt es nicht")
-    return MusicConfig(tuple(amps), default, rooms)
+    return MusicConfig(tuple(amps), default)
 
 
 class MusicStore:
@@ -94,7 +90,7 @@ class MusicStore:
         except FileNotFoundError:
             pass
         except (OSError, ValueError, AttributeError, TypeError) as exc:
-            self.error = "music.json ist unlesbar, Musik läuft am Echo."
+            self.error = "config.json ist unlesbar, die Anlagen fehlen."
             log.warning("%s (%s)", self.error, exc)
 
     def save(self, config: MusicConfig) -> None:

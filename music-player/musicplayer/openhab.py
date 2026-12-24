@@ -1,27 +1,27 @@
-"""Cats Musik als Player in openHAB, über dessen HTTP-Binding.
+"""Der Musik-Player in openHAB, über dessen HTTP-Binding.
 
 openHAB fragt jeden Wert einzeln als Text ab, dafür braucht es kein eigenes Add-on und keine
-weitere Transformation. Die beiden Dateien unten legt der Nutzer (oder Cat nach Freigabe) in den
+weitere Transformation. Die beiden Dateien unten legt der Nutzer in den
 Ordner `conf` von openHAB.
 """
 
 from typing import Any
 
-from cat.music.store import MusicConfig
+from musicplayer.store import MusicConfig
 
-BASE = "/api/music/openhab"
+BASE = "/openhab"
 PLAYER = {"PLAY": "play", "PAUSE": "pause", "NEXT": "next", "PREVIOUS": "previous"}
 TEXTS = ("title", "artist", "album", "artwork")
 
 
-def value(field: str, status: dict[str, Any], playing: bool, volume: float | None, place: str) -> str | None:  # fmt: skip
+def value(field: str, status: dict[str, Any]) -> str | None:
     """Der Zustand eines Kanals als Text, None wenn es den Kanal nicht gibt."""
     if field == "player":
-        return "PLAY" if playing else "PAUSE"
+        return "PLAY" if status["playing"] else "PAUSE"
     if field == "volume":
-        return str(round(volume or 0))
+        return str(round(status["volume"] or 0))
     if field == "output":
-        return place
+        return str(status["output"])
     if field in TEXTS:
         return str(status.get(field) or "")
     return None
@@ -33,8 +33,8 @@ def things(base_url: str, token: str) -> str:
 
     command = "?value=%2$s"
     rows = [
-        "// Von Cat erzeugt (docs/music.md). Das Token gilt nur für die Musiksteuerung.",
-        f'Thing http:url:catmusic "Cat Musik" [ baseURL="{base_url}{BASE}", refresh=5,',
+        "// Vom Musik-Player erzeugt. Das Token gilt nur für openHAB.",
+        f'Thing http:url:musikplayer "Musik-Player" [ baseURL="{base_url}{BASE}", refresh=5,',
         f'  headers="Authorization=Bearer {token}", commandMethod="POST", contentType="text/plain" ] {{',
         "  Channels:",
         f'    Type player : player "Steuerung" [ stateExtension="/player", commandExtension="/player{command}",',
@@ -55,18 +55,18 @@ def things(base_url: str, token: str) -> str:
 
 def items(config: MusicConfig) -> str:
     choices = ", ".join(["echo=Echo", *(f'{a.id}="{a.name}"' for a in config.amps)])
-    link = "http:url:catmusic"
+    link = "http:url:musikplayer"
     rows = [
-        "// Von Cat erzeugt (docs/music.md)",
-        'Group CatMusik "Cat Musik" <player> ["Speaker"]',
-        f'Player CatMusik_Steuerung "Steuerung" <player> (CatMusik) ["Control"] {{ channel="{link}:player" }}',
-        f'Dimmer CatMusik_Lautstaerke "Lautstärke [%d %%]" <soundvolume> (CatMusik) ["Control", "SoundVolume"] {{ channel="{link}:volume" }}',
-        f'String CatMusik_Titel "Titel [%s]" (CatMusik) ["Point"] {{ channel="{link}:title" }}',
-        f'String CatMusik_Interpret "Interpret [%s]" (CatMusik) ["Point"] {{ channel="{link}:artist" }}',
-        f'String CatMusik_Album "Album [%s]" (CatMusik) ["Point"] {{ channel="{link}:album" }}',
-        f'String CatMusik_Cover "Cover" (CatMusik) ["Point"] {{ channel="{link}:artwork" }}',
-        f'String CatMusik_Ausgabe "Ausgabe [%s]" (CatMusik) ["Control"] {{ channel="{link}:output", commandDescription=" " [ options="{choices.replace(chr(34), "")}" ] }}',
-        f'String CatMusik_Wunsch "Musikwunsch" (CatMusik) ["Control"] {{ channel="{link}:wish" }}',
+        "// Vom Musik-Player erzeugt",
+        'Group Musikplayer "Musik-Player" <player> ["Speaker"]',
+        f'Player Musikplayer_Steuerung "Steuerung" <player> (Musikplayer) ["Control"] {{ channel="{link}:player" }}',
+        f'Dimmer Musikplayer_Lautstaerke "Lautstärke [%d %%]" <soundvolume> (Musikplayer) ["Control", "SoundVolume"] {{ channel="{link}:volume" }}',
+        f'String Musikplayer_Titel "Titel [%s]" (Musikplayer) ["Point"] {{ channel="{link}:title" }}',
+        f'String Musikplayer_Interpret "Interpret [%s]" (Musikplayer) ["Point"] {{ channel="{link}:artist" }}',
+        f'String Musikplayer_Album "Album [%s]" (Musikplayer) ["Point"] {{ channel="{link}:album" }}',
+        f'String Musikplayer_Cover "Cover" (Musikplayer) ["Point"] {{ channel="{link}:artwork" }}',
+        f'String Musikplayer_Ausgabe "Ausgabe [%s]" (Musikplayer) ["Control"] {{ channel="{link}:output", commandDescription=" " [ options="{choices.replace(chr(34), "")}" ] }}',
+        f'String Musikplayer_Wunsch "Musikwunsch" (Musikplayer) ["Control"] {{ channel="{link}:wish" }}',
         "",
     ]
     return "\n".join(rows)

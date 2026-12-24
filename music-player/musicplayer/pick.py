@@ -4,8 +4,7 @@ from typing import Any
 
 from rapidfuzz import fuzz
 
-from cat.assistant.words import flat
-from cat.music.words import Wish
+from musicplayer.wish import Wish, flat
 
 GOOD = 72.0  # ab hier passt ein Name
 Row = dict[str, Any]

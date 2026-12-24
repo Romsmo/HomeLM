@@ -1,9 +1,9 @@
-"""Musik (cat/music): Wünsche verstehen, Treffer wählen, richtiger Lautsprecher, openHAB, Anmeldung.
-Der Player-Container ist nachgestellt."""
+"""Musik (cat/music): Wünsche verstehen, richtiger Lautsprecher, Fernsteuern. Der Musik-Player ist
+nachgestellt."""
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -17,24 +17,14 @@ from cat.config import Settings
 from cat.main import create_app
 from cat.music import service as service_module
 from cat.music import talk as talk_module
-from cat.music.pick import pick
+from cat.music.client import MusicError, PlayerClient
 from cat.music.service import MusicService
-from cat.music.store import MusicStore, parse_config
 from cat.music.talk import MusicTalk
 from cat.music.words import Wish, asks_now, parse_wish
 from cat.state import AppState
 from tests.test_assistant import FakeDevice
 
-YAMAHA = {"name": "Yamaha", "host": "192.168.1.31", "room": "Wohnzimmer", "max_volume": 50}
-ROWS = [
-    {"id": "1", "kind": "songs", "title": "Bohemian Rhapsody", "artist": "Queen", "top": True},
-    {"id": "2", "kind": "songs", "title": "Bohemian Rhapsody", "artist": "Panic!", "top": False},
-    {"id": "3", "kind": "artists", "title": "Queen", "artist": "", "top": False},
-    {"id": "4", "kind": "songs", "title": "Queen", "artist": "Loco Dice", "top": True},
-    {"id": "5", "kind": "albums", "title": "A Night at the Opera", "artist": "Queen", "top": False},
-    {"id": "6", "kind": "playlists", "title": "Reine Entspannung", "artist": "", "top": False},
-]
-MINE = [{"id": "p.1", "kind": "playlists", "title": "Sport", "artist": "", "library": True}]
+YAMAHA = {"id": "yamaha", "name": "Yamaha", "room": "Wohnzimmer"}
 
 
 @pytest.mark.parametrize(
@@ -75,61 +65,56 @@ def test_asks_what_is_playing() -> None:
     assert not asks_now(flat("Was läuft im Fernsehen"))
 
 
-@pytest.mark.parametrize(
-    ("wish", "found"),
-    [
-        (Wish("Bohemian Rhapsody", artist="Queen"), "1"),
-        (Wish("Bohemian Rhapsody", artist="Panic"), "2"),
-        (Wish("Queen"), "3"),
-        (Wish("Queen", "songs"), "4"),
-        (Wish("Queen", "artists"), "3"),
-        (Wish("Night at the Opera", "albums"), "5"),
-        (Wish("Sport"), "p.1"),
-        (Wish("Sport", "playlists", mine=True), "p.1"),
-        (Wish("Kochen", "playlists", mine=True), None),
-        (Wish("entspannte", "playlists"), "6"),
-    ],
-)
-def test_picks_what_was_meant(wish: Wish, found: str | None) -> None:
-    row = pick(wish, ROWS, MINE)
-    assert (row["id"] if row else None) == found
-
-
 class FakePlayer:
-    """Der Container `music`: merkt sich Aufrufe und verhält sich wie eine laufende Anlage."""
+    """Der Musik-Player: merkt sich Aufrufe und verhält sich wie der echte."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, Any]] = []
-        self.status: dict[str, Any] = {"playing": False, "title": "", "volume": None}
+        self.status: dict[str, Any] = {
+            "playing": False, "title": "", "volume": None, "output": "echo", "place": "",
+            "stream": "", "default": "yamaha", "outputs": [YAMAHA],
+        }  # fmt: skip
+        self.starts = 0
         self.refuse = ""
         self.wait: asyncio.Event | None = None
 
+    def play(self, title: str = "Bohemian Rhapsody", output: str = "") -> None:
+        """Auch jemand anders kann starten: seine eigene Seite oder openHAB."""
+        output = output or self.status["output"]
+        self.starts += 1
+        self.status |= {
+            "playing": True, "title": title, "artist": "Queen", "output": output,
+            "place": "Yamaha" if output != "echo" else "Echo",
+            "volume": 30.0 if output != "echo" else None,
+            "stream": f"/stream/{self.starts}.mp3" if output == "echo" else "",
+        }  # fmt: skip
+
     async def __call__(self, request: httpx.Request) -> httpx.Response:
-        body = json.loads(request.content) if request.content else dict(request.url.params)
-        path = request.url.path
-        assert len(request.headers["X-Cat-Token"]) > 30
-        if path != "/status":
+        body = json.loads(request.content) if request.content else {}
+        path = request.url.path.removeprefix("/api/")
+        if path.startswith("/stream/"):
+            return httpx.Response(200, content=b"ton")
+        if request.headers["Authorization"] != "Bearer geheim":
+            return httpx.Response(401, json={"error": "nein"})
+        if path != "status":
             self.calls.append((path, body))
-        if self.refuse and path in ("/play", "/play-url"):
+        if self.refuse and path in ("wish", "play-url"):
             return httpx.Response(409, json={"error": self.refuse})
-        if path == "/search":
-            return httpx.Response(200, json={"results": ROWS, "library": MINE})
-        if path in ("/play", "/play-url"):
+        extra = {}
+        if path in ("wish", "play-url"):
             if self.wait:
                 await self.wait.wait()
-            title = body.get("title") or "Bohemian Rhapsody"
-            self.status = {
-                "playing": True, "title": title, "artist": "Queen", "output": body["output"],
-                "volume": 30.0 if body["output"]["kind"] == "airplay" else None,
-            }  # fmt: skip
-        if path == "/control":
-            self.status["playing"] = body["action"] not in ("pause", "stop")
-        if path == "/volume":
+            self.play(body.get("title") or "Bohemian Rhapsody", body["output"])
+            extra = {"label": body.get("term", "")}
+        if path == "control":
+            if body["action"] == "pause":
+                self.status |= {"playing": False, "stream": ""}
+            elif body["action"] == "play":
+                self.play()
+        if path == "volume":
             self.status["volume"] = min(50.0, body["volume"])
             return httpx.Response(200, json={"volume": self.status["volume"]})
-        if path == "/login/picture":
-            return httpx.Response(200, content=b"\xff\xd8bild")
-        return httpx.Response(200, json=self.status)
+        return httpx.Response(200, json=self.status | extra)
 
     def did(self, path: str) -> list[Any]:
         return [body for p, body in self.calls if p == path]
@@ -151,10 +136,6 @@ class Home:
         device = self.links[room] = FakeDevice(f"echo-{room}", room)
         return device
 
-    def setup(self, default: str = "yamaha", rooms: dict[str, str] | None = None) -> None:
-        raw = {"amps": [YAMAHA], "default": default, "rooms": rooms or {}}
-        self.music.store.config = parse_config(raw)
-
     async def say(self, text: str, room: str | None = "Wohnzimmer") -> str | None:
         assistant = self.state.assistant
         reply = await assistant.volume(text, "chat", room)
@@ -171,8 +152,9 @@ def settings(tmp_path: Path) -> Settings:
         responder="echo",
         plugins="",
         data_dir=tmp_path,
-        music_url="http://music:8098",
+        music_url="http://musik-player:8098",
         audio_base_url="http://192.168.0.10:8090",
+        music_token="geheim",  # type: ignore[arg-type]
     )
 
 
@@ -185,14 +167,13 @@ async def home(settings: Settings) -> AsyncIterator[Home]:
 
 
 async def test_music_goes_to_the_amplifier_and_the_echo_only_talks(home: Home) -> None:
-    home.setup()
     echo = home.echo("Wohnzimmer")
-    assert await home.say("Spiel Bohemian Rhapsody von Queen") == (
-        "Okay, Bohemian Rhapsody von Queen."
-    )
-    (body,) = home.player.did("/play")
-    assert (body["kind"], body["id"]) == ("songs", "1")
-    assert body["output"]["host"] == "192.168.1.31" and body["output"]["max_volume"] == 50
+    assert await home.say("Spiel Bohemian Rhapsody von Queen") == "Okay, Bohemian Rhapsody."
+    (body,) = home.player.did("wish")
+    assert body == {
+        "term": "Bohemian Rhapsody", "kind": None, "artist": "Queen", "mine": False,
+        "shuffle": False, "output": "yamaha",
+    }  # fmt: skip
     assert echo.calls == []
     assert await home.say("Was läuft gerade?") == "Das ist Bohemian Rhapsody von Queen."
 
@@ -203,7 +184,7 @@ async def test_music_goes_to_the_amplifier_and_the_echo_only_talks(home: Home) -
     assert await home.say("Nächstes Lied") == "Okay."
     assert await home.say("Stopp") == "Okay."
     assert await home.say("Weiter") == "Okay."
-    actions = [b["action"] for b in home.player.did("/control")]
+    actions = [b["action"] for b in home.player.did("control")]
     assert actions == ["next", "pause", "play"] and echo.calls == []
 
     # Die Stimme des Echos bleibt getrennt einstellbar.
@@ -216,51 +197,75 @@ async def test_music_goes_to_the_amplifier_and_the_echo_only_talks(home: Home) -
 
 
 async def test_music_on_the_echo_itself(home: Home) -> None:
-    home.setup(default="echo")
+    home.player.status["default"] = "echo"
     echo = home.echo("Wohnzimmer")
     assert await home.say("Spiel Queen") == "Okay, Queen."
-    assert home.player.did("/play")[0]["output"] == {"kind": "stream"}
-    ((url,),) = echo.did("play_url")
-    token = url.removeprefix("http://192.168.0.10:8090/api/music/stream/").removesuffix(".mp3")
-    assert home.music.stream(token) is not None and home.music.stream("falsch") is None
+    assert home.player.did("wish")[0]["output"] == "echo"
+    assert echo.did("play_url") == [("http://192.168.0.10:8090/api/music/stream/1.mp3",)]
+    assert home.music.serves("1") and not home.music.serves("2")
     await home.say("Leiser")
-    assert echo.did("set_volume") == [(0.4,)] and not home.player.did("/volume")
+    assert echo.did("set_volume") == [(0.4,)] and not home.player.did("volume")
     await home.say("Pause")
-    assert echo.did("media") == [("stop",)] and home.music.stream(token) is None
+    assert echo.did("media") == [("stop",)]
     await home.say("Weiter")
-    assert len(echo.did("play_url")) == 2
+    assert echo.did("play_url")[1:] == [("http://192.168.0.10:8090/api/music/stream/2.mp3",)]
 
 
-async def test_room_setting_and_spoken_place_beat_the_default(home: Home) -> None:
-    home.setup(rooms={"Küche": "echo"})
+async def test_echo_follows_what_others_start_in_the_player(home: Home) -> None:
+    echo = home.echo("Wohnzimmer")
+    home.player.play(output="echo")
+    await home.music.refresh()
+    await home.music.refresh()
+    assert echo.did("play_url") == [("http://192.168.0.10:8090/api/music/stream/1.mp3",)]
+    home.player.play(output="yamaha")
+    await home.music.refresh()
+    assert echo.did("media") == [("stop",)] and home.music.place == "Yamaha"
+
+
+async def test_an_older_answer_does_not_undo_a_command(home: Home) -> None:
+    home.echo("Wohnzimmer")
+    old = dict(home.player.status)
+    slow = asyncio.Event()
+
+    async def late() -> dict[str, Any]:
+        await slow.wait()
+        return old
+
+    await home.music.refresh()
+    home.music.client.status = late  # type: ignore[method-assign]
+    poll = asyncio.create_task(home.music.refresh())
+    await asyncio.sleep(0)
+    await home.say("Spiel Queen")
+    slow.set()
+    await poll
+    assert home.music.playing
+
+
+async def test_spoken_place_beats_the_default(home: Home) -> None:
     home.echo("Wohnzimmer")
     kitchen = home.echo("Küche")
-    await home.say("Spiel Musik", room="Küche")
-    assert home.player.did("/play")[-1]["kind"] == "personal" and kitchen.did("play_url")
+    await home.say("Spiel Musik auf dem Echo", room="Küche")
+    assert home.player.did("wish")[-1]["term"] == "" and kitchen.did("play_url")
     assert await home.say("Spiel Queen auf dem Yamaha", room="Küche") == (
         "Okay, Queen, über Yamaha."
     )
     assert kitchen.did("media") == [("stop",)]  # umgezogen, nicht doppelt
     await home.say("Spiel Queen auf dem Echo", room="Wohnzimmer")
-    assert home.player.did("/play")[-1]["output"] == {"kind": "stream"}
+    assert home.player.did("wish")[-1]["output"] == "echo"
     await home.say("Spiel Queen in der Küche", room="Wohnzimmer")
     assert len(kitchen.did("play_url")) == 2
+    assert home.links["Wohnzimmer"].did("media") == [("stop",)]
 
 
 async def test_problems_are_said_in_plain_words(home: Home) -> None:
-    home.setup()
     home.player.refuse = "Du bist noch nicht angemeldet."
     assert await home.say("Spiel Queen") == "Du bist noch nicht angemeldet."
-    assert await home.say("Spiel meine Playlist Kochen") == (
-        "„Kochen“ finde ich in deiner Mediathek nicht."
-    )
     assert not home.music.playing
 
 
 async def test_slow_first_start_answers_early_and_reports_failure(
     home: Home, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    home.setup()
     echo = home.echo("Wohnzimmer")
     monkeypatch.setattr(talk_module, "PATIENCE_S", 0.02)
     home.player.wait = asyncio.Event()
@@ -270,40 +275,38 @@ async def test_slow_first_start_answers_early_and_reports_failure(
 
 
 async def test_radio_uses_the_same_speaker(home: Home, tmp_path: Path) -> None:
-    home.setup()
     echo = home.echo("Wohnzimmer")
     path = tmp_path / "radio.yaml"
     path.write_text("Bremen: https://sender/live.mp3\n", encoding="utf-8")
     home.state.assistant.house.radio = Radio(path, "http://suche", httpx.AsyncClient())
+    await home.music.refresh()
     assert await home.say("Spiel Radio Bremen") == "Okay, Bremen."
-    assert home.player.did("/play-url")[0]["url"] == "https://sender/live.mp3"
+    assert home.player.did("play-url")[0]["url"] == "https://sender/live.mp3"
     assert not echo.did("play_url")
-    home.setup(default="echo")
+    home.player.status["default"] = "echo"
+    await home.music.refresh()
     await home.say("Spiel Radio Bremen")
     assert echo.did("play_url") == [("https://sender/live.mp3",)]
 
 
 async def test_quieter_while_someone_talks(home: Home) -> None:
-    home.setup()
     home.music.talking(True)  # ohne Musik passiert nichts
     home.echo("Wohnzimmer")
     await home.say("Spiel Queen")
     home.music.talking(True)
     home.music.talking(False, 0.02)
     await asyncio.sleep(0.06)
-    assert home.player.did("/duck") == [{"on": True}, {"on": False}]
+    assert home.player.did("duck") == [{"on": True}, {"on": False}]
 
 
 async def test_music_survives_a_restart_of_cat(home: Home) -> None:
-    home.setup()
-    home.player.status = {"playing": True, "title": "X", "output": {"host": "192.168.1.31"}}
+    home.player.play(output="yamaha")
     home.music.start()
     await asyncio.sleep(0.05)
     assert home.music.on_amp and home.state.widgets["music"].data["place"] == "Yamaha"
 
 
 async def test_skill_check_never_plays(home: Home) -> None:
-    home.setup()
     assert await home.state.assistant.check("Spiel Queen auf dem Yamaha") is None
     assert home.player.calls == []
 
@@ -314,93 +317,29 @@ async def test_without_music_nothing_changes(tmp_path: Path) -> None:
     await state.assistant.stop()
 
 
-def test_config_is_checked(tmp_path: Path) -> None:
-    config = parse_config({"amps": [YAMAHA], "default": "yamaha"})
-    assert config.amps[0].id == "yamaha"
-    for bad in (
-        {"amps": [YAMAHA | {"host": "http://x/"}]},
-        {"amps": [YAMAHA, YAMAHA]},
-        {"amps": [YAMAHA | {"start_volume": 60}]},
-        {"default": "gibtsnicht"},
-        {"amps": [YAMAHA], "rooms": {"Küche": "x"}},
-    ):
-        with pytest.raises(ValueError):
-            parse_config(bad)
-    path = tmp_path / "music.json"
-    MusicStore(path).save(config)
-    assert MusicStore(path).config == config
-    path.write_text("kaputt", encoding="utf-8")
-    assert MusicStore(path).error
+async def test_wrong_token_is_said_in_plain_words() -> None:
+    client = PlayerClient("http://player", "falsch", httpx.MockTransport(FakePlayer()))
+    with pytest.raises(MusicError, match="Token stimmt nicht"):
+        await client.status()
+    await client.close()
 
 
-# --- HTTP ---
-
-
-@pytest.fixture
-def web(
+def test_card_controls_the_player_after_login(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[tuple[TestClient, FakePlayer]]:
+) -> None:
     player = FakePlayer()
-    real = service_module.PlayerClient
     monkeypatch.setattr(
         service_module,
         "PlayerClient",
-        lambda url, file, _: real(url, file, httpx.MockTransport(player)),
+        lambda url, token, _: PlayerClient(url, token, httpx.MockTransport(player)),
     )
     with TestClient(create_app(settings), base_url="https://cat.test") as client:
-        yield client, player
-
-
-def test_api_needs_a_login_and_a_secure_connection(web: tuple[TestClient, FakePlayer]) -> None:
-    client, player = web
-    for path in ("", "/login/picture", "/openhab-files", "/openhab/player"):
-        assert client.get(f"/api/music{path}").status_code == 401
-    assert client.get("/api/music/stream/x.mp3").status_code == 404
-    client.post("/api/login", json={"password": "test-passwort"})
-    assert client.get("/api/music").json()["secure"] is True
-    assert client.get("/api/music/login/picture").content == b"\xff\xd8bild"
-    cookies = {"cookie": "; ".join(f"{k}={v}" for k, v in client.cookies.items())}
-    plain = client.get("http://cat.test/api/music/login/picture", headers=cookies)
-    assert plain.status_code == 403
-
-
-def test_password_is_passed_on_but_never_recorded(
-    web: tuple[TestClient, FakePlayer], settings: Settings
-) -> None:
-    client, player = web
-    client.post("/api/login", json={"password": "test-passwort"})
-    client.post("/api/music/login/open")
-    sent = client.post("/api/music/login/input", json={"type": "text", "text": "geheim123"})
-    assert sent.status_code == 200
-    assert player.did("/login/input")[0]["text"] == "geheim123"
-    assert "geheim123" not in settings.audit_file.read_text(encoding="utf-8")
-
-
-def test_openhab_reads_and_controls(web: tuple[TestClient, FakePlayer]) -> None:
-    client, player = web
-    client.post("/api/login", json={"password": "test-passwort"})
-    raw = {"amps": [YAMAHA], "default": "yamaha", "rooms": {}}
-    assert client.put("/api/music/config", json=raw).status_code == 200
-    bad = client.put("/api/music/config", json={"amps": [YAMAHA | {"host": "?"}]})
-    assert bad.status_code == 422 and "Yamaha" in bad.json()["detail"]
-    files = client.get("/api/music/openhab-files").json()
-    token = files["things"].split("Bearer ")[1].split('"')[0]
-    assert "http://192.168.0.10:8090/api/music/openhab" in files["things"]
-    assert 'options="echo=Echo, yamaha=Yamaha"' in files["items"]
-    client.cookies.clear()
-
-    base, headers = "/api/music/openhab", {"Authorization": f"Bearer {token}"}
-
-    def send(path: str) -> int:
-        return client.post(base + path, headers=headers).status_code
-
-    assert client.post(base + "/player?value=PLAY").status_code == 401
-    assert send("/wish?value=Queen") == 200
-    assert client.get(base + "/player", headers=headers).text == "PLAY"
-    assert client.get(base + "/title", headers=headers).text == "Bohemian Rhapsody"
-    assert client.get(base + "/output", headers=headers).text == "Yamaha"
-    assert send("/volume?value=20") == 200 and send("/volume?value=INCREASE") == 200
-    assert client.get(base + "/volume", headers=headers).text == "24"
-    assert send("/player?value=NEXT") == 200 and send("/player?value=FORMAT") == 422
-    assert send("/volume?value=laut") == 422
-    assert client.get(base + "/x", headers=headers).status_code == 404
+        assert client.post("/api/music/control", json={"action": "pause"}).status_code == 401
+        assert client.get("/api/music/stream/1.mp3").status_code == 404
+        client.app.state.cat.music._stream = "/stream/1.mp3"  # type: ignore[attr-defined]
+        assert client.get("/api/music/stream/1.mp3").content == b"ton"
+        client.post("/api/login", json={"password": "test-passwort"})
+        player.play(output="yamaha")
+        assert client.post("/api/music/control", json={"action": "play"}).status_code == 200
+        assert client.post("/api/music/volume", json={"volume": 80}).json() == {"volume": 50}
+        assert player.did("control") == [{"action": "play"}]

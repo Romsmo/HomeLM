@@ -785,22 +785,68 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Rollback:** Commits zurückdrehen. `usage.json` und die neuen Felder in `people.json` stören eine ältere Version nicht. Eine ältere Version schreibt `people.json` aber ohne `mics` und `asked` zurück.
 
-## Phase 37: Apple Music über Echo, Anlage und openHAB (2026-12-24)
+## Phase 36: Quick-Response und Python-Skripte (2026-12-24)
 
-**Auftrag:** Apple Music (Abo) als Player in openHAB, notfalls über einen simulierten Web-Player mit Anmeldung per Apple-ID und Code. Ausgabe per AirPlay auf dem Yamaha oder direkt auf dem Echo, einstellbar, auch so, dass der Echo nur zum Sprechen da ist. Sauber in Cat eingebunden.
+**Auftrag:** Cat dreistufig machen: zuerst feste Sätze mit Aktion und Antwort wie bei Alexa, dann das lokale Modell, dann Claude. Dazu eine eigene Seite in der Verwaltung mit Claude-Chat und einfache Python-Skripte ohne Rechte mit Übergabewerten für Quick-Response und Skills.
 
-**Gebaut:** Container `music-player/`, Paket `cat/music/`, Schnittstelle `api_music.py`, Seite "Musik" und Musikkarte. Bedienung, Einrichtung und Grenzen: `docs/music.md`.
+**Gebaut**
+- Quick-Response: `docs/quick.md`. Python-Skripte: `docs/scripts.md`.
+- Skills lassen sich in der Verwaltung auch anlegen und bearbeiten (`docs/skills.md`).
+- Die Sandbox schaut öfter nach neuen Aufträgen, ein kurzes Skript braucht dadurch etwa 0,15 statt bis zu 0,5 Sekunden.
+
+**Entscheidungen**
+- Die Anweisung vom 2026-10-17 "keine vorgefertigten Befehlssätze" ist damit ersetzt.
+- Geräte schaltet die erste Stufe nur, wenn jedes Wort verstanden ist. Türen, Schlösser und Garagen nie.
+- Das Modell schreibt neue Formulierungen nur im Leerlauf dazu, damit niemand darauf wartet.
+- Skripte laufen in der vorhandenen Sandbox, es gibt keinen neuen Container und keine neue Abhängigkeit.
+
+**Abnahme**
+- Automatische Tests, ruff und TypeScript grün. Verwaltung im Browser am PC- und Handyformat durchgespielt, mit nachgestellten Geräten und nachgestelltem Claude.
+- Erkennung mit 312 Geräten und 200 eigenen Satzmustern: höchstens 5 ms in der Bauumgebung. Skripte liefen mit dem echten Sandbox-Programm (ohne Container), eine Endlosschleife bricht nach 15 Sekunden ab.
+- Auf dem Server seit 24.12.2026 (ede01f6, mit Phase 35 und 38): 33 von 40 schaltbaren Geräten am Namen erkannt, keins verwechselt, höchstens 24 ms. Skript in der Sandbox: 0,1 s. Nichts geschaltet. Sicherung `~/homelm-backup-20261224-1525`, Images `homelm-backend:rollback-20261224-1525` und `homelm-sandbox:rollback-20261224-1525`.
+- Offen: Einige Lampen stehen doppelt in Cat ("... Farbe" und "... OnOff Only"), "Welche Lichter sind an?" nennt sie deshalb zweimal. Bei Markisen heißt "schließen" herunterfahren.
+- **Nicht geprüft:** echtes Schalten, Sprechen über den Echo, echtes Claude im Chat, Qualität der Formulierungen des lokalen Modells.
+
+**Rollback:** Commits zurückdrehen oder `CAT_QUICK=false`. Skills mit dem Schritt "Python-Skript" kennt eine ältere Version nicht, vorher `data/skills.json` sichern. `quick.json` und `scripts.json` stören sie nicht.
+
+## Phase 37: Musik-Player als eigene Anwendung (2026-12-24)
+
+**Auftrag:** Apple Music (Abo) als Player in openHAB, notfalls über einen simulierten Web-Player mit Anmeldung per Apple-ID und Code. Ausgabe per AirPlay auf dem Yamaha oder auf dem Echo, einstellbar, auch so, dass der Echo nur zum Sprechen da ist. Danach: "trenn den Apple music player von Cat. es soll einzeln sein."
+
+**Gebaut:** eigene Anwendung in `music-player/` mit eigener Webseite, eigenem Passwort und eigenen Daten. Sie läuft ohne Cat und erscheint in openHAB als Player. Cat hat nur noch eine Fernbedienung (`cat/music/`, Musikkarte). Der erste Aufbau als Teil von Cat ist ersetzt.
 
 **Entscheidungen**
 - Echter Chrome mit Apples Webseite, weil Apple für Linux nichts anderes anbietet und der Kopierschutz unangetastet bleibt.
-- Kein Java-Add-on für openHAB: Das vorhandene HTTP-Binding reicht und übersteht Updates von openHAB.
-- Ton per AirPlay statt über den Netzwerkplayer des Yamaha, weil er AirPlay ohne Einrichtung annimmt.
-- Neue Abhängigkeit `pyatv` (AirPlay), Version festgenagelt, weil Cat innere Klassen benutzt.
+- Eigenes Compose-Modul in `/srv/docker` hinter Caddy, wie die anderen Dienste des Servers.
+- Der Player kennt Anlagen und Standardausgabe, Cat fragt sie ab. Einstellungen gibt es nur an einer Stelle.
+- Den Ton für den Echo reicht Cat weiter, weil der Player im Heimnetz keinen Port öffnet.
+- Kein Java-Add-on für openHAB: Das vorhandene HTTP-Binding reicht.
+- Einrichtungscode im Log, damit sich niemand die neue Seite vor dem Nutzer aneignet.
+- Abhängigkeiten nur im Player: `aiohttp`, `pyatv` (AirPlay, Version festgenagelt, weil innere Klassen benutzt werden), `rapidfuzz`.
 
 **Abnahme**
-- Automatische Tests grün, ruff und TypeScript sauber.
-- Ganze Kette in der Bauumgebung: Verwaltung im Browser, Anmeldebild mit Klicks und Text, echter Chrome mit **nachgebauter** Apple-Seite, Ton per AirPlay an shairport-sync 4.3.7. Der Testton kam dort unverfälscht an.
-- Dabei gefunden: pyatv kündigt rohes PCM widersprüchlich an, shairport-sync machte daraus Rauschen. Cat sendet jetzt ALAC.
+- Automatische Tests für Player, Backend und Oberfläche grün.
+- Kette in der Bauumgebung: Webseite im Browser, echter Chrome mit **nachgebauter** Apple-Seite, Ton per AirPlay an shairport-sync 4.3.7. Der Testton kam unverfälscht an.
+- Dabei gefunden: pyatv kündigt rohes PCM widersprüchlich an, shairport-sync machte daraus Rauschen. Der Player sendet jetzt ALAC.
 - **Nicht geprüft:** echte Apple-Seite und Anmeldung mit Code, echter Yamaha, echter Echo, echtes openHAB, Bau des Docker-Images, Speicherverbrauch auf dem Server. AirPlay 2 und "AirPlay 1 mit Prüfung" liefen gegen keinen Empfänger. Nicht ausgerollt.
 
-**Rollback:** `CAT_MUSIC_URL` leeren und Cat neu starten, `docker compose --profile music stop music`. In openHAB die zwei Dateien `catmusic.*` entfernen. `data/music` enthält nur die Apple-Anmeldung.
+**Rollback:** Cat: `CAT_MUSIC_URL` leeren und neu starten. Player: siehe `music-player/README.md`.
+
+## Phase 38: Familienkalender über openHAB (2026-12-24)
+
+**Auftrag:** "Binde meinen Familienkalender in Openhab ein und gib dann Cat darüber zugriff zum lesen und schreiben". Gelesen als: Die Nextcloud hinter der Website bekommt openHAB als Teilnehmer, und Cat geht über openHAB, nicht direkt. Eingebunden ist der gemeinsame Kalender "Familie", nicht die persönlichen.
+
+**Gebaut:** Regel, Items und Einrichtungsskript in `openhab/`, Transport und Sätze in `assistant/`. Bedienung, Einrichtung und Grenzen: `docs/kalender.md`.
+
+**Entscheidungen**
+- Regel in openHABs eingebauter Sprache (Rules DSL), kein Add-on. Das iCalendar-Binding kann nur lesen.
+- Die Regel ist ein enger Briefkasten für genau einen Kalender. Das Verstehen und Ändern der Termine bleibt in Cat, wo es Tests hat.
+- App-Passwort über Nextclouds Login Flow v2: niemand tippt oder sieht es.
+- Löschen erst nach "ja", Serien ändert Cat nicht.
+
+**Abnahme**
+- Von Cat bis zur Nextcloud mit den echten Programmen geprüft (openHAB 4.2.2 und Nextcloud 33 als Container in der Bauumgebung): lesen, Serie, eintragen, verschieben, löschen, Zugang per Link, mit der Gruppe geteilter Kalender, fehlender Zugang, verbotene Anfragen. Dazu automatische Tests mit nachgestelltem openHAB.
+- Auf dem Server seit 24.12.2026 (db8e250): Regel meldet "ok", Cat liest den Kalender über openHAB. Sicherung `~/homelm-backup-20261224-1235`, Image `homelm-backend:rollback-20261224-1235`.
+- **Nicht geprüft:** Schreiben auf dem Server, echte Sprache.
+
+**Rollback:** `CAT_CALENDAR_OPENHAB=false`, Rest in `docs/kalender.md`.

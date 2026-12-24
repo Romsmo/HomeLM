@@ -5,8 +5,9 @@ import {
   mdiDevices,
   mdiFloorPlan,
   mdiHeartPulse,
+  mdiLanguagePython,
+  mdiLightningBolt,
   mdiMenu,
-  mdiMusic,
   mdiPalette,
   mdiRobot,
   mdiScriptTextOutline,
@@ -26,10 +27,11 @@ import Devices from "./pages/Devices";
 import Home from "./pages/Home";
 import Learned from "./pages/Learned";
 import Logbook from "./pages/Logbook";
+import QuickResponses from "./pages/QuickResponses";
 import Rooms from "./pages/Rooms";
-import Music from "./pages/Music";
 import Satellites from "./pages/Satellites";
 import Scenes from "./pages/Scenes";
+import Scripts from "./pages/Scripts";
 import SettingsPage from "./pages/Settings";
 import Skills from "./pages/Skills";
 import System from "./pages/System";
@@ -51,8 +53,9 @@ const NAV: { title: string | null; items: { page: Page; label: string; icon: str
   {
     title: "Cat",
     items: [
+      { page: "quick", label: "Quick-Response", icon: mdiLightningBolt },
       { page: "skills", label: "Skills", icon: mdiScriptTextOutline },
-      { page: "musik", label: "Musik", icon: mdiMusic },
+      { page: "skripte", label: "Python-Skripte", icon: mdiLanguagePython },
       { page: "satelliten", label: "Satelliten", icon: mdiAccountVoice },
       { page: "gelerntes", label: "Gelerntes", icon: mdiSchool },
       { page: "einstellungen", label: "Einstellungen", icon: mdiCog },
@@ -73,8 +76,9 @@ const VIEWS: Record<Page, (props: { query: URLSearchParams }) => React.ReactNode
   raeume: Rooms,
   szenarien: Scenes,
   automationen: Automations,
+  quick: QuickResponses,
   skills: Skills,
-  musik: Music,
+  skripte: Scripts,
   satelliten: Satellites,
   gelerntes: Learned,
   einstellungen: SettingsPage,

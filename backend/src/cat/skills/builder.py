@@ -23,12 +23,14 @@ from cat.claude.budget import ClaudeBudget
 from cat.claude.plan import FENCE, balanced_object, catalog_text
 from cat.devices.service import DeviceService
 from cat.intents.text import fold, parse_number, tokenize
+from cat.scripts.service import ScriptLibrary
 from cat.skills.check import SkillError, compile_plan, phrase_problem
 from cat.skills.model import (
     IfStep,
     Plan,
     PythonStep,
     RepeatStep,
+    ScriptStep,
     Skill,
     WaitStep,
     slots_of,
@@ -84,6 +86,15 @@ def read_json(text: str) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def scripts_text(library: ScriptLibrary | None) -> str:
+    """Gespeicherte Python-Skripte für Claude: Name, Übergabewerte, Zweck."""
+    rows = []
+    for script in library.all() if library else []:
+        given = ", ".join(p.name + ("" if p.required else f"={p.default}") for p in script.params)
+        rows.append(f"- {script.name}({given}): {script.description or 'ohne Beschreibung'}")
+    return "Gespeicherte Skripte:\n" + "\n".join(rows) if rows else ""
+
+
 def is_complex(wish: str) -> bool:
     return bool(_COMPLEX.search(wish))
 
@@ -99,7 +110,7 @@ def missing(wish: str, skill: Skill, change: str = "") -> str | None:
         return "Der Nutzer hat keinen Auslöser verlangt."
     if _WAIT.search(wish) and not any(isinstance(s, WaitStep) for s in steps):
         return "Die Wartezeit fehlt."
-    if any(isinstance(s, IfStep | PythonStep | RepeatStep) for s in steps):
+    if any(isinstance(s, IfStep | PythonStep | ScriptStep | RepeatStep) for s in steps):
         return "Bedingungen und Berechnungen soll Claude bauen."
     values = json.dumps([s.model_dump() for s in [*skill.steps, *skill.triggers]])
     numbers = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", values)}
@@ -134,6 +145,9 @@ class SkillBuilder:
         """`previous`: der bisherige Stand, wenn der Nutzer etwas geändert haben will."""
         wish = creation.wish
         reason = "Bedingung oder Berechnung" if is_complex(wish) else ""
+        library = self._runner.scripts
+        if library and any(fold(s.name) in fold(wish) for s in library.all()):
+            reason = "gespeichertes Skript"
         if self._generate is not None and not reason:
             try:
                 return await self._local(creation, previous)
@@ -217,7 +231,12 @@ class SkillBuilder:
             )
         base = "\n\n".join(
             p
-            for p in (self._catalog(), self._previous_text(previous), f"Wunsch: {creation.wish}")
+            for p in (
+                self.catalog(),
+                scripts_text(self._runner.scripts),
+                self._previous_text(previous),
+                f"Wunsch: {creation.wish}",
+            )
             if p
         )
         budget.record()
@@ -253,7 +272,7 @@ class SkillBuilder:
             await self._on_claude(False)
         return Built(problem=f"Ich habe keinen brauchbaren Ablauf hinbekommen. {error[:200]}")
 
-    def _catalog(self) -> str:
+    def catalog(self) -> str:
         words = {"ON": "an", "OFF": "aus", "OPEN": "offen", "CLOSED": "zu"}
         rows = [
             (i.name, i.room, i.type, words.get((i.state or "").upper(), i.state or ""))
@@ -288,7 +307,7 @@ class SkillBuilder:
         except ValidationError as exc:
             parts = [f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()[:5]]
             raise SkillError("Falsches Format. " + "; ".join(parts)) from exc
-        skill = compile_plan(plan, self._devices)
+        skill = compile_plan(plan, self._devices, self._runner.scripts)
         skill.origin = "claude" if origin == "claude" else "local"
         skill.wish = creation.wish
         good = [p for p in skill.phrases if phrase_problem(p, self._devices) is None]

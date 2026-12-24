@@ -10,12 +10,12 @@ from typing import Any
 
 import aiohttp
 
-from catmusic.airplay import MODES, AirPlayError, AirPlaySender
-from catmusic.audio import LivePcm, Pulse, Tap, UrlPlayer
-from catmusic.browser import Browser, BrowserError
-from catmusic.musiccast import AmpError, MusicCast
+from musicplayer.airplay import MODES, AirPlayError, AirPlaySender
+from musicplayer.audio import LivePcm, Pulse, Tap, UrlPlayer
+from musicplayer.browser import Browser, BrowserError
+from musicplayer.musiccast import AmpError, MusicCast
 
-log = logging.getLogger("catmusic")
+log = logging.getLogger("musicplayer")
 
 WATCH_S = 2.0
 OUTPUT_IDLE_S = 60.0  # so lange nach dem letzten Ton bleibt die Anlage verbunden
@@ -40,20 +40,6 @@ class Output:
     mode: str = "auto"
     start_volume: float = 25  # wenn die Anlage aus war
     max_volume: float = 60
-
-    @classmethod
-    def parse(cls, raw: dict[str, Any]) -> "Output":
-        kind = raw.get("kind")
-        if kind == "stream":
-            return cls()
-        host, mode = raw.get("host"), str(raw.get("mode", "auto"))
-        if kind != "airplay" or not isinstance(host, str) or not host:
-            raise PlayerError("Diese Ausgabe kenne ich nicht.")
-        if mode != "auto" and mode not in MODES:
-            raise PlayerError("Diesen AirPlay-Weg gibt es nicht.")
-        top = min(100.0, max(5.0, float(raw.get("max_volume", 60))))
-        start = min(top, max(1.0, float(raw.get("start_volume", 25))))
-        return cls("airplay", host, mode, start, top)
 
 
 class Player:
@@ -154,8 +140,8 @@ class Player:
             await self._open()
             if not self._page.get("signed_in"):
                 raise PlayerError(
-                    "Du bist bei Apple Music noch nicht angemeldet. Das geht in der Verwaltung "
-                    "unter Musik."
+                    "Du bist bei Apple Music noch nicht angemeldet. Das geht auf der "
+                    "Seite des Musik-Players."
                 )
             await self.radio.stop()
             self._source = "apple"
@@ -289,6 +275,8 @@ class Player:
     async def set_volume(self, percent: float) -> float:
         """0 bis 100, nie über der eingestellten Grenze. Gibt den echten Wert zurück."""
         if self.output.kind != "airplay" or not self.airplay.connected:
+            if self.output.kind == "stream":
+                raise PlayerError("Die Lautstärke stellst du hier am Echo selbst ein.")
             raise PlayerError("Die Anlage ist gerade nicht verbunden.")
         level = min(self.output.max_volume, max(0.0, percent))
         self._ducked_from = None

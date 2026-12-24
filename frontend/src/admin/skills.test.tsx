@@ -14,6 +14,7 @@ const SKILL: SkillRow = {
   origin: "local",
   status: "active",
   running: false,
+  edit: { name: "Filmabend", phrases: ["Filmabend"], triggers: [], steps: [{ do: "say", text: "Viel Spaß" }] },
   needs_value: false,
   runs: 0,
   last_run: null,

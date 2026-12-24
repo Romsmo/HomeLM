@@ -1,120 +1,12 @@
-import logging
-from types import SimpleNamespace
-
 import pytest
-from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
 
-from catmusic import player as player_module
-from catmusic.airplay import AirPlayError, alac_frame
-from catmusic.audio import FRAME, RATE, LivePcm
-from catmusic.browser import key_events
-from catmusic.player import Output, Player, PlayerError
-from catmusic.server import build_app, shared_token
+from musicplayer import player as player_module
+from musicplayer.airplay import alac_frame
+from musicplayer.audio import FRAME, RATE, LivePcm
+from musicplayer.browser import key_events
+from musicplayer.player import Output, PlayerError
 
-YAMAHA = Output.parse({"kind": "airplay", "host": "127.0.0.1:18080", "max_volume": 60})
-
-
-class FakeAirPlay:
-    def __init__(self, works: str = "1") -> None:
-        self.works, self.tried, self.shown, self.volumes = works, [], [], []
-        self.connected, self.error, self.host = False, None, ""
-
-    async def start(self, host, pcm, mode="1", volume=30.0):
-        self.tried.append(mode)
-        if mode != self.works:
-            raise AirPlayError("geht nicht")
-        self.connected, self.host = True, host
-
-    async def stop(self):
-        self.connected = False
-
-    async def show(self, *row):
-        self.shown.append(row)
-
-    async def set_volume(self, percent):
-        self.volumes.append(percent)
-
-
-class FakeBrowser:
-    def __init__(self) -> None:
-        self.running, self.state, self.asked = False, "none", []
-
-    async def start(self):
-        self.running = True
-
-    async def stop(self):
-        self.running = False
-
-    async def ask(self, command, **args):
-        self.asked.append((command, args))
-        if command == "play" or args.get("action") == "play":
-            self.state = "playing"
-        if args.get("action") in ("pause", "stop"):
-            self.state = "paused"
-        return {"ready": True, "signed_in": True, "state": self.state, "title": "Lied"}
-
-
-class Quiet:
-    running = playing = False
-
-    async def start(self):
-        self.running = True
-
-    async def stop(self):
-        self.running = self.playing = False
-
-
-class FakeRadio(Quiet):
-    url = title = ""
-
-    async def play(self, url, title):
-        self.url, self.title, self.playing = url, title, True
-
-
-@pytest.fixture
-async def amp():
-    """Nachgebaute MusicCast-Anlage (nur die benutzten Aufrufe)."""
-    state = SimpleNamespace(power="on", volume=62, input="airplay", sent=[])
-    app = web.Application()
-
-    async def status(_):
-        return web.json_response(
-            {"response_code": 0, "power": state.power, "input": state.input, "mute": False,
-             "volume": state.volume, "max_volume": 161}
-        )  # fmt: skip
-
-    async def volume(request):
-        state.volume = int(request.query["volume"])
-        state.sent.append(state.volume)
-        return web.json_response({"response_code": 0})
-
-    async def power(request):
-        state.power = request.query["power"]
-        return web.json_response({"response_code": 0})
-
-    base = "/YamahaExtendedControl/v1/main/"
-    app.router.add_get(base + "getStatus", status)
-    app.router.add_get(base + "setVolume", volume)
-    app.router.add_get(base + "setPower", power)
-    runner = web.AppRunner(app)
-    await runner.setup()
-    await web.TCPSite(runner, "127.0.0.1", 18080).start()
-    yield state
-    await runner.cleanup()
-
-
-@pytest.fixture
-async def player(tmp_path, monkeypatch):
-    monkeypatch.setattr(player_module, "SETTLE_S", 0)
-    monkeypatch.setattr(player_module, "WATCH_S", 3600)
-    player = Player(tmp_path, tmp_path / "run", (0, 0))
-    player.browser, player.airplay = FakeBrowser(), FakeAirPlay()
-    player.pulse, player.radio = Quiet(), FakeRadio()
-    player.tap.start = player.tap.stop = Quiet().start
-    await player.start()
-    yield player
-    await player.stop()
+YAMAHA = Output("airplay", "127.0.0.1:18080", max_volume=60)
 
 
 async def test_keeps_the_amplifier_volume_and_respects_the_limit(player, amp):
@@ -181,7 +73,7 @@ async def test_lost_connection_stops_the_music_and_says_so(player, amp):
 
 
 async def test_plain_airplay_box_without_musiccast(player):
-    out = Output.parse({"kind": "airplay", "host": "127.0.0.1:1", "start_volume": 20})
+    out = Output("airplay", "127.0.0.1:1", start_volume=20)
     status = await player.play("songs", "1", False, out)
     assert status["volume"] == 20
     await player.set_volume(40)
@@ -225,40 +117,6 @@ def test_keys():
     assert [e["type"] for e in key_events("Enter")] == ["keyDown", "keyUp"]
     assert key_events("a")[0]["text"] == "a"
     assert key_events("F12") == []
-
-
-def test_output_rejects_nonsense():
-    for raw in ({}, {"kind": "airplay"}, {"kind": "airplay", "host": "x", "mode": "9"}):
-        with pytest.raises(PlayerError):
-            Output.parse(raw)
-
-
-async def test_http_interface(player, tmp_path, caplog):
-    caplog.set_level(logging.DEBUG)
-    token = shared_token(tmp_path / "api.token")
-    assert token == shared_token(tmp_path / "api.token") and len(token) > 30
-    typed = []
-
-    async def remember(text):
-        typed.append(text)
-
-    player.browser.type = remember
-    async with TestClient(TestServer(build_app(player, token))) as client:
-        assert (await client.get("/health")).status == 200
-        assert (await client.get("/status")).status == 401
-        client.session.headers["X-Cat-Token"] = token
-        assert (await client.get("/status")).status == 200
-        good = {"kind": "songs", "id": "1", "output": {"kind": "stream"}}
-        assert (await client.post("/play", json=good)).status == 200
-        for bad in (good | {"kind": "x"}, good | {"id": "1/../2"}, {"kind": "songs"}, []):
-            assert (await client.post("/play", json=bad)).status == 422
-        assert (await client.post("/control", json={"action": "format"})).status == 422
-        secret = {"type": "text", "text": "geheim123"}
-        closed = await client.post("/login/input", json=secret)
-        assert closed.status == 409
-        await client.post("/login/open")
-        assert (await client.post("/login/input", json=secret)).status == 200
-    assert typed == ["geheim123"] and "geheim123" not in caplog.text
 
 
 def test_alac_frame_holds_the_samples_bit_by_bit():

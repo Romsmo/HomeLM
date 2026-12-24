@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from aiohttp import web
 
-from catmusic.browser import BrowserError
-from catmusic.player import Output, Player, PlayerError
+from musicplayer.browser import BrowserError
+from musicplayer.player import Output, Player, PlayerError
 
 NEEDED = ("google-chrome", "pulseaudio", "parec", "ffmpeg", "Xvfb")
 pytestmark = pytest.mark.skipif(

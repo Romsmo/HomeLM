@@ -121,36 +121,6 @@ services:
       - ./data/memory:/memory:ro
       - ./data/inbox:/inbox:ro
 
-  # Apple Music und Musik auf der Anlage (docs/music.md). Startet NUR mit
-  # "docker compose --profile music up -d music". Die Anmeldung bei Apple liegt in data/music.
-  # Im Leerlauf ca. 60 MB, mit Musik läuft Google Chrome und braucht 0,6 bis 1 GB.
-  music:
-    profiles: [music]
-    build: ./music-player
-    image: homelm-music:latest
-    container_name: homelm-music
-    restart: unless-stopped
-    read_only: true
-    init: true
-    user: "${CAT_UID:-10001}:${CAT_GID:-10001}"
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    pids_limit: 600
-    mem_limit: 1200m
-    cpus: 2.0
-    tmpfs:
-      - /tmp:size=256m,mode=1777
-    ports:
-      # Rückkanal von AirPlay: Die Anlage fragt hier nach der Uhrzeit und nach verlorenen Paketen.
-      # Offen ist nur etwas, solange Musik auf der Anlage läuft. Kein weiterer Port ist erreichbar.
-      - "${CAT_MUSIC_UDP_ADDR:-0.0.0.0}:6001:6001/udp"
-      - "${CAT_MUSIC_UDP_ADDR:-0.0.0.0}:6002:6002/udp"
-    environment:
-      TZ: ${CAT_TIMEZONE:-Europe/Berlin}
-    volumes:
-      - ./data/music:/data
-
 networks:
   docker_proxy:
     external: true

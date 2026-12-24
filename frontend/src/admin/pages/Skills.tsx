@@ -1,10 +1,11 @@
-import { mdiDelete, mdiPlay, mdiStop } from "@mdi/js";
+import { mdiDelete, mdiPencil, mdiPlay, mdiPlus, mdiStop } from "@mdi/js";
 import { useState } from "react";
 import { type SkillRow, api } from "../api";
 import { message, useAdmin } from "../data";
 import { ago, count } from "../format";
 import { Button, Card, Dialog, Empty, Loading, Notice, PageTitle, Switch } from "../ui";
 import { useLoad } from "../useLoad";
+import SkillEditor from "./SkillEditor";
 
 function history(s: SkillRow): string {
   const by = s.origin === "claude" ? "Mit Claude gebaut" : "Von Cat gebaut";
@@ -18,6 +19,7 @@ export default function Skills() {
   const { data, error, reload } = useLoad(api.skills, [connected]);
   const [busy, setBusy] = useState<string | null>(null);
   const [remove, setRemove] = useState<SkillRow | null>(null);
+  const [edit, setEdit] = useState<SkillRow | "new" | null>(null);
 
   const act = async (skill: SkillRow, action: () => Promise<{ message?: string } | unknown>) => {
     setBusy(skill.id);
@@ -35,8 +37,12 @@ export default function Skills() {
     <>
       <PageTitle
         title="Skills"
-        intro="Abläufe, die du Cat beschrieben hast. Neue legst du im Gespräch an, zum Beispiel mit „Wenn ich Filmabend sage, mach das Licht aus und die Rollos runter“."
-      />
+        intro="Abläufe, die Cat auf einen Satz, zu einer Uhrzeit oder bei einem Gerätezustand ausführt. Neue beschreibst du Cat im Gespräch, zum Beispiel mit „Wenn ich Filmabend sage, mach das Licht aus und die Rollos runter“, oder du baust sie hier."
+      >
+        <Button tone="primary" icon={mdiPlus} onClick={() => setEdit("new")}>
+          Neuer Skill
+        </Button>
+      </PageTitle>
       <div className="grid gap-4">
         {error && <Notice>{error}</Notice>}
         {!data && !error && <Loading />}
@@ -59,6 +65,7 @@ export default function Skills() {
                     onChange={(on) => void act(s, () => api.enableSkill(s.id, on))}
                   />
                 )}
+                <Button icon={mdiPencil} label={`${s.name} bearbeiten`} onClick={() => setEdit(s)} />
                 <Button icon={mdiDelete} label={`${s.name} löschen`} onClick={() => setRemove(s)} />
               </div>
             }
@@ -114,6 +121,9 @@ export default function Skills() {
           </Card>
         ))}
       </div>
+      {edit && (
+        <SkillEditor skill={edit === "new" ? null : edit} onClose={() => setEdit(null)} onSaved={() => void reload()} />
+      )}
       {remove && (
         <Dialog
           title="Skill löschen"
