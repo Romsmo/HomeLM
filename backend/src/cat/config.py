@@ -123,6 +123,7 @@ class Settings(BaseSettings):
     tts_threads: int = 3  # Rechenthreads für Supertonic
     tts_voice: str = "de_DE-thorsten-medium"
     vad_silence_s: float = 1.1  # Pause bis zum Ende der Äußerung
+    voice_early: bool = True  # Texterkennung schon in der Pause beginnen (docs/voice.md)
     # Aktivierungsphrasen für das Browser-Mikrofon (voice/wake.py): ohne sie antwortet Cat nicht.
     wake_required: bool = True
     wake_phrases: str = "hey cat,hallo cat,okay cat"  # kommagetrennt

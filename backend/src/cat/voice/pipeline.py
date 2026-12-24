@@ -117,6 +117,7 @@ class VoiceSession:
         self._sentences: asyncio.Queue[str | None] | None = None
         self.last_pcm: bytes | None = None  # die Äußerung, für die Stimmerkennung
         self.channel = f"voice:{uuid.uuid4().hex[:8]}"
+        self._guess: tuple[bytes, asyncio.Task[str]] | None = None  # vorgezogene Erkennung
         self._window = WakeWindow(wake.followup_s) if wake else None
 
     async def _state(self, name: str) -> None:
@@ -151,12 +152,39 @@ class VoiceSession:
             elif event.kind == "timeout":
                 await self._send_json({"type": "voice.timeout"})
                 await self._state("idle")
+            elif event.kind == "pause":
+                self._start_guess(event.pcm)
             elif event.kind == "end":
                 self._busy = True
                 task = asyncio.create_task(self._utterance(event.pcm))
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
                 return  # alles Weitere gehört schon zur Antwortphase
+
+    def _start_guess(self, pcm: bytes) -> None:
+        """Die Pause ist noch nicht lang genug, aber meistens ist der Satz zu Ende: schon
+        erkennen. Nur, wenn die Spracheinheit gerade frei ist."""
+        if self._engine.lock.locked() or (self._guess and not self._guess[1].done()):
+            return
+
+        async def run() -> str:
+            async with self._engine.lock:
+                return await self._engine.stt.transcribe(pcm, self._engine.prompt())
+
+        task = asyncio.create_task(run())
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())  # nicht als Fehler melden
+        self._guess = (pcm, task)
+
+    async def _guessed(self, pcm: bytes) -> str | None:
+        """Der schon erkannte Text, None wenn danach noch weitergesprochen wurde."""
+        guess, self._guess = self._guess, None
+        if guess is None or guess[0] != pcm:
+            return None
+        try:
+            return await guess[1]
+        except Exception:
+            log.warning("Vorgezogene Erkennung fehlgeschlagen, zweiter Versuch")
+            return None
 
     async def _utterance(self, pcm: bytes) -> None:
         latency = Latency(pause_ms=round(self._engine.vad_config.silence_s * 1000))
@@ -167,9 +195,15 @@ class VoiceSession:
             return round((time.perf_counter() - t0) * 1000)
 
         try:
-            async with self._engine.lock:
+            thinking = self._guess is not None and self._guess[0] == pcm
+            if thinking:
                 await self._state("thinking")
-                text = await self._engine.stt.transcribe(pcm, self._engine.prompt())
+            text = await self._guessed(pcm)
+            async with self._engine.lock:
+                if not thinking:
+                    await self._state("thinking")
+                if text is None:
+                    text = await self._engine.stt.transcribe(pcm, self._engine.prompt())
                 latency.stt_ms = since()
                 if not text:
                     await self._send_json({"type": "voice.empty"})
@@ -318,6 +352,9 @@ class VoiceSession:
             )
 
     async def close(self) -> None:
+        if self._guess is not None:
+            self._guess[1].cancel()
+            self._guess = None
         for task in list(self._tasks):
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)

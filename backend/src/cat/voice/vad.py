@@ -20,6 +20,8 @@ log = logging.getLogger("cat.voice")
 
 WINDOW = 512
 CONTEXT = 64
+EARLY_S = 0.45  # kürzer wäre oft nur eine Lücke zwischen zwei Wörtern
+MAX_EARLY = 2  # so oft je Äußerung, damit Denkpausen den Server nicht beschäftigen
 
 
 class SileroVad:
@@ -59,6 +61,7 @@ class VadConfig:
     threshold: float = 0.5  # ab hier gilt ein Fenster als Sprache
     release: float = 0.35  # darunter zählt es als Stille (Hysterese gegen Flackern)
     silence_s: float = 1.5  # Pause bis zum Ende der Äußerung (einstellbar)
+    early_s: float = 0.0  # nach dieser Pause meldet er schon "pause" (0: nie)
     min_speech_s: float = 0.3  # kürzere Geräusche werden verworfen
     max_utterance_s: float = 20.0
     preroll_s: float = 0.4  # Vorlauf vor dem ersten Sprachfenster, damit der Anfang bleibt
@@ -67,8 +70,9 @@ class VadConfig:
 
 @dataclass(frozen=True)
 class SegmentEvent:
-    kind: Literal["start", "end", "timeout"]
-    pcm: bytes = b""  # nur bei "end": die ganze Äußerung als PCM16
+    # "pause": Vielleicht ist der Satz zu Ende. Spricht niemand weiter, folgt "end" mit gleichem pcm
+    kind: Literal["start", "pause", "end", "timeout"]
+    pcm: bytes = b""  # bei "pause" und "end": die ganze Äußerung als PCM16
     speech_s: float = 0.0
 
 
@@ -95,6 +99,7 @@ class Segmenter:
         self._in_speech = False
         self._speech_windows = 0
         self._silent_windows = 0
+        self._early = 0
         self._elapsed_s = 0.0
         self._timed_out = False
 
@@ -134,19 +139,33 @@ class Segmenter:
             self._silent_windows += 1
         too_long = len(self._speech) * self._window_s >= cfg.max_utterance_s
         paused = self._silent_windows * self._window_s >= cfg.silence_s
-        if not (paused or too_long):
-            return []
-        return self._end()
+        if paused or too_long:
+            return self._end()
+        # Genau das Fenster, in dem die kurze Pause voll ist
+        early = (
+            0
+            < cfg.early_s
+            <= self._silent_windows * self._window_s
+            < cfg.early_s + (self._window_s)
+        )
+        enough = self._speech_windows * self._window_s >= cfg.min_speech_s
+        if early and enough and self._early < MAX_EARLY:
+            self._early += 1
+            return [SegmentEvent("pause", self._trimmed())]
+        return []
 
     def flush(self) -> list[SegmentEvent]:
         """Das Gerät hat das Sprachende selbst erkannt: die laufende Äußerung sofort abschließen."""
         return self._end() if self._in_speech else []
 
+    def _trimmed(self) -> bytes:
+        """Die lange Schlusspause nicht mitschicken (spart Erkennungszeit), nur kurzer Nachlauf."""
+        keep = min(self._silent_windows, round(0.25 / self._window_s))
+        return b"".join(self._speech[: len(self._speech) - self._silent_windows + keep])
+
     def _end(self) -> list[SegmentEvent]:
         speech_s = self._speech_windows * self._window_s
-        # Die lange Schlusspause nicht mitschicken (spart Erkennungszeit), nur ein kurzer Nachlauf.
-        keep = min(self._silent_windows, round(0.25 / self._window_s))
-        pcm_out = b"".join(self._speech[: len(self._speech) - self._silent_windows + keep])
+        pcm_out = self._trimmed()
         self._finish()
         if speech_s < self.config.min_speech_s:
             return []  # nur ein Geräusch
@@ -157,6 +176,7 @@ class Segmenter:
         self._speech = []
         self._speech_windows = 0
         self._silent_windows = 0
+        self._early = 0
         self._elapsed_s = 0.0  # für den nächsten Satz wieder die volle Wartezeit
         self._timed_out = False
         reset = getattr(self._prob, "reset", None)

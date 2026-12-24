@@ -59,6 +59,15 @@ Gemessen auf dem Heimserver (i5-8500T, 6 Kerne, Rechenthreads mit `nice 10`, 3 T
 
 **Entscheidung: `small`.** Ein falsch verstandenes Wort führt zu einem Fehlbefehl oder zur Rückfrage, das kostet mehr als 1,3 Sekunden. Der Preis sind rund 530 MiB mehr RAM (der Server hat danach noch ca. 3,9 GB verfügbar, der Swap blieb bei 700 MB) und eine längere Wartezeit: Pause bis zum Sprachende (1,5 s) plus Erkennung plus Antwort ergibt ungefähr 4 Sekunden bis zur gesprochenen Antwort, mit `base` ungefähr 3 Sekunden. Stellschrauben: `CAT_VAD_SILENCE_S` (kürzere Pause, z. B. 1,0), `CAT_STT_THREADS`/`cpus`, oder `CAT_STT_MODEL=base`. Mit mehr RAM und CPU-Kernen für Cat wird `small` schneller. Echte Sprecher und Raumgeräusche sind schwieriger als die künstliche Stimme der Messung: `small` hat dafür den größeren Sicherheitsabstand.
 
+## Erkennung schon in der Pause (Phase 41)
+
+Cat wartet `CAT_VAD_SILENCE_S`, bis ein Satz als beendet gilt. Die Texterkennung beginnt aber schon nach 0,45 s Stille. Spricht niemand weiter, ist ihr Ergebnis das endgültige, und Cat antwortet bei 1,1 s Pause etwa 0,65 s früher. Spricht jemand weiter, wird es verworfen.
+
+- Höchstens zwei Versuche je Äußerung und nur, wenn die Spracheinheit frei ist. Im ungünstigen Fall (kurze Pause mitten im Satz, gleich danach Ende) wartet Cat, bis der verworfene Versuch fertig ist.
+- Der vorgezogene Text durchläuft dieselben Regeln: ohne Aktivierungsphrase wird er verworfen.
+- Ausschalten: `CAT_VOICE_EARLY=false`.
+- Der Gewinn ist gerechnet und mit nachgestellter Erkennung getestet, auf dem Server noch nicht gemessen.
+
 ## Datenschutz
 
 Audio wird nicht gespeichert, nur der erkannte Text landet wie jede Chatnachricht im Verlauf. Die Spracherkennung läuft vollständig lokal.

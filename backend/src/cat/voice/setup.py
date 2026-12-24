@@ -12,7 +12,7 @@ from cat.voice.speaker import SpeakerEncoder, ensure_model
 from cat.voice.stt import WhisperStt
 from cat.voice.supertonic import SupertonicTts
 from cat.voice.tts import PiperTts
-from cat.voice.vad import SileroVad, VadConfig
+from cat.voice.vad import EARLY_S, SileroVad, VadConfig
 
 log = logging.getLogger("cat.voice")
 
@@ -59,7 +59,9 @@ def build_engine(settings: Settings, devices: DeviceService) -> VoiceEngine:
         ),
         tts=build_tts(settings),
         vad_factory=SileroVad,
-        vad_config=VadConfig(silence_s=settings.vad_silence_s),
+        vad_config=VadConfig(
+            silence_s=settings.vad_silence_s, early_s=EARLY_S if settings.voice_early else 0.0
+        ),
         prompt=lambda: recognition_prompt(devices),
     )
 
