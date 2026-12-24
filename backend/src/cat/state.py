@@ -25,6 +25,7 @@ from cat.intents.text import has_control_cue, is_question
 from cat.memory.actions import ActionLog
 from cat.memory.reflect import Fact, Reflector
 from cat.memory.service import MemoryService
+from cat.music.service import MusicService
 from cat.people.service import PeopleService
 from cat.people.store import PeopleStore, Person
 from cat.plugins.manager import PluginManager
@@ -126,6 +127,7 @@ class AppState:
             enabled=settings.skills,
         )
         self.esphome: EsphomeHub | None = None  # von main.create_app gesetzt
+        self.music = MusicService(self)
         self.assistant = AssistantService(self)
         self.skills.use_assistant(self.assistant.command, self.assistant.check)
         self.people = PeopleService(

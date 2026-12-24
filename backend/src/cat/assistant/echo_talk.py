@@ -12,6 +12,7 @@ from cat.assistant.speakers import Speakers, same_room
 from cat.assistant.turn import Done, Turn
 from cat.assistant.words import german
 from cat.esphome.entities import DeviceOffline, EntityError
+from cat.music.talk import MusicTalk
 
 if TYPE_CHECKING:
     from cat.esphome.link import DeviceLink
@@ -25,8 +26,14 @@ MIC_OFF = "Okay, mein Mikrofon ist aus. Einschalten geht nur mit der Taste am Ec
 
 
 class EchoTalk:
-    def __init__(self, speakers: Speakers, skip: Callable[[str], bool] = lambda _: False) -> None:
+    def __init__(
+        self,
+        speakers: Speakers,
+        skip: Callable[[str], bool] = lambda _: False,
+        music: MusicTalk | None = None,
+    ) -> None:
         self.speakers = speakers
+        self._music = music or MusicTalk(None)
         self._skip = skip  # Heißt ein Gerät im Haus so? Dann ist nicht der Echo gemeint.
         self.playing: set[str] = set()  # Geräte, auf denen Cat etwas gestartet hat
         self.paused: set[str] = set()  # Geräte, die Cat angehalten hat
@@ -49,13 +56,17 @@ class EchoTalk:
     async def volume(self, turn: Turn) -> Done | None:
         """Nur Lautstärke und Stummschalten: eindeutig, egal worüber gerade gesprochen wird."""
         command = parse_echo(turn.plain)
-        return self._run(turn, command) if command and command.action in _VOLUME else None
+        if command is None or command.action not in _VOLUME:
+            return None
+        return await self._music.transport(turn, command) or self._run(turn, command)
 
     async def handle(self, turn: Turn, sure: bool = False) -> Done | None:
         """`sure`: Das Modell hat entschieden, dass der Echo gemeint ist."""
         command = parse_echo(turn.plain)
         if command is None or (not sure and self._skip(turn.text)):
             return None
+        if done := await self._music.transport(turn, command):
+            return done
         if command.vague and not sure:
             device = self._find(command.room or turn.room, named=bool(command.room))
             if command.room != EVERYWHERE and device is None:

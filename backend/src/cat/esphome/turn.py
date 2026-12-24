@@ -6,12 +6,14 @@ Cat übernimmt hier die Rolle, die sonst Home Assistant hat. Die Reihenfolge der
 
 import asyncio
 import logging
+import time
 from collections.abc import Callable
 from typing import Any
 
 from aioesphomeapi import VoiceAssistantEventType as Event
 
-from cat.esphome.audio import ReplyStream
+from cat.esphome.audio import START_S, ReplyStream
+from cat.voice.audio import duration_s
 from cat.voice.pipeline import VoiceSession
 
 log = logging.getLogger("cat.esphome")
@@ -34,6 +36,12 @@ class Turn:
         self._expects_reply = False
         self._error: str | None = None
         self._ended = False
+        self._speaks_until = 0.0
+
+    @property
+    def rest_s(self) -> float:
+        """So lange dauert es ungefähr noch, bis die Antwort zu Ende gesprochen ist."""
+        return max(0.0, self._speaks_until - time.monotonic())
 
     # --- vom Gerät ---
 
@@ -75,6 +83,8 @@ class Turn:
     async def on_audio(self, pcm: bytes) -> None:
         if self._stream is not None:
             self._stream.write(pcm)
+            length = duration_s(pcm, self._stream.rate)
+            self._speaks_until = max(self._speaks_until, time.monotonic() + START_S) + length
 
     # --- Ablauf ---
 

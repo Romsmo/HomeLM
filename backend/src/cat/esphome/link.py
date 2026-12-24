@@ -167,6 +167,7 @@ class DeviceLink:
             turn.fail("cat-not-ready", "Die Spracherkennung von Cat ist nicht bereit.")
             return 0
         log.info("Satellit %s: Gespräch (Wake-Word %s)", self.device.id, wake or "keins")
+        self._state.music.talking(True)  # Musik an der Anlage leiser, sonst versteht Cat nichts
         self._turn = turn
         self._turn_task = self._spawn(self._converse(turn))
         return 0  # Audio kommt über diese Verbindung, nicht über einen eigenen Port
@@ -235,6 +236,8 @@ class DeviceLink:
         try:
             await turn.run(session)
         finally:
+            if self._turn in (turn, None):  # sonst läuft schon das nächste Gespräch
+                self._state.music.talking(False, turn.rest_s)
             await state.emit(VoiceState(state="idle"))
             if self._turn is turn:
                 self._turn = self._turn_task = None
