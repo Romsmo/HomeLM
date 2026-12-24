@@ -774,6 +774,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Abnahme**
 - Von Cat bis zur Nextcloud mit den echten Programmen geprüft (openHAB 4.2.2 und Nextcloud 33 als Container in der Bauumgebung): lesen, Serie, eintragen, verschieben, löschen, Zugang per Link, mit der Gruppe geteilter Kalender, fehlender Zugang, verbotene Anfragen. Dazu automatische Tests mit nachgestelltem openHAB.
-- **Nicht geprüft:** Romans Server, echte Sprache, Anmeldung mit Zwei-Faktor.
+- Auf dem Server seit 24.12.2026 (db8e250): Regel meldet "ok", Cat liest den Kalender über openHAB. Sicherung `~/homelm-backup-20261224-1235`, Image `homelm-backend:rollback-20261224-1235`.
+- **Nicht geprüft:** Schreiben auf dem Server, echte Sprache.
 
 **Rollback:** `CAT_CALENDAR_OPENHAB=false`, Rest in `docs/kalender.md`.

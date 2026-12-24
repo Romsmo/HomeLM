@@ -18,7 +18,7 @@ _WHEN_IS = re.compile(
 )
 _FILLER = frozenset(
     """den die das der dem des ein eine einen einem mein meine meinen meinem unser unsere unseren
-    unserem termin termine terminen kalender kalendereintrag eintrag aus im in vom von am beim bei
+    unserem termin termine terminen kalender familienkalender kalendereintrag eintrag aus im in vom von am beim bei
     zum zur mit bitte mal mir uns wieder denn eigentlich noch und um namens""".split()
 )
 # "Sag den Kindern, dass der Termin ..." ist eine Durchsage, kein Absagen.

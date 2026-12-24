@@ -251,9 +251,14 @@ _ADD_NOISE = re.compile(
 )
 
 
+def plain_calendar(text: str) -> str:
+    """ "Familienkalender" heißt für die Satzmuster einfach "Kalender"."""
+    return re.sub(r"(?i)\bfamilien-? ?kalender\b", "Kalender", text)
+
+
 def asks_calendar(text: str, now: datetime) -> tuple[date, date, bool] | None:
     """(erster Tag, letzter Tag, nur der nächste Termin) oder None."""
-    plain = " ".join(flat(text).split())
+    plain = " ".join(flat(plain_calendar(text)).split())
     if not _READ.match(plain):
         return None
     when = tp.parse_when(plain, now)
@@ -279,6 +284,7 @@ def asks_calendar(text: str, now: datetime) -> tuple[date, date, bool] | None:
 
 def wants_event(text: str, now: datetime) -> tuple[str, tp.When] | None:
     """(Titel, Zeitangabe) für "Trag morgen um 15 Uhr Zahnarzt in den Kalender ein"."""
+    text = plain_calendar(text)
     found = _ADD.match(flat(text))
     if not found:
         return None

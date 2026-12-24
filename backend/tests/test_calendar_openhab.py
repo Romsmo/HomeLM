@@ -145,6 +145,19 @@ async def test_nothing_changes(
     assert oh.files == before
 
 
+async def test_called_family_calendar(house: House, oh: OpenHab) -> None:  # noqa: F811
+    assert await house.say("Was steht morgen im Familienkalender?") == (
+        "Morgen steht an: um 10 Uhr Zahnarzt."
+    )
+    assert await house.say("Was steht im Familienkalender?") == "Heute steht nichts im Kalender."
+    assert await house.say("Trag morgen um 15 Uhr Friseur in den Familienkalender ein") == (
+        "Okay, Friseur steht morgen um 15 Uhr im Kalender."
+    )
+    assert await house.say("Lösch den Friseur aus dem Familienkalender") == (
+        "Soll ich Friseur morgen um 15 Uhr löschen?"
+    )
+
+
 async def test_move_keeps_everything_else(house: House, oh: OpenHab) -> None:  # noqa: F811
     assert await house.say("Verschieb den Zahnarzttermin auf Dienstag") == (
         "Okay, verschoben: Zahnarzt am Dienstag um 10 Uhr."
