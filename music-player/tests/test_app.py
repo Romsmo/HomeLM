@@ -110,6 +110,8 @@ async def test_openhab_works_without_cat(app, amp):
     assert files["cat"] == "CAT_MUSIC_URL=http://musik-player:8098\n"
     assert 'options="echo=Echo, yamaha=Yamaha"' in files["items"]
 
+    assert (await app.call("GET", "/openhab/output"))[1] == "yamaha"  # Standard, bevor etwas läuft
+
     async def send(field, value):
         params = {"value": value}
         return (await app.call("POST", f"/openhab/{field}", params=params))[0]

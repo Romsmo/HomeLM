@@ -35,7 +35,8 @@ class Jukebox:
 
     def status(self) -> dict[str, Any]:
         config, row = self.store.config, self.player.status()
-        row["output"] = self.output_id
+        # Läuft nichts, zeigt openHAB, wo die nächste Musik spielen wird.
+        row["output"] = self.output_id if row["title"] else config.default
         waits = row["playing"] and self.output_id == ECHO and self._stream
         return row | {
             "place": self.place if row["title"] else "",
