@@ -12,12 +12,14 @@ import httpx
 from cat.assistant import timeparse as tp
 from cat.assistant.clock import Clock
 from cat.assistant.echo_talk import NOISE_LAYER, EchoTalk
+from cat.assistant.echo_words import EchoCommand
 from cat.assistant.radio import Radio, wanted_station
 from cat.assistant.speakers import Speakers, same_room
 from cat.assistant.store import JsonStore
 from cat.assistant.turn import Done, Turn
 from cat.assistant.words import flat, join, tidy
 from cat.esphome.entities import DeviceOffline, EntityError
+from cat.music.talk import MusicTalk
 
 if TYPE_CHECKING:
     pass
@@ -105,6 +107,7 @@ class HouseTalk:
         radio: Radio | None,
         is_device: Callable[[str], bool],
         spawn: Callable[[Coroutine[Any, Any, None]], None],
+        music: MusicTalk | None = None,
     ) -> None:
         self.speakers = speakers
         self.clock = clock
@@ -112,7 +115,8 @@ class HouseTalk:
         self._store = store
         self.is_device = is_device
         self._spawn = spawn
-        self.echo = EchoTalk(speakers, is_device)
+        self.music = music or MusicTalk(None)
+        self.echo = EchoTalk(speakers, is_device, self.music)
         # Raum -> bis wann (None = bis auf Weiteres)
         self.quiet: dict[str, float | None] = {}
         for room, until in (store.load().get("quiet") or {}).items():
@@ -278,12 +282,15 @@ class HouseTalk:
             self.echo.playing.add(device.device.id)
             return Done("Okay.", "media_noise")
         if _OFF.match(plain) and plain not in ("radio", "musik", "das radio", "die musik"):
+            if done := await self.music.transport(turn, EchoCommand("stop")):
+                return done
             self.echo.stop(self.echo.device(turn))
             return Done("Okay.", "media_stop")
-        return await self._play(turn)
+        return await self._play(turn) or await self.music.handle(turn)
 
     async def sleep(self, room: str | None) -> None:
         """Der Sleeptimer ist abgelaufen."""
+        await self.music.sleep()
         for speaker in self.speakers.in_room(room):
             if speaker.device:
                 try:
@@ -291,9 +298,16 @@ class HouseTalk:
                 except (DeviceOffline, EntityError) as exc:
                     log.info("Sleeptimer: %s", exc)
 
+    def _means_music(self, turn: Turn, name: str) -> bool:
+        """Mit Apple Music ist "Spiel Musik" oder "Spiel Star von X" kein Radiosender mehr."""
+        if re.search(r"\b(?:radio\w*|sender)\b", turn.plain):
+            return False
+        known = self.radio is not None and bool(name) and self.radio.is_own(name)
+        return not known and (not name or self.radio is None or " von " in flat(name))
+
     async def _play(self, turn: Turn) -> Done | None:
         name = wanted_station(turn.text)
-        if name is None:
+        if name is None or (self.music.enabled and self._means_music(turn, name)):
             return None
         if self.radio is None:
             if name and not _STATION.search(flat(name)):
@@ -303,7 +317,8 @@ class HouseTalk:
             )
         if name and not (_STATION.search(flat(name)) or self.radio.is_own(name)):
             return None
-        device = self.echo.device(turn)
+        outside = self.music.takes_radio(turn.room)
+        device = None if outside else self.echo.device(turn)
         try:
             station = await self.radio.find(name)
         except (httpx.HTTPError, ValueError) as exc:
@@ -322,7 +337,9 @@ class HouseTalk:
                 return Done("Welchen Sender?", "ask", which)
             return Done(f"Den Sender „{name}“ finde ich nicht.", "radio")
         title, url = station
-        device.play_url(url)
         self.radio.last = station
+        if device is None:
+            return await self.music.radio(url, title, turn)
+        device.play_url(url)
         self.echo.playing.add(device.device.id)
         return Done(f"Okay, {title}.", "radio")

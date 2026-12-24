@@ -81,6 +81,13 @@ AREAS = (
         ("Sag in der Küche, dass das Essen fertig ist", "Leiser"),
         fixed=True,
     ),
+    Area(
+        "kalender",
+        "Kalender",
+        ("Welche Termine habe ich morgen?", "Wann ist der Zahnarzt?"),
+        fixed=True,
+    ),
+    Area("musik", "Musik", ("Spiel Queen", "Nächstes Lied"), fixed=True),
     Area("szenarien", "Szenarien und Skills", ("Filmabend",), fixed=True),
     Area(
         "rueckgaengig",

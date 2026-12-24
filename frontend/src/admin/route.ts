@@ -15,6 +15,7 @@ export const PAGES = [
   "quick",
   "skills",
   "skripte",
+  "musik",
   "satelliten",
   "gelerntes",
   "einstellungen",

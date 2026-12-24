@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { WidgetState } from "../../state/store";
 import { HudPanel as WidgetCard } from "../hud/Hud";
 import ListsWidget from "./ListsWidget";
+import MusicWidget from "./MusicWidget";
 import SystemWidget from "./SystemWidget";
 import TimersWidget from "./TimersWidget";
 import UptimeWidget from "./UptimeWidget";
@@ -20,6 +21,8 @@ export function renderWidget(widget: WidgetState, onRefresh: (id: string) => voi
       return <TimersWidget widget={widget} />;
     case "lists":
       return <ListsWidget widget={widget} />;
+    case "music":
+      return <MusicWidget widget={widget} />;
     default:
       return (
         <WidgetCard title={widget.title}>

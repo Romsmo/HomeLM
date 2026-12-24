@@ -120,6 +120,7 @@ docs/            # cat-plan.md, phase-prompts.md, PROGRESS.md, server-inventory.
 - **Keine Secrets im Code oder Repo.** Nur `.env` (gitignored) plus `.env.example` ohne echte Werte. Secrets nie loggen.
 - **Gerätesteuerung** nur über Allowlist. Risikostufen `low`, `medium`, `high`. Bei `high` (Türen, Schlösser, Garage) ist eine ausdrückliche Bestätigung Pflicht (UI oder Sprache), **im Backend erzwungen**, nicht nur im Prompt.
 - **Alltagsfunktionen** (`docs/assistant.md`, Paket `assistant/`): Timer, Wecker, Listen, Durchsagen, Uhrzeit und Ähnliches laufen fest vor dem Modell, weil Zeiten exakt sein müssen. Im Zweifel gibt `intercept` None zurück. Aus einem Gespräch heraus nie auf eine Durchsage warten (die Sprachausgabe ist belegt), immer `state.announce(text, raum)`.
+- **Musik** (`docs/music.md`, Container `music-player/`): Apple-ID, Passwort und Code gibt nur der Nutzer selbst in der Verwaltung ein (nur https). Eingaben der Anmeldung nie loggen, auch nicht im Audit-Log. `data/music` enthält die Apple-Anmeldung.
 - **Skills** (`docs/skills.md`): Abläufe nur aus festen Schritten, gespeichert erst nach dem Ja des Nutzers auf den vorgelesenen Ablauf. Auslöser dürfen nie Geräte mit `high` schalten.
 - **Python-Skripte** (`docs/scripts.md`) laufen nur in der Sandbox und haben keine Rechte: Übergabewerte hinein, Ergebnis heraus. Vorschläge von Claude speichert erst der Nutzer.
 - **Audit-Log** für jeden Tool-Aufruf (Zeit, Tool, Parameter, Ergebnis).
