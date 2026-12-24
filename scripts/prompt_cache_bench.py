@@ -23,8 +23,14 @@ TASK = "Schreib drei kurze Füllsätze, die ein Assistent sagt, während er nach
 async def main() -> None:
     settings = Settings(data_dir=Path(tempfile.mkdtemp()))  # type: ignore[call-arg]
     state = AppState(settings)
+
+    async def publish(_: object) -> None:
+        return None
+
     plugins = PluginManager(
         build_plugins(settings, PluginServices(devices=state.devices)),  # type: ignore[arg-type]
+        settings,
+        publish,  # type: ignore[arg-type]
     )
     agent = build_responder(state, extra_tools=plugins.tools())._agent  # type: ignore[union-attr]
     system, tools = agent._system_prompt(), agent._registry.schemas(agent._hidden)
