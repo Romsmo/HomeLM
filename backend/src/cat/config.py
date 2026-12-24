@@ -210,7 +210,6 @@ class Settings(BaseSettings):
     calendar_openhab: bool = False
     # Musik-Player, eigene Anwendung (docs/music.md). Er zeigt beide Zeilen selbst an.
     music_url: str = ""
-    music_token: SecretStr | None = None
     # openHAB (Phase 4). Token optional (lokal ist die REST-API oft offen).
     openhab_url: str = "http://host.docker.internal:8080"
     openhab_token: SecretStr | None = None

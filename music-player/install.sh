@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Richtet den Musik-Player auf dem Server ein (README.md). Als root ausführen.
 #
-#   bash install.sh             Player bauen und starten, Caddy-Block anhängen
+#   bash install.sh             Player bauen und starten
 #   bash install.sh openhab     Player in openHAB eintragen, nach neuen Anlagen noch einmal
 #   bash install.sh alles <Adresse> <Name>   beides, mit dieser Anlage als Standardausgabe
 #
@@ -10,21 +10,18 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE="${BASE:-/srv/docker}"
-CADDYFILE="$BASE/caddy/Caddyfile"
 CONF="${CONF:-$BASE/openhab/conf}"
-DOMAIN=musik.catscastlecloud.de
+CADDYFILE="$BASE/caddy/Caddyfile"
+ADDRESS=192.168.0.10:8098  # wie in compose.musik.yaml
+OLD_BLOCK="musik.catscastlecloud.de {"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-OTHERS="catscastlecloud.de home.catscastlecloud.de kalender.catscastlecloud.de trafficnetwork.link"
 
 say() { printf '\n== %s\n' "$*"; }
 fail() { printf '\nABBRUCH: %s\n' "$*" >&2; exit 1; }
-# Fragt Caddy direkt auf dem Server, ohne den Umweg über den Router.
-code() { curl -sS -m 10 -o /dev/null -w '%{http_code}' --resolve "$1:443:127.0.0.1" "https://$1/" 2>/dev/null || true; }
-codes() { for name in $OTHERS; do printf '%s %s\n' "$name" "$(code "$name")"; done; }
 
 [ "$(id -u)" = 0 ] || fail "Bitte als root ausführen."
 cd "$BASE"
-[ -f .env ] && [ -f "$CADDYFILE" ] || fail "In $BASE fehlt .env oder das Caddyfile."
+[ -f .env ] || fail "In $BASE fehlt die .env."
 
 openhab() {
   say "Player in openHAB eintragen"
@@ -55,8 +52,27 @@ docker network inspect docker_proxy >/dev/null 2>&1 || fail "Das Netz docker_pro
 if ss -Hlnu 'sport = :6001 or sport = :6002' | grep -q . || ss -Hltn 'sport = :8098' | grep -q .; then
   docker ps --format '{{.Names}}' | grep -qx musik-player || fail "Port 8098, 6001 oder 6002 ist schon belegt."
 fi
-getent hosts "$DOMAIN" >/dev/null || fail "$DOMAIN lässt sich nicht auflösen. Der Platzhalter-Eintrag der Domain sollte das tun."
-before="$(codes)"
+
+# Die erste Fassung stand als eigene Seite in Caddy. Das muss weg sein, bevor der Player ohne Passwort läuft.
+if grep -qF "$OLD_BLOCK" "$CADDYFILE"; then
+  say "Alten Block aus dem Caddyfile nehmen"
+  cp -a "$CADDYFILE" "$CADDYFILE.bak-$STAMP"
+  # An Ort und Stelle schreiben: Der Container sieht nur diese eine Datei (gleicher Inode).
+  awk -v block="$OLD_BLOCK" '
+    $0 == block { inside = 1; blank = 0; next }
+    inside { if ($0 == "}") inside = 0; next }
+    blank { print ""; blank = 0 }
+    $0 == "" { blank = 1; next }
+    { print }
+    END { if (blank) print "" }
+  ' "$CADDYFILE.bak-$STAMP" > "$CADDYFILE"
+  diff "$CADDYFILE.bak-$STAMP" "$CADDYFILE" || true
+  if ! docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
+    cat "$CADDYFILE.bak-$STAMP" > "$CADDYFILE"
+    fail "Caddy nimmt die Änderung nicht an. Das Caddyfile ist wieder wie vorher."
+  fi
+  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+fi
 
 say "Dateien ablegen"
 [ ! -d musik ] || mv musik "musik.bak-$STAMP"
@@ -93,34 +109,15 @@ for _ in $(seq 30); do
 done
 if [ -z "$state" ]; then
   docker compose logs --tail 20 musik-player
-  fail "Der Player antwortet nicht. An Caddy ist nichts geändert."
+  fail "Der Player antwortet nicht."
 fi
-
-if ! grep -qF "$DOMAIN {" "$CADDYFILE"; then
-  say "Caddy-Block anhängen"
-  cp -a "$CADDYFILE" "$CADDYFILE.bak-$STAMP"
-  # An Ort und Stelle schreiben: Der Container sieht nur diese eine Datei (gleicher Inode).
-  cat "$HERE/Caddyfile.musik" >> "$CADDYFILE"
-  if ! docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
-    cat "$CADDYFILE.bak-$STAMP" > "$CADDYFILE"
-    fail "Caddy nimmt den Block nicht an. Das Caddyfile ist wieder wie vorher."
-  fi
-  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
-  sleep 5
-fi
-
-say "Andere Seiten"
-after="$(codes)"
-if [ "$before" = "$after" ]; then
-  echo "antworten wie vorher:"
-else
-  printf 'ANDERS ALS VORHER. Vorher:\n%s\nJetzt:\n' "$before"
-fi
-echo "$after"
 
 if [ "$MODE" = alles ]; then openhab; fi
 
 say "Fertig"
-echo "https://$DOMAIN/ antwortet mit: $(code "$DOMAIN") (beim ersten Mal braucht das Zertifikat etwas)"
-docker compose logs musik-player 2>/dev/null | grep -o 'Einrichtungscode.*' | tail -1 || true
+for name in catscastlecloud.de home.catscastlecloud.de kalender.catscastlecloud.de trafficnetwork.link; do
+  # Fragt Caddy direkt auf dem Server, ohne den Umweg über den Router.
+  echo "$name antwortet mit $(curl -sS -m 10 -o /dev/null -w '%{http_code}' --resolve "$name:443:127.0.0.1" "https://$name/" 2>/dev/null || true)"
+done
+echo "Im Heimnetz: http://$ADDRESS/  Antwort: $(curl -sS -m 10 -o /dev/null -w '%{http_code}' "http://$ADDRESS/" || true)"
 docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}' musik-player

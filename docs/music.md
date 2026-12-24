@@ -24,11 +24,10 @@ Ist im Player "Auf dem Echo" gewählt, schaltet Cat den Ton dort ein: auf dem Ec
 
 ## Verbinden
 
-Der Player zeigt unter "Fernsteuern" zwei Zeilen für die `.env` von Cat:
+Der Player zeigt unter "Fernsteuern" die Zeile für die `.env` von Cat:
 
 ```
 CAT_MUSIC_URL=http://musik-player:8098
-CAT_MUSIC_TOKEN=...
 ```
 
-Danach Cat neu starten. Beide Container sind im Netz `docker_proxy`. Mit dem Token kann Cat nur Musik steuern, keine Einstellungen ändern und keine Anmeldung öffnen.
+Danach Cat neu starten. Beide Container sind im Netz `docker_proxy`.

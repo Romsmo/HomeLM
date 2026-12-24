@@ -15,13 +15,8 @@ class MusicError(RuntimeError):
 
 
 class PlayerClient:
-    def __init__(
-        self, url: str, token: str, transport: httpx.AsyncBaseTransport | None = None
-    ) -> None:
-        headers = {"Authorization": f"Bearer {token}"}
-        self._http = httpx.AsyncClient(
-            base_url=url.rstrip("/"), headers=headers, transport=transport
-        )
+    def __init__(self, url: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self._http = httpx.AsyncClient(base_url=url.rstrip("/"), transport=transport)
 
     async def close(self) -> None:
         await self._http.aclose()
@@ -35,8 +30,6 @@ class PlayerClient:
             raise MusicError("Der Musik-Player antwortet nicht.") from exc
         except (httpx.HTTPError, ValueError) as exc:
             raise MusicError("Der Musik-Player läuft gerade nicht.") from exc
-        if resp.status_code == 401:
-            raise MusicError("Der Musik-Player kennt mich nicht, das Token stimmt nicht.")
         if resp.status_code == 409:
             raise MusicError(str(data.get("error", "Das hat nicht geklappt.")))
         if resp.status_code != 200 or not isinstance(data, dict):

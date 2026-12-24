@@ -94,6 +94,7 @@ async def test_radio_and_music_take_turns(player):
 
 async def test_browser_closes_when_idle_but_not_during_sign_in(player, monkeypatch):
     monkeypatch.setattr(player_module, "BROWSER_IDLE_S", -1)
+    player.browser.signed_in = False
     await player.login_open()
     await player._tick()
     assert player.browser.running

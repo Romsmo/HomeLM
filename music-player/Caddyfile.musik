@@ -1,7 +1,0 @@
-
-musik.catscastlecloud.de {
-	# openHAB und Cat erreichen den Player innerhalb des Servers, von außen braucht das niemand.
-	@intern path /openhab/* /stream/*
-	respond @intern 404
-	reverse_proxy musik-player:8098
-}

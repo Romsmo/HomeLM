@@ -49,7 +49,6 @@ async function api(method, path, body) {
   }
   const data = await resp.json().catch(() => ({}));
   if (resp.ok) return data;
-  if (resp.status === 401) void start();
   throw new Error(data.error ?? `Das hat nicht geklappt (Fehler ${resp.status}).`);
 }
 const post = (path, body = {}) => api("POST", path, body);
@@ -81,32 +80,6 @@ const button = (text, action, props = {}) =>
 
 const field = (label, input, hint) =>
   h("label", {}, label, input, hint && h("span", { className: "muted" }, hint));
-
-// --- Passwort ---
-
-function passwordPage(ready) {
-  const input = h("input", { type: "password", required: true, autocomplete: ready ? "current-password" : "new-password" });
-  const send = h("button", { className: "main", type: "submit" }, ready ? "Anmelden" : "Passwort festlegen");
-  const code = h("input", { type: "text", required: true, autocomplete: "off", autocapitalize: "none" });
-  const form = h(
-    "form",
-    {
-      onsubmit: async (e) => {
-        e.preventDefault();
-        const body = { password: input.value, ...(ready ? {} : { code: code.value }) };
-        if (await run(send, () => post(ready ? "sign-in" : "setup", body))) void start();
-      },
-    },
-    !ready && field("Einrichtungscode", code, "Er steht im Log des Containers: docker compose logs musik-player"),
-    field("Passwort", input, ready ? null : "Mindestens 10 Zeichen. Es gilt nur für diesen Player, nicht für Apple."),
-    send,
-  );
-  app.replaceChildren(
-    h("header", {}, h("h1", {}, "Musik")),
-    h("section", {}, h("h2", {}, ready ? "Anmelden" : "Willkommen"), !ready && h("p", {}, "Lege zuerst ein Passwort für diese Seite fest."), form),
-  );
-  (ready ? input : code).focus();
-}
 
 // --- Spieler ---
 
@@ -300,7 +273,7 @@ function loginView(done) {
   return h(
     "div",
     {},
-    h("p", { className: "muted" }, "Das ist Apples eigene Seite im Browser auf deinem Server. Tippe im Bild auf „Anmelden“ und dann in das Feld, das du ausfüllen willst. Passwort und Code werden nicht gespeichert."),
+    h("p", { className: "muted" }, "Das ist Apples eigene Seite im Browser auf deinem Server. Tippe im Bild auf „Anmelden“ und dann in das Feld, das du ausfüllen willst. Passwort und Code werden nicht gespeichert, gehen im Heimnetz aber unverschlüsselt zum Server."),
     h("button", { type: "button", className: "picture", ariaLabel: "Apples Anmeldeseite, Klicks und Tasten gehen dorthin", onclick: click, onkeydown: key }, picture),
     h(
       "form",
@@ -449,10 +422,10 @@ function connectionSection() {
         ["conf/things/musikplayer.things", c.things],
         ["conf/items/musikplayer.items", c.items],
       ]),
-      part("Cat", "Diese Zeilen gehören in die .env von Cat. Dann geht „Spiel Queen“.", [[".env", c.cat]]),
+      part("Cat", "Diese Zeile gehört in die .env von Cat. Dann geht „Spiel Queen“.", [[".env", c.cat]]),
     );
   };
-  box.append(h("p", {}, "Der Player läuft für sich. Cat und openHAB können ihn fernsteuern. Die Angaben dafür enthalten Zugangsdaten."), button("Angaben anzeigen", show));
+  box.append(h("p", {}, "Der Player läuft für sich. Cat und openHAB können ihn fernsteuern."), button("Angaben anzeigen", show));
   return h("section", {}, h("h2", {}, "Fernsteuern"), box);
 }
 
@@ -469,15 +442,13 @@ async function start() {
   clearTimeout(timer);
   playerView = accountView = null;
   try {
-    const session = await api("GET", "session");
-    if (!session.signed_in) return passwordPage(session.ready);
     config = await api("GET", "config");
   } catch (e) {
     app.replaceChildren(h("p", { role: "alert" }, e.message), button("Noch einmal", () => void start()));
     return;
   }
   app.replaceChildren(
-    h("header", {}, h("h1", {}, "Musik"), button("Abmelden", (el) => run(el, () => post("leave")).then(start))),
+    h("header", {}, h("h1", {}, "Musik")),
     playerSection(),
     accountSection(),
     outputSection(),

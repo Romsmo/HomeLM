@@ -41,6 +41,7 @@ class FakeAirPlay:
 
 class FakeBrowser:
     def __init__(self) -> None:
+        self.signed_in = True
         self.running, self.state, self.asked = False, "none", []
 
     async def start(self):
@@ -57,7 +58,7 @@ class FakeBrowser:
             self.state = "playing"
         if args.get("action") in ("pause", "stop"):
             self.state = "paused"
-        return {"ready": True, "signed_in": True, "state": self.state, "title": "Lied"}
+        return {"ready": True, "signed_in": self.signed_in, "state": self.state, "title": "Lied"}
 
 
 class Quiet:

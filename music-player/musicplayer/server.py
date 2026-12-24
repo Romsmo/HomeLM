@@ -1,14 +1,14 @@
-"""Webseite und Schnittstelle des Players.
+"""Webseite und Schnittstelle des Players, nur im Heimnetz und ohne Anmeldung.
 
-- über Caddy (https): die Webseite, nur mit Passwort
-- im Docker-Netz und auf dem Server selbst: Cat und openHAB mit je einem Token
+Von außen ist der Port nicht erreichbar (compose.musik.yaml). `guard` hält zusätzlich fremde
+Webseiten ab, die ein Browser im Heimnetz geöffnet hat.
 """
 
 import asyncio
 import logging
 import os
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -16,7 +16,6 @@ from urllib.parse import urlsplit
 from aiohttp import web
 
 from musicplayer import openhab
-from musicplayer.access import COOKIE, SESSION_S, Access, AccessError, same
 from musicplayer.browser import BrowserError
 from musicplayer.jukebox import Jukebox
 from musicplayer.player import Player, PlayerError
@@ -34,9 +33,6 @@ ACTIONS = {
     "play", "pause", "stop", "next", "previous", "restart", "shuffle_on", "shuffle_off",
     "repeat_one", "repeat_all", "repeat_off",
 }  # fmt: skip
-# Mehr braucht Cat nicht. Anmeldung und Einstellungen gehören dem Nutzer.
-FOR_CAT = {"status", "wish", "play-url", "control", "volume", "duck", "output"}
-OPEN = {"session", "setup", "sign-in"}
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: https://*.mzstatic.com; "
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -45,58 +41,34 @@ HEADERS = {
 }
 
 
-@dataclass(frozen=True)
-class Site:
-    access: Access
-    url: str  # https-Adresse der Webseite
-
-
 PLAYER: web.AppKey[Player] = web.AppKey("player", Player)
 JUKEBOX: web.AppKey[Jukebox] = web.AppKey("jukebox", Jukebox)
-SITE: web.AppKey[Site] = web.AppKey("site", Site)
+HOSTS: web.AppKey[frozenset[str]] = web.AppKey("hosts", frozenset)
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 
-def _bearer(request: web.Request) -> str:
-    return request.headers.get("Authorization", "").removeprefix("Bearer ")
+def _from_home(request: web.Request) -> bool:
+    """Zweite Sperre, falls der Port doch einmal im Router landet."""
+    return ip_address(request.remote or "0.0.0.0").is_private
 
 
-def _same_origin(request: web.Request) -> bool:
-    origin = urlsplit(request.headers.get("Origin", "")).netloc
-    return request.method == "GET" or origin == request.host
+def _own_page(request: web.Request) -> bool:
+    """Der Name muss unserer sein (sonst DNS-Rebinding), Befehle nur von der eigenen Seite.
 
-
-def _secure(request: web.Request) -> bool:
-    """Caddy davor nimmt https an und sagt es weiter. Passwörter gehen nie offen durchs Netz."""
-    return request.headers.get("X-Forwarded-Proto") == "https"
-
-
-def _allowed(request: web.Request) -> bool:
-    access, (_, area, *rest) = request.app[SITE].access, request.path.split("/")
-    if area in ("health", "stream"):  # der Ton prüft seine Zufallsadresse selbst
-        return True
-    if area == "openhab":
-        return same(_bearer(request), access.openhab_token)
-    if area == "api":
-        name = rest[0] if rest else ""
-        if name in FOR_CAT and same(_bearer(request), access.cat_token):
-            return True
-        if not _secure(request) or not _same_origin(request):
-            return False
-        return name in OPEN or access.signed_in(request.cookies.get(COOKIE, ""))
-    return _secure(request)  # die Seite selbst enthält nichts Geheimes
+    Cat und openHAB schicken keinen Origin, Browser bei jedem POST und PUT.
+    """
+    origin = request.headers.get("Origin")
+    own = origin is None or urlsplit(origin).netloc == request.host
+    return request.host in request.app[HOSTS] and (own or request.method == "GET")
 
 
 @web.middleware
 async def guard(request: web.Request, handler: Handler) -> web.StreamResponse:
-    site = request.app[SITE]
-    if request.path == "/" and not _secure(request):
-        raise web.HTTPFound(site.url)
-    if not _allowed(request):
-        return web.json_response({"error": "Bitte melde dich an."}, status=401)
+    if not _from_home(request) or not _own_page(request):
+        return web.json_response({"error": "Von hier aus geht das nicht."}, status=403)
     try:
         response = await handler(request)
-    except (PlayerError, BrowserError, AccessError) as exc:
+    except (PlayerError, BrowserError) as exc:
         return web.json_response({"error": str(exc)}, status=409)
     except (ValueError, KeyError, TypeError):
         return web.json_response({"error": "Das habe ich nicht verstanden."}, status=422)
@@ -114,42 +86,6 @@ async def _body(request: web.Request) -> dict[str, Any]:
 
 async def health(_: web.Request) -> web.Response:
     return web.json_response({"status": "ok"})
-
-
-# --- Zugang ---
-
-
-async def session(request: web.Request) -> web.Response:
-    access = request.app[SITE].access
-    inside = access.signed_in(request.cookies.get(COOKIE, ""))
-    return web.json_response({"ready": access.ready, "signed_in": inside})
-
-
-def _welcome(access: Access) -> web.Response:
-    response = web.json_response({})
-    response.set_cookie(
-        COOKIE, access.session(), max_age=SESSION_S, httponly=True, secure=True, samesite="Strict"
-    )
-    return response
-
-
-async def setup(request: web.Request) -> web.Response:
-    access, data = request.app[SITE].access, await _body(request)
-    await asyncio.to_thread(access.setup, str(data["password"]), str(data["code"]))
-    log.info("Passwort festgelegt")
-    return _welcome(access)
-
-
-async def sign_in(request: web.Request) -> web.Response:
-    access = request.app[SITE].access
-    await asyncio.to_thread(access.check, str((await _body(request))["password"])[:500])
-    return _welcome(access)
-
-
-async def leave(_: web.Request) -> web.Response:
-    response = web.json_response({})
-    response.del_cookie(COOKIE)
-    return response
 
 
 # --- Musik ---
@@ -243,19 +179,17 @@ async def save_config(request: web.Request) -> web.Response:
     return web.json_response(request.app[JUKEBOX].config())
 
 
-def remote_files(access: Access, config: MusicConfig) -> dict[str, str]:
+def remote_files(config: MusicConfig) -> dict[str, str]:
     """Was Cat und openHAB brauchen."""
     return {
-        "cat": f"CAT_MUSIC_URL={FOR_CAT_URL}\nCAT_MUSIC_TOKEN={access.cat_token}\n",
-        "things": openhab.things(FOR_OPENHAB_URL, access.openhab_token),
+        "cat": f"CAT_MUSIC_URL={FOR_CAT_URL}\n",
+        "things": openhab.things(FOR_OPENHAB_URL),
         "items": openhab.items(config),
     }
 
 
 async def connections(request: web.Request) -> web.Response:
-    return web.json_response(
-        remote_files(request.app[SITE].access, request.app[JUKEBOX].store.config)
-    )
+    return web.json_response(remote_files(request.app[JUKEBOX].store.config))
 
 
 # --- Anmeldung bei Apple: Bild des Browsers auf dem Server, Klicks und Tasten zurück ---
@@ -339,9 +273,9 @@ async def page(_: web.Request) -> web.FileResponse:
     return web.FileResponse(WEB / "index.html")
 
 
-def build_app(player: Player, jukebox: Jukebox, site: Site) -> web.Application:
+def build_app(player: Player, jukebox: Jukebox, hosts: frozenset[str]) -> web.Application:
     app = web.Application(middlewares=[guard], client_max_size=64 * 1024)
-    app[PLAYER], app[JUKEBOX], app[SITE] = player, jukebox, site
+    app[PLAYER], app[JUKEBOX], app[HOSTS] = player, jukebox, hosts
 
     async def life(_: web.Application):  # type: ignore[no-untyped-def]
         await player.start()
@@ -350,13 +284,13 @@ def build_app(player: Player, jukebox: Jukebox, site: Site) -> web.Application:
 
     app.cleanup_ctx.append(life)
     gets = {
-        "/": page, "/health": health, "/stream/{token}.mp3": stream, "/api/session": session,
+        "/": page, "/health": health, "/stream/{token}.mp3": stream,
         "/api/status": status, "/api/search": search, "/api/config": config,
         "/api/connections": connections, "/api/login/picture": login_picture,
         "/openhab/{field}": openhab_state,
     }  # fmt: skip
     posts = {
-        "setup": setup, "sign-in": sign_in, "leave": leave, "wish": wish, "play": play,
+        "wish": wish, "play": play,
         "play-url": play_url, "control": control, "volume": volume, "duck": duck,
         "output": output, "login/open": login_open, "login/close": login_close,
         "login/input": login_input, "sign-out": sign_out,
@@ -368,11 +302,10 @@ def build_app(player: Player, jukebox: Jukebox, site: Site) -> web.Application:
     return app
 
 
-def create(data: Path, player: Player, url: str) -> web.Application:
-    site = Site(Access(data), url)
-    if not site.access.ready:
-        log.warning("Einrichtungscode für die Webseite: %s", site.access.setup_code)
-    return build_app(player, Jukebox(player, data / "config.json"), site)
+def create(data: Path, player: Player, address: str = "") -> web.Application:
+    """`address`: Adresse und Port, unter denen die Seite im Heimnetz zu finden ist."""
+    hosts = frozenset({urlsplit(FOR_CAT_URL).netloc, urlsplit(FOR_OPENHAB_URL).netloc, address})
+    return build_app(player, Jukebox(player, data / "config.json"), hosts - {""})
 
 
 def data_dir() -> Path:
@@ -385,5 +318,5 @@ def main() -> None:
     data, runtime = data_dir(), Path("/tmp/musicplayer")
     ports = int(os.environ.get("CONTROL_PORT", "6001")), int(os.environ.get("TIMING_PORT", "6002"))
 
-    app = create(data, Player(data, runtime, ports), os.environ.get("MUSIK_URL", "/health"))
+    app = create(data, Player(data, runtime, ports), os.environ.get("MUSIK_ADRESSE", ""))
     web.run_app(app, port=int(os.environ.get("PORT", "8098")), access_log=None, print=None)

@@ -49,11 +49,8 @@ class MusicService:
     ) -> None:
         settings = state.settings
         self._state = state
-        token = settings.music_token
-        self.enabled = bool(settings.music_url and token)
-        self.client = PlayerClient(
-            settings.music_url, token.get_secret_value() if token else "", transport
-        )
+        self.enabled = bool(settings.music_url)
+        self.client = PlayerClient(settings.music_url, transport)
         self.status: dict[str, Any] = {}
         self.reachable = False
         self._echo_link: DeviceLink | None = None  # Echo, der den Ton holt oder zuletzt geholt hat

@@ -309,13 +309,14 @@ class Player:
 
     async def login_open(self) -> dict[str, Any]:
         await self._open()
-        self.login_until = time.monotonic() + LOGIN_IDLE_S
         if not self._page.get("signed_in"):
+            self.login_until = time.monotonic() + LOGIN_IDLE_S
             await self._ask("sign_in")
         return self.status()
 
     def login_touch(self) -> None:
-        if self.login_until < time.monotonic():
+        # Die Seite hat kein Passwort: Das Bild des angemeldeten Kontos bekommt niemand zu sehen.
+        if self.login_until < time.monotonic() or self._page.get("signed_in"):
             raise PlayerError("Die Anmeldung ist geschlossen.")
         self.login_until = time.monotonic() + LOGIN_IDLE_S
 

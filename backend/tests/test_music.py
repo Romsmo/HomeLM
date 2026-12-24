@@ -17,7 +17,7 @@ from cat.config import Settings
 from cat.main import create_app
 from cat.music import service as service_module
 from cat.music import talk as talk_module
-from cat.music.client import MusicError, PlayerClient
+from cat.music.client import PlayerClient
 from cat.music.service import MusicService
 from cat.music.talk import MusicTalk
 from cat.music.words import Wish, asks_now, parse_wish
@@ -94,8 +94,6 @@ class FakePlayer:
         path = request.url.path.removeprefix("/api/")
         if path.startswith("/stream/"):
             return httpx.Response(200, content=b"ton")
-        if request.headers["Authorization"] != "Bearer geheim":
-            return httpx.Response(401, json={"error": "nein"})
         if path != "status":
             self.calls.append((path, body))
         if self.refuse and path in ("wish", "play-url"):
@@ -154,7 +152,6 @@ def settings(tmp_path: Path) -> Settings:
         data_dir=tmp_path,
         music_url="http://musik-player:8098",
         audio_base_url="http://192.168.0.10:8090",
-        music_token="geheim",  # type: ignore[arg-type]
     )
 
 
@@ -317,13 +314,6 @@ async def test_without_music_nothing_changes(tmp_path: Path) -> None:
     await state.assistant.stop()
 
 
-async def test_wrong_token_is_said_in_plain_words() -> None:
-    client = PlayerClient("http://player", "falsch", httpx.MockTransport(FakePlayer()))
-    with pytest.raises(MusicError, match="Token stimmt nicht"):
-        await client.status()
-    await client.close()
-
-
 def test_card_controls_the_player_after_login(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -331,7 +321,7 @@ def test_card_controls_the_player_after_login(
     monkeypatch.setattr(
         service_module,
         "PlayerClient",
-        lambda url, token, _: PlayerClient(url, token, httpx.MockTransport(player)),
+        lambda url, _: PlayerClient(url, httpx.MockTransport(player)),
     )
     with TestClient(create_app(settings), base_url="https://cat.test") as client:
         assert client.post("/api/music/control", json={"action": "pause"}).status_code == 401

@@ -27,15 +27,15 @@ def value(field: str, status: dict[str, Any]) -> str | None:
     return None
 
 
-def things(base_url: str, token: str) -> str:
+def things(base_url: str) -> str:
     def text(channel: str, label: str) -> str:
         return f'    Type string : {channel} "{label}" [ stateExtension="/{channel}", mode="READONLY" ]'
 
     command = "?value=%2$s"
     rows = [
-        "// Vom Musik-Player erzeugt. Das Token gilt nur für openHAB.",
+        "// Vom Musik-Player erzeugt.",
         f'Thing http:url:musikplayer "Musik-Player" [ baseURL="{base_url}{BASE}", refresh=5,',
-        f'  headers="Authorization=Bearer {token}", commandMethod="POST", contentType="text/plain" ] {{',
+        '  commandMethod="POST", contentType="text/plain" ] {',
         "  Channels:",
         f'    Type player : player "Steuerung" [ stateExtension="/player", commandExtension="/player{command}",',
         '      playValue="PLAY", pauseValue="PAUSE", nextValue="NEXT", previousValue="PREVIOUS" ]',

@@ -781,7 +781,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Abnahme**
 - Automatische Tests grün, darunter die Sätze und Stimmwerte vom 24.12., ruff sauber. Geräte, Modell und Stimme sind darin nachgestellt.
-- **Nicht geprüft:** echter Server, echter Echo Dot, echte Rollläden, wie gut das lokale Modell die Zeile "Eben im Gespräch" nutzt und vorhandene Titel wiederverwendet. Nicht ausgerollt.
+- **Nicht geprüft:** echter Server, echter Echo Dot, echte Rollläden, wie gut das lokale Modell die Zeile "Eben im Gespräch" nutzt und vorhandene Titel wiederverwendet. Die erste Fassung (hinter Caddy, mit Passwort) lief ab 24.12.2026, 19:16 Uhr, auf dem Server, `install.sh` nimmt ihren Caddy-Block wieder heraus.
 
 **Rollback:** Commits zurückdrehen. `usage.json` und die neuen Felder in `people.json` stören eine ältere Version nicht. Eine ältere Version schreibt `people.json` aber ohne `mics` und `asked` zurück.
 
@@ -811,17 +811,17 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 ## Phase 37: Musik-Player als eigene Anwendung (2026-12-24)
 
-**Auftrag:** Apple Music (Abo) als Player in openHAB, notfalls über einen simulierten Web-Player mit Anmeldung per Apple-ID und Code. Ausgabe per AirPlay auf dem Yamaha oder auf dem Echo, einstellbar, auch so, dass der Echo nur zum Sprechen da ist. Danach: "trenn den Apple music player von Cat. es soll einzeln sein."
+**Auftrag:** Apple Music (Abo) als Player in openHAB, notfalls über einen simulierten Web-Player mit Anmeldung per Apple-ID und Code. Ausgabe per AirPlay auf dem Yamaha oder auf dem Echo, einstellbar, auch so, dass der Echo nur zum Sprechen da ist. Danach: "trenn den Apple music player von Cat. es soll einzeln sein." Zuletzt: keine Domain, nur per IP und Port im Heimnetz, ohne Passwort.
 
-**Gebaut:** eigene Anwendung in `music-player/` mit eigener Webseite, eigenem Passwort und eigenen Daten. Sie läuft ohne Cat und erscheint in openHAB als Player. Cat hat nur noch eine Fernbedienung (`cat/music/`, Musikkarte). Der erste Aufbau als Teil von Cat ist ersetzt.
+**Gebaut:** eigene Anwendung in `music-player/` mit eigener Webseite und eigenen Daten. Sie läuft ohne Cat und erscheint in openHAB als Player. Cat hat nur noch eine Fernbedienung (`cat/music/`, Musikkarte). Der erste Aufbau als Teil von Cat ist ersetzt.
 
 **Entscheidungen**
 - Echter Chrome mit Apples Webseite, weil Apple für Linux nichts anderes anbietet und der Kopierschutz unangetastet bleibt.
-- Eigenes Compose-Modul in `/srv/docker` hinter Caddy, wie die anderen Dienste des Servers.
+- Eigenes Compose-Modul in `/srv/docker`. Port nur an `192.168.0.10` und `127.0.0.1`, nichts in Caddy.
+- Ohne Passwort und Token (Anweisung des Nutzers): Wer im Heimnetz ist, darf alles. Der Player prüft weiter den Namen im Aufruf und die Herkunft, damit keine fremde Webseite ihn bedient.
 - Der Player kennt Anlagen und Standardausgabe, Cat fragt sie ab. Einstellungen gibt es nur an einer Stelle.
-- Den Ton für den Echo reicht Cat weiter, weil der Player im Heimnetz keinen Port öffnet.
+- Den Ton für den Echo reicht Cat weiter, weil der Echo so nur eine Adresse braucht.
 - Kein Java-Add-on für openHAB: Das vorhandene HTTP-Binding reicht.
-- Einrichtungscode im Log, damit sich niemand die neue Seite vor dem Nutzer aneignet.
 - Abhängigkeiten nur im Player: `aiohttp`, `pyatv` (AirPlay, Version festgenagelt, weil innere Klassen benutzt werden), `rapidfuzz`.
 
 **Abnahme**
@@ -829,7 +829,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Kette in der Bauumgebung: Webseite im Browser, echter Chrome mit **nachgebauter** Apple-Seite, Ton per AirPlay an shairport-sync 4.3.7. Der Testton kam unverfälscht an.
 - Auf dem Server: Image gebaut (1,94 GB), Probelauf ohne Anmeldung. Apples Seite lädt, der Yamaha antwortet aus dem Docker-Netz, Chrome braucht rund 345 MB, in der Spitze 483 MB. Grenze deshalb 700 MB.
 - Dabei gefunden: pyatv kündigt rohes PCM widersprüchlich an, shairport-sync machte daraus Rauschen. Der Player sendet jetzt ALAC.
-- **Nicht geprüft:** echte Apple-Seite und Anmeldung mit Code, echter Yamaha, echter Echo, echtes openHAB. AirPlay 2 und "AirPlay 1 mit Prüfung" liefen gegen keinen Empfänger. Nicht ausgerollt.
+- **Nicht geprüft:** echte Apple-Seite und Anmeldung mit Code, echter Yamaha, echter Echo, echtes openHAB. AirPlay 2 und "AirPlay 1 mit Prüfung" liefen gegen keinen Empfänger. Die erste Fassung (hinter Caddy, mit Passwort) lief ab 24.12.2026, 19:16 Uhr, auf dem Server, `install.sh` nimmt ihren Caddy-Block wieder heraus.
 
 **Rollback:** Cat: `CAT_MUSIC_URL` leeren und neu starten. Player: siehe `music-player/README.md`.
 

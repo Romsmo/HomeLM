@@ -1,6 +1,6 @@
 # Musik-Player
 
-Apple Music auf dem eigenen Server: abspielen über eine Anlage mit AirPlay (zum Beispiel einen Yamaha) oder über einen Echo Dot, steuern über die Webseite, openHAB oder Cat. Eigene Anwendung mit eigenem Passwort und eigenen Daten.
+Apple Music auf dem eigenen Server: abspielen über eine Anlage mit AirPlay (zum Beispiel einen Yamaha) oder über einen Echo Dot, steuern über die Webseite, openHAB oder Cat. Eigene Anwendung mit eigenen Daten, nur im Heimnetz.
 
 ## So funktioniert es
 
@@ -15,23 +15,21 @@ Der Kopierschutz bleibt, wie er ist: Chrome spielt die Musik so ab wie an jedem 
 
 ## Einrichten auf dem Server
 
-Der Player ist ein Compose-Modul in `/srv/docker`, hinter Caddy im Netz `docker_proxy`:
+Der Player ist ein Compose-Modul in `/srv/docker` im Netz `docker_proxy`:
 
 | Datei | Ort auf dem Server |
 |---|---|
 | dieser Ordner | `/srv/docker/musik` |
 | `compose.musik.yaml` | `/srv/docker/compose.musik.yaml`, angehängt an `COMPOSE_FILE` in `/srv/docker/.env` |
-| `Caddyfile.musik` | an das Caddyfile angehängt (mit `>>`, nicht mit `sed -i`) |
 
 Alles in einem Schritt, mit Anlage und openHAB: `bash install.sh alles <Adresse der Anlage> <Name>`.
 
-Danach auf der Webseite:
+Danach auf der Webseite `http://192.168.0.10:8098`:
 
-1. **Passwort festlegen.** Dafür braucht es einmal den Einrichtungscode aus `docker compose logs musik-player`.
-2. **Anlage hinzufügen:** Name, Adresse im Heimnetz (im Router fest vergeben), Startlautstärke und höchste Lautstärke.
-3. **Wo Musik läuft:** Echo oder Anlage. Mit der Anlage ist der Echo nur zum Sprechen da.
-4. **Bei Apple anmelden:** Die Seite zeigt Apples Anmeldung im Browser auf dem Server. Passwort und Code werden nicht gespeichert oder protokolliert.
-5. **Fernsteuern:** zeigt die Angaben für openHAB und Cat.
+1. **Anlage hinzufügen:** Name, Adresse im Heimnetz (im Router fest vergeben), Startlautstärke und höchste Lautstärke.
+2. **Wo Musik läuft:** Echo oder Anlage. Mit der Anlage ist der Echo nur zum Sprechen da.
+3. **Bei Apple anmelden:** Die Seite zeigt Apples Anmeldung im Browser auf dem Server. Passwort und Code werden nicht gespeichert oder protokolliert.
+4. **Fernsteuern:** zeigt die Angaben für openHAB und Cat.
 
 Die Anmeldung bei Apple liegt als Browserprofil im Volume `musik-data`. Wer es lesen kann, kann das Apple-Music-Konto benutzen.
 
@@ -39,7 +37,7 @@ Die Anmeldung bei Apple liegt als Browserprofil im Volume `musik-data`. Wer es l
 
 Nötig ist nur das HTTP-Binding. Zwei Dateien von der Webseite anlegen:
 
-- `conf/things/musikplayer.things` (enthält ein Token, das nur für openHAB gilt)
+- `conf/things/musikplayer.things`
 - `conf/items/musikplayer.items`
 
 Danach gibt es die Gruppe `Musikplayer` mit Player, Lautstärke, Titel, Interpret, Album, Cover, Ausgabe und Musikwunsch. openHAB fragt alle 5 Sekunden nach.
@@ -48,10 +46,13 @@ Danach gibt es die Gruppe `Musikplayer` mit Player, Lautstärke, Titel, Interpre
 
 | Port | Wer |
 |---|---|
-| 8098, nur im Docker-Netz und an `127.0.0.1` | Caddy, Cat, openHAB (läuft im Netz des Servers) |
+| 8098 an `192.168.0.10` | Webseite im Heimnetz |
+| 8098 im Docker-Netz und an `127.0.0.1` | Cat und openHAB (läuft im Netz des Servers) |
 | UDP 6001 und 6002 | Rückkanal von AirPlay: Die Anlage fragt nach der Uhrzeit und nach verlorenen Paketen. Nur offen, solange Musik auf einer Anlage läuft |
 
-Nach draußen spricht der Player mit Apple. Die Webseite verlangt https und ein Passwort, nach fünf falschen Versuchen ist eine Minute Pause.
+Nach draußen spricht der Player mit Apple. **Kein Passwort:** Wer im Heimnetz ist, kann alles bedienen, auch die Anmeldung bei Apple öffnen und abmelden. Das Bild des Browsers gibt es nur, solange niemand angemeldet ist. Von außen ist nichts erreichbar, solange der Router Port 8098 nicht weiterleitet und im Caddyfile kein Block dafür steht. Anfragen von öffentlichen Adressen und von fremden Webseiten lehnt der Player zusätzlich ab.
+
+**Kein https:** Was bei der Apple-Anmeldung getippt wird, geht im Heimnetz unverschlüsselt vom Browser zum Server, von dort verschlüsselt zu Apple.
 
 Speicher: höchstens 700 MB, gemessen rund 345 MB mit Apples Seite ohne Musik. Chrome startet erst mit der Musik und schließt nach 15 Minuten ohne Musik.
 
@@ -59,8 +60,8 @@ Speicher: höchstens 700 MB, gemessen rund 345 MB mit Apples Seite ohne Musik. C
 
 - **Nicht angemeldet:** Anmeldung bei Apple noch einmal öffnen.
 - **Anlage bleibt stumm:** Adresse prüfen, dann bei der Anlage eine andere "Verbindung" wählen.
-- **Passwort vergessen:** `docker compose exec musik-player rm /data/password.json`, dann `docker compose restart musik-player`. Ein neuer Einrichtungscode steht im Log.
-- **Wieder entfernen:** `docker compose rm -sf musik-player`, das Modul aus `COMPOSE_FILE` und den Block aus dem Caddyfile nehmen, in openHAB die zwei Dateien löschen. Das Volume bleibt, bis man es selbst löscht.
+- **"Von hier aus geht das nicht":** Die Seite nur über die Adresse aus `MUSIK_ADRESSE` in `compose.musik.yaml` öffnen.
+- **Wieder entfernen:** `docker compose rm -sf musik-player`, das Modul aus `COMPOSE_FILE` nehmen, in openHAB die zwei Dateien löschen. Das Volume bleibt, bis man es selbst löscht.
 
 ## Entwickeln
 
