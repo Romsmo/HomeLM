@@ -922,6 +922,8 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Fund an der echten Geräteliste (nur gelesen, nichts geschaltet), danach behoben:** "Mach das Licht an" traf ohne Rückfrage "Lichterketten Betrieb", weil die unscharfe Suche nur die Art kannte; jetzt fragt Cat nach. "Alle Lichter aus" nahm auch "Zeitschaltung Weihnachtsbeleuchtung" mit; Hilfsschalter (Zeitschaltung, Automatik, Status, Szenario) zählen nicht mehr als Licht.
 
+**Korrektur auf dem Server seit 24.12.2026, 22:50 Uhr** (Commit 29ef0af, Freigabe des Nutzers: "ja"). Gesund, openHAB und Echo verbunden, beide Sätze im laufenden Container nur lesend bestätigt. Speicher verfügbar danach 1940 MB. Rückweg: Image `homelm-backend:rollback-20261224-224900` (Stand f14e3be) samt `/home/catscastle/homelm-backup-20261224-224900`; ganz vor den Umbau führt der Stand `20261224-223932`. Weiter ungeprüft: echtes Schalten, echtes Gespräch und Tempo am Echo.
+
 **Rollback:** Älteres Image starten, Daten bleiben verträglich. Einzeln: `CAT_VOICE_EARLY=false`, Bereiche unter Quick-Response abschalten.
 
 ## Phase 42: Musik beim Sprechen leiser, abschaltbar (2026-12-24)
