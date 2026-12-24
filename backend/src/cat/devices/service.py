@@ -104,6 +104,7 @@ class DeviceService:
         self._states: dict[str, RawState] = {}
         self._offline: set[str] = set()
         self.settle_delay = SETTLE_DELAY_S
+        self._settling: set[asyncio.Task[None]] = set()
         self._discovered: list[DeviceSpec] = []
         self._all: list[DeviceSpec] = []
         self._by_item: dict[tuple[str, str], list[DeviceSpec]] = {}
@@ -689,6 +690,10 @@ class DeviceService:
 
     # --- Steuern ---
 
+    async def _settle(self, spec: DeviceSpec) -> None:
+        await asyncio.sleep(self.settle_delay)
+        await self.refresh_one(spec)
+
     async def command(self, ref: str, raw_command: str, source: str = "agent") -> str:
         """Wie `command_detailed`, gibt nur den Ergebnistext zurück."""
         return (await self.command_detailed(ref, raw_command, source)).text
@@ -704,9 +709,11 @@ class DeviceService:
         return raw.state if raw else None
 
     async def command_detailed(
-        self, ref: str, raw_command: str, source: str = "agent"
+        self, ref: str, raw_command: str, source: str = "agent", settle: bool = True
     ) -> CommandResult:
         """Führt einen Befehl aus. Wirft DeviceError, wenn er nicht ausgeführt wurde.
+        `settle=False`: nicht auf den neuen Zustand warten, er wird danach im Hintergrund gelesen
+        (Stufe 1 antwortet so sofort; ob der Befehl ankam, steht vorher schon fest).
 
         Die Prüfreihenfolge ist fest und gilt für Chat, Sprache und Oberfläche gleichermaßen:
         Allowlist, Modus, Befehl, Bestätigung (nur bei "high"), erst dann das Backend.
@@ -755,6 +762,11 @@ class DeviceService:
         entry = Recent(spec.id, command, time.monotonic(), before, self.turn)
         self.recent = [*self.recent[-15:], entry]
         self.history.append(entry)
+        if not settle:
+            task = asyncio.create_task(self._settle(spec))
+            self._settling.add(task)
+            task.add_done_callback(self._settling.discard)
+            return CommandResult(spec, command, f"Befehl gesendet: {what}.", self.info(spec))
         await asyncio.sleep(self.settle_delay)
         info = await self.refresh_one(spec)
         shown = f"{info.state} {info.unit or ''}".strip() if info.state is not None else "unbekannt"

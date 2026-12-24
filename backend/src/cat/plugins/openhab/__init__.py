@@ -24,6 +24,7 @@ from urllib.parse import quote
 import httpx
 
 from cat.agent.tools import Tool, ToolContext, ToolError
+from cat.devices.colors import COLORS, PREFIX
 from cat.devices.commands import DeviceError
 from cat.devices.discovery import discover_groups, discover_openhab
 from cat.devices.models import DeviceSpec
@@ -73,7 +74,7 @@ def parse_state(value: object) -> RawState:
     return RawState(_PLAYER_STATES.get(text.upper(), text))
 
 
-def translate_command(spec: DeviceSpec, command: str) -> str:
+def translate_command(spec: DeviceSpec, command: str, state: str | None = None) -> str:
     if command in spec.command_map:
         return spec.command_map[command]
     if spec.type in _NEEDS_MAP:
@@ -81,6 +82,12 @@ def translate_command(spec: DeviceSpec, command: str) -> str:
             f"Für '{spec.name}' ist in devices.yaml kein command_map-Eintrag für '{command}' "
             "hinterlegt. Ohne ihn sende ich keinen Befehl an Schlösser, Türen oder Garagen."
         )
+    if command.startswith(PREFIX):
+        # Ein Color-Item nimmt "Farbton,Sättigung,Helligkeit" in einem Wert: Die Helligkeit bleibt,
+        # eine ausgeschaltete Lampe geht ganz an.
+        hue, saturation = COLORS[command.removeprefix(PREFIX)]
+        bright = float(state) if state and state.replace(".", "", 1).isdigit() else 0
+        return f"{hue},{saturation},{bright or 100:g}"
     return _DEFAULT_COMMANDS.get(command, command)
 
 
@@ -189,7 +196,7 @@ class OpenHabPlugin(BasePlugin):
 
     async def send(self, spec: DeviceSpec, command: str) -> None:
         assert self._client is not None
-        payload = translate_command(spec, command)
+        payload = translate_command(spec, command, self._devices.info(spec).state)
         failure: DeviceError | None = None
         sent = 0
         for item in (*spec.twins, spec.item):

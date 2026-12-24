@@ -49,6 +49,8 @@ class DeviceSpec(BaseModel):
     listed: bool = True
     # In der Verwaltung gesperrt: Cat liest das Gerät, steuert es aber nie.
     locked: bool = False
+    # Kann Farben ("color:blau", devices/colors.py). Nur bei Lichtern sinnvoll.
+    color: bool = False
     # Zwillings-Items derselben Hardware (openHAB legt für ein Gerät oft zwei Items an, eines mit
     # Wert und eines ohne): Befehle gehen an beide, den Zustand liefert das mit Wert.
     twins: list[str] = Field(default_factory=list, max_length=5)

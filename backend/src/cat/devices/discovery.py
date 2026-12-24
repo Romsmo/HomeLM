@@ -246,6 +246,7 @@ def discover_openhab(
                     type=dtype,
                     synonyms=synonyms[:20],
                     listed=listed,
+                    color=dtype == "dimmer" and str(item.get("type", "")) == "Color",
                     command_map=dict(PLAYER_COMMANDS)
                     if str(item.get("type", "")).startswith("Player") and dtype == "switch"
                     else {},

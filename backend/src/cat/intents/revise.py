@@ -21,6 +21,7 @@ from typing import Any
 
 from rapidfuzz import fuzz
 
+from cat.devices.colors import PREFIX
 from cat.devices.commands import DeviceError
 from cat.devices.models import DeviceSpec
 from cat.devices.service import DeviceService, Recent
@@ -230,6 +231,8 @@ class Reviser:
             if spec.effective_risk == "high":
                 return RISKY
             # Meldet das Gerät keinen Zustand, hilft das Gegenteil ("runter" -> "hoch").
+            if row.command.startswith(PREFIX):
+                continue  # die Farbe davor meldet Cat niemand: lieber ehrlich passen
             wanted = restore_command(spec, row.before) or opposite(spec, row.command)
             if wanted is not None:
                 pairs.append((spec, wanted))
@@ -296,6 +299,8 @@ def carry(spec: DeviceSpec, last: str) -> str | None:
     """Den Befehl von eben für dieses Gerät, wenn er zum Typ passt (up/down, on/off, Zahl)."""
     if last in ("up", "down"):
         return last if spec.type == "shutter" else None
+    if last.startswith(PREFIX):
+        return last if spec.color else None
     if last in ("on", "off"):
         return last if spec.type in ("light", "switch", "dimmer") else None
     if last.replace(".", "", 1).isdigit():

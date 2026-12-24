@@ -12,14 +12,16 @@ import time
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 
+from cat.assistant.turn import Done, Turn
 from cat.audit import AuditLog
+from cat.devices.colors import PREFIX
 from cat.devices.commands import DeviceError, describe_command
 from cat.devices.models import DeviceSpec
 from cat.devices.service import DeviceService
 from cat.intents.replies import confirm_group, confirm_many
 from cat.intents.text import fold, tokenize
 from cat.quick.check import compile_draft, read_phrases
-from cat.quick.house import HouseParser, SetAsk, StateAsk
+from cat.quick.house import HouseParser, SayAsk, SetAsk, StateAsk, WhichAsk
 from cat.quick.model import Builtin, DeviceReplies, Draft, Entry
 from cat.quick.patterns import Match, Resolver, compile_pattern, example, match
 from cat.quick.replies import DEVICE_LABELS, DEVICE_REPLIES, Job, Picker
@@ -68,6 +70,17 @@ AREAS = (
     ),
     Area("wetter", "Wetter", ("Wie wird das Wetter morgen?",)),
     Area("smalltalk", "Danke, Hallo und Ähnliches", ("Danke", "Guten Morgen")),
+    Area(
+        "unterhaltung",
+        "Witze, Rätsel, Spiele",
+        ("Erzähl einen Witz", "Gib mir ein Rätsel", "Schere, Stein, Papier"),
+    ),
+    Area("hilfe", "Hilfe", ("Was kannst du?", "Was kannst du mit Timern?")),
+    Area(
+        "grenzen",
+        "Sofort sagen, was Cat nicht kann",
+        ("Ruf Mama an", "Bestell Waschmittel"),
+    ),
     Area(
         "zeit",
         "Timer, Wecker und Erinnerungen",
@@ -188,44 +201,116 @@ class QuickService:
 
     # --- Gespräch: Geräte -------------------------------------------------------------------------
 
-    async def house(self, text: str, room: str | None) -> str | None:
-        """Geräte schalten oder abfragen, wenn der Satz eindeutig ist, sonst None."""
+    async def house(self, text: str, room: str | None) -> Done | None:
+        """Geräte schalten oder abfragen, wenn der Satz eindeutig ist, sonst None. Fehlt nur,
+        welches Gerät gemeint ist, fragt die Antwort danach."""
         if not self.enabled or len(text) > MAX_CHARS:
             return None
         if self.on("geraete") and (ask := self._house.command(text, room)):
-            return await self._set(ask)
+            return await self._do(ask)
         if self.on("zustaende") and (asked := self._house.question(text, room)):
-            return await self._read(asked)
+            told = asked.text if isinstance(asked, SayAsk) else await self._read(asked)
+            return Done(told, "state")
         return None
 
-    def preview_house(self, text: str) -> tuple[str, str] | None:
-        """Was `house` täte, ohne es zu tun: (Bereich, Geräte)."""
+    async def _do(self, ask: SetAsk | WhichAsk | SayAsk) -> Done:
+        if isinstance(ask, SayAsk):
+            return Done(ask.text, "device")
+        if isinstance(ask, SetAsk):
+            return Done(await self._set(ask), "device")
+        if self._devices.control == "readonly":
+            return Done("Steuern ist ausgeschaltet, ich kann Geräte nur lesen.", "device")
+
+        async def chosen(turn: Turn) -> Done | None:
+            picked = self._house.chosen(ask, turn.text)
+            return await self._do(picked) if picked else None
+
+        return Done(self._house.question_for(ask), "ask", chosen)
+
+    def room_in(self, text: str) -> str | None:
+        """Der Raum, den ein Satz nennt ("Mach in der Küche das Licht an")."""
+        said = "".join(tokenize(text))
+        words = set(tokenize(text))
+        rooms = sorted({s.room for s in self._devices.listed_specs}, key=len, reverse=True)
+        for room in rooms:
+            key = tokenize(room)
+            if (len(key) == 1 and key[0] in words) or (len(key) > 1 and "".join(key) in said):
+                return room
+        return None
+
+    def needs_choice(self, text: str, room: str | None) -> bool:
+        """Verstanden bis auf das Gerät: "Mach das Licht an" bei mehreren Lampen."""
+        return (
+            self.enabled
+            and self.on("geraete")
+            and isinstance(self._house.command(text, room), WhichAsk)
+        )
+
+    def preview_house(self, text: str, room: str | None = None) -> tuple[str, str] | None:
+        """Was `house` ohne Rückfrage täte, ohne es zu tun: (Bereich, Geräte)."""
         if not self.enabled:
             return None
-        if self.on("geraete") and (ask := self._house.command(text, None)):
+        if self.on("geraete") and (ask := self._house.command(text, room)):
+            if not isinstance(ask, SetAsk):
+                return None
             what = ", ".join(
-                describe_command(s, c) for s, c in zip(ask.specs, ask.commands, strict=True)
+                f"{s.name} {c}" if c[0] in "+-" else describe_command(s, c)
+                for s, c in zip(ask.specs, ask.commands, strict=True)
             )
             return "Geräte schalten", what[:300]
-        if self.on("zustaende") and (asked := self._house.question(text, None)):
-            return "Zustände abfragen", ", ".join(s.name for s in asked.specs)[:300]
+        if self.on("zustaende") and (asked := self._house.question(text, room)):
+            names = (
+                asked.text if isinstance(asked, SayAsk) else ", ".join(s.name for s in asked.specs)
+            )
+            return "Zustände abfragen", names[:300]
         return None
+
+    async def _absolute(self, spec: DeviceSpec, command: str) -> str:
+        """ "+20" vom jetzigen Stand aus. Wirft DeviceError, wenn der Stand unbekannt ist."""
+        if command[0] not in "+-":
+            return command
+        info = await self._devices.refresh_one(spec, notify=False)
+        raw = {"ON": "100", "OFF": "0"}.get((info.state or "").upper(), info.state or "")
+        try:
+            now = float(raw)
+        except ValueError:
+            raise DeviceError(
+                f"Wie {spec.name} gerade steht, weiß ich nicht. Sag mir bitte den genauen Wert."
+            ) from None
+        low, high = (5.0, 30.0) if spec.type == "thermostat" else (0.0, 100.0)
+        wanted = min(high, max(low, now + float(command)))
+        if spec.type == "dimmer" and wanted == 0 and now > 5:
+            wanted = 5.0  # "dunkler" schaltet nicht ganz aus
+        if wanted == now:
+            edge = "schon am Anschlag" if now else "schon aus"
+            if spec.type == "dimmer" and now >= 100:
+                edge = "schon ganz hell"
+            raise DeviceError(f"{spec.name} ist {edge}.")
+        return f"{wanted:g}"
 
     async def _set(self, ask: SetAsk) -> str:
         limit = asyncio.Semaphore(PARALLEL)
 
-        async def send(spec: DeviceSpec, command: str) -> str | None:
+        async def send(spec: DeviceSpec, wanted: str) -> tuple[str, str | None]:
             async with limit:
                 try:
-                    await self._devices.command(spec.id, command, source="quick")
+                    command = await self._absolute(spec, wanted)
+                    await self._devices.command_detailed(
+                        spec.id, command, source="quick", settle=False
+                    )
                 except DeviceError as exc:
-                    return str(exc)
-            return None
+                    return wanted, str(exc)
+            return command, None
 
-        pairs = list(zip(ask.specs, ask.commands, strict=True))
-        problems = await asyncio.gather(*(send(s, c) for s, c in pairs))
-        done = [pair for pair, problem in zip(pairs, problems, strict=True) if problem is None]
-        failed = list(dict.fromkeys(p for p in problems if p))
+        results = await asyncio.gather(
+            *(send(s, c) for s, c in zip(ask.specs, ask.commands, strict=True))
+        )
+        done = [
+            (spec, command)
+            for spec, (command, problem) in zip(ask.specs, results, strict=True)
+            if problem is None
+        ]
+        failed = list(dict.fromkeys(p for _, p in results if p))
         lines = [self._confirm(done)] if done else []
         await self._audit.record(
             "quick_device",
@@ -237,7 +322,7 @@ class QuickService:
         return " ".join([*lines, *failed[:3]])
 
     def _confirm(self, done: list[tuple[DeviceSpec, str]]) -> str:
-        if len(done) == 1:
+        if len(done) == 1 and not done[0][1].startswith(PREFIX):
             spec, command = done[0]
             kind = _reply_kind(spec, command)
             text = self._picker.pick(f"device-{kind}", self.device_texts(kind))
