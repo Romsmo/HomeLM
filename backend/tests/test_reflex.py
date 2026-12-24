@@ -499,7 +499,9 @@ async def _early(probs: list[float], complete: bool) -> tuple[FakeStt, Collector
     async def handle(text: str, room: str | None, on_delta: Any) -> Reply:
         return Reply("Ok.", 0.0)
 
-    session = VoiceSession(engine, handle, out.send_json, out.send_audio, complete=lambda _: complete)
+    session = VoiceSession(
+        engine, handle, out.send_json, out.send_audio, complete=lambda _: complete
+    )
     for _ in range(len(probs)):
         await session.feed(stream(1))
         await asyncio.sleep(0.005)

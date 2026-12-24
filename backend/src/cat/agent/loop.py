@@ -9,7 +9,7 @@ from cat.agent.tools import Escalation, ToolContext, ToolError, ToolRegistry, To
 from cat.audit import AuditLog
 from cat.intents.claims import claims_action
 from cat.intents.text import intent_kind, power_conflict
-from cat.llm.base import LLMProvider, Message, TextDelta, ToolCall
+from cat.llm.base import LLMProvider, Message, TextDelta, ToolCall, ToolSchema
 
 log = logging.getLogger("cat.agent")
 
@@ -236,11 +236,15 @@ class Agent:
             return
         yield ("\n\n" if wrote_text else "") + LIMIT_NOTICE
 
+    def prefix(self) -> tuple[str, list[ToolSchema]]:
+        """Der gleichbleibende Anfang jeder Anfrage: Systemprompt und Werkzeuge."""
+        return self._system_prompt(), self._registry.schemas(self._hidden)
+
     async def warm(self) -> None:
         """Lässt den Anbieter Systemprompt und Werkzeuge vorab verarbeiten (falls er das kann)."""
         warm = getattr(self._provider, "warm", None)
         if warm is not None:
-            await warm(self._system_prompt(), self._registry.schemas(self._hidden))
+            await warm(*self.prefix())
 
     async def _execute(self, call: ToolCall, ctx: ToolContext, user_text: str = "") -> str:
         """Führt ein Werkzeug aus und protokolliert jeden Aufruf (auch Fehlschläge)."""

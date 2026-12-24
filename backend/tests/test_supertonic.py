@@ -168,3 +168,26 @@ async def test_real_model() -> None:
     await tts.load()
     audio = await say(tts, "Okay, das Küchenlicht ist an.")
     assert 1.5 < len(audio) / 2 / RATE < 4 and piper.spoken == []
+
+
+async def test_the_opening_word_is_its_own_piece(tmp_path: Path) -> None:
+    """ "Okay" klingt schon, während der Rest entsteht, und der Rest gilt für jeden Anfang."""
+    tts, model, _ = make(tmp_path)
+    chunks = [c async for c in tts.synthesize("Okay, Flurlicht ist an.")]
+    assert len(chunks) == 2
+    await say(tts, "Alles klar, Flurlicht ist an.")
+    assert [t for t, _ in model.calls] == ["Okay.", "Flurlicht ist an.", "Alles klar."]
+    assert supertonic.split_lead("Gut.") == ["Gut."]
+    assert supertonic.split_lead("Gute Nacht, schlaf gut.") == ["Gute Nacht, schlaf gut."]
+
+
+async def test_prepared_sentences_need_no_computing(tmp_path: Path) -> None:
+    voice = {"name": "mann-2"}
+    tts, model, _ = make(tmp_path, voice)
+    assert await tts.prepare("Okay, Flurlicht ist an.")
+    assert not await tts.prepare("Flurlicht ist an.")
+    fresh, other, _ = make(tmp_path, voice)  # nach einem Neustart
+    assert await say(fresh, "Okay, Flurlicht ist an.")
+    assert len(model.calls) == 2 and not other.calls
+    await fresh.tidy(["Gern."])
+    assert await fresh.prepare("Flurlicht ist an.")  # die Aufnahme war weg

@@ -34,11 +34,13 @@ from cat.intents.fillers import FillerWorkshop
 from cat.lan import LanOnlyMiddleware, LanPolicy, split_list
 from cat.llm.base import LLMProvider, TextDelta
 from cat.llm.litellm_provider import LiteLLMProvider
+from cat.llm.shared import SharedPrefix
 from cat.memory.sessions import summarize_old_sessions
 from cat.plugins.manager import PluginManager
 from cat.plugins.registry import PluginServices, build_plugins
 from cat.quick.replies import Workshop
 from cat.state import AppState
+from cat.voice.prepare import Preparer
 from cat.voice.setup import build_engine, load_engine
 from cat.ws import endpoint
 from cat.ws import voice as voice_ws
@@ -54,7 +56,7 @@ def _start_summaries(state: AppState) -> "asyncio.Task[int] | None":
         return None
     provider: LLMProvider
     if settings.local_model:
-        provider = build_local_provider(state)  # lokal, ohne Internet; Claude sieht das nie
+        provider = _background_provider(state)  # lokal, ohne Internet; Claude sieht das nie
     else:
         provider = LiteLLMProvider(
             settings.llm_model, settings.anthropic_api_key, settings.llm_max_tokens
@@ -74,9 +76,16 @@ def _start_summaries(state: AppState) -> "asyncio.Task[int] | None":
     return asyncio.create_task(run())
 
 
+def _background_provider(state: AppState) -> LLMProvider:
+    """Lokales Modell für Nebenaufgaben: Cats Prompt-Anfang bleibt dabei im Speicher."""
+    provider = build_local_provider(state)
+    prefix = getattr(state.responder, "prefix", None)
+    return SharedPrefix(provider, prefix) if prefix is not None else provider
+
+
 def _local_generate(state: AppState) -> "Callable[[str], Awaitable[str]]":
     """Kurze Texte vom lokalen Modell (für Hintergrundaufgaben, ohne Werkzeuge)."""
-    provider = build_local_provider(state)
+    provider = _background_provider(state)
 
     async def generate(prompt: str) -> str:
         """Bricht ab, sobald der Nutzer etwas tut: Ollama beendet die Erzeugung, wenn die
@@ -96,15 +105,6 @@ def _local_generate(state: AppState) -> "Callable[[str], Awaitable[str]]":
                     parts.append(event.text)
         finally:
             await stream.aclose()
-            # Ollama hält nur EIN Gedächtnis des Prompt-Anfangs: Mein Text hat Cats Prompt
-            # verdrängt. Im Leerlauf neu vorwärmen, damit die nächste Anfrage nicht 5 s
-            # Prompt-Verarbeitung nachholen muss. Ist der Nutzer schon aktiv, entfällt das.
-            warm = getattr(state.responder, "warm", None)
-            if warm is not None and state.activity_gen == started:
-                try:
-                    await warm(idle_s=0)  # sofort: Cats Prompt ist gerade verdrängt worden
-                except Exception:
-                    log.info("Vorwärmen nach der Hintergrundaufgabe fehlgeschlagen")
         return "".join(parts)
 
     return generate
@@ -171,6 +171,7 @@ def _start_voice(state: AppState) -> "asyncio.Task[None] | None":
         await load_engine(state.voice, state.settings)
         if getattr(state.voice, "speaker", None) is not None:
             state.people.encoder = state.voice.speaker
+        await Preparer(state).run()
 
     return asyncio.create_task(start())
 

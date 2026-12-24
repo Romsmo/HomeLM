@@ -44,7 +44,7 @@ from cat.claude.text import (
     split_html,
 )
 from cat.intents.text import tokenize
-from cat.llm.base import LLMError
+from cat.llm.base import LLMError, ToolSchema
 from cat.stage.tools import show_html
 from cat.state import AppState
 from cat.ws.protocol import ChatMessage
@@ -59,6 +59,8 @@ SPOKEN_HINT = (
 )
 # So viele Zeichen der lokalen Antwort werden zurückgehalten, um eine Absage zu erkennen.
 HEAD_CHARS = 120
+# Ein ganzer Satz genügt dafür: Früher kann Cat ohnehin nicht zu sprechen beginnen.
+_FIRST_SENTENCE = re.compile(r"\s*\S.{18,}?[^\d\s][.!?](?:\s|$)", re.DOTALL)
 
 
 _TIME_WORDS = frozenset(
@@ -155,6 +157,9 @@ class RoutedResponder:
         self._last_use = time.monotonic()
         await self._agent.warm()
 
+    def prefix(self) -> tuple[str, list[ToolSchema]]:
+        return self._agent.prefix()
+
     def _available(self) -> bool:
         return self._claude is not None and self._budget is not None and not self._budget.blocked()
 
@@ -245,7 +250,7 @@ class RoutedResponder:
                     yield delta
                     continue
                 head += delta
-                if len(head) < HEAD_CHARS:
+                if len(head) < HEAD_CHARS and not _FIRST_SENTENCE.match(head):
                     continue
                 deciding = False
                 if looks_like_refusal(head):

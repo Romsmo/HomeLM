@@ -280,28 +280,32 @@ async def test_background_generation_stops_as_soon_as_the_user_does_something(
     assert calm == "Hallo Welt"
 
 
-async def test_background_generation_rewarms_the_main_prompt_afterwards(
+async def test_background_generation_keeps_the_prompt_prefix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Ein eigener Anfang würde Cats Anweisungen aus dem Speicher von Ollama verdrängen."""
     from cat import main as main_module
 
     state = AppState(Settings(_env_file=None, data_dir=tmp_path, plugins=""))  # type: ignore[call-arg]
-    warmed: list[float] = []
+    schemas = [{"type": "function"}]
 
     class Responder:
-        async def warm(self, idle_s: float = 240.0) -> None:
-            warmed.append(idle_s)
+        def prefix(self):  # type: ignore[no-untyped-def]
+            return "CATS ANWEISUNGEN", schemas
 
     state.responder = Responder()  # type: ignore[assignment]
+    seen: list[tuple[str, str, list]] = []  # type: ignore[type-arg]
 
     class Provider:
         async def stream(self, system, messages, tools):  # type: ignore[no-untyped-def]
+            seen.append((system, messages[0]["content"], tools))
             yield TextDelta("Fertig")
 
     monkeypatch.setattr(main_module, "build_local_provider", lambda _: Provider())
-    assert await main_module._local_generate(state)("x") == "Fertig"
-    # Neu vorgewärmt, und zwar auch kurz nach der letzten Anfrage (sonst greift die Wartezeit).
-    assert warmed == [0]
+    assert await main_module._local_generate(state)("Drei Sätze") == "Fertig"
+    [(system, asked, tools)] = seen
+    assert system == "CATS ANWEISUNGEN" and tools is schemas
+    assert "kurze, genaue Texte" in asked and asked.endswith("Drei Sätze")
 
 
 async def test_a_quick_second_message_waits_for_the_lock_instead_of_failing(

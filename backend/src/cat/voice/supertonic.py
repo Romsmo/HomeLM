@@ -12,7 +12,7 @@ import shutil
 import tarfile
 import urllib.request
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -45,8 +45,13 @@ VOICES = {
 }
 STEPS = 5  # Rechenschritte: mehr klingt kaum anders, dauert aber länger
 RATE = 22050  # wie Piper. Das Modell liefert 44100 Hz.
-CACHE_BYTES = 10_000_000  # knapp 4 Minuten Sprache, nur im Arbeitsspeicher
+CACHE_BYTES = 6_000_000  # gut 2 Minuten Sprache, nur im Arbeitsspeicher
 CACHE_TEXT = 80  # nur kurze Sätze wiederholen sich ("Okay, Küchenlicht ist an.")
+
+# Wird als eigenes Stück gesprochen: Es liegt immer bereit und klingt schon, während der Rest noch
+# entsteht. Außerdem braucht "Flurlicht ist an." so nur eine Aufnahme für alle Anfänge.
+_LEAD = re.compile(r"^(Okay|Alles klar|Mach ich|Gut|Ja|Nein)[,.] (?=\S.{5,})")
+LEADS = ("Okay.", "Alles klar.", "Mach ich.", "Gut.", "Ja.", "Nein.")
 
 _MONTHS = "Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember"
 _DATE = re.compile(rf"\b(\d{{1,2}})\.(?=\s+(?:{_MONTHS})\b)")
@@ -73,6 +78,14 @@ def spell_numbers(text: str) -> str:
     text = re.sub(r"(?<![\w,.])[-−](?=\d)", "minus ", text)
     text = re.sub(r"\b1(?= Uhr\b)", "ein", text)
     return _NUMBER.sub(word, text)
+
+
+def split_lead(text: str) -> list[str]:
+    """ "Okay, Flurlicht ist an." -> ["Okay.", "Flurlicht ist an."]"""
+    if found := _LEAD.match(text):
+        rest = text[found.end() :]
+        return [f"{found[1]}.", rest[:1].upper() + rest[1:]]
+    return [text]
 
 
 def _lowpass() -> np.ndarray:
@@ -123,6 +136,26 @@ def ensure_model(models_dir: Path) -> Path:
         archive.unlink(missing_ok=True)
         shutil.rmtree(unpacked, ignore_errors=True)
     return target
+
+
+def _store(target: Path, pcm: bytes) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(".part")
+    part.write_bytes(pcm)
+    part.replace(target)
+
+
+def _read(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return b""
+
+
+def _drop_others(folder: Path, keep: set[Path]) -> None:
+    for path in folder.glob("*.pcm"):
+        if path not in keep:
+            path.unlink(missing_ok=True)
 
 
 class SupertonicTts:
@@ -183,15 +216,44 @@ class SupertonicTts:
 
     async def synthesize(self, text: str) -> AsyncIterator[bytes]:
         """PCM16, ein Stück je Satz."""
-        text = speakable(text)
-        if not text:
-            return
-        pcm = await self._speak(text) if self._model else b""
-        if pcm:
-            yield pcm
-            return
-        async for chunk in self._fallback.synthesize(text):
-            yield resample(chunk, self._fallback.sample_rate, RATE)
+        for part in split_lead(speakable(text)):
+            if not part:
+                return
+            if pcm := await self._speak(part) if self._model else b"":
+                yield pcm
+                continue
+            async for chunk in self._fallback.synthesize(part):
+                yield resample(chunk, self._fallback.sample_rate, RATE)
+
+    # --- Vorbereitete Sätze (voice/prepare.py) ---
+
+    def _file(self, voice: str, text: str) -> Path:
+        name = hashlib.sha256(f"{MODEL_NAME}|{STEPS}|{voice}|{text}".encode()).hexdigest()[:32]
+        return self._models_dir / "supertonic" / "ready" / f"{name}.pcm"
+
+    async def prepare(self, text: str) -> bool:
+        """Einen festen Satz schon jetzt sprechen und auf der Platte ablegen. True, wenn dafür
+        gerechnet wurde. Nur für Sätze ohne persönlichen Inhalt."""
+        if self._model is None:
+            return False
+        voice, made = self._voice(), False
+        for part in split_lead(speakable(text)):
+            target = self._file(voice, part)
+            if not part or await asyncio.to_thread(target.exists):
+                continue
+            loop = asyncio.get_running_loop()
+            pcm = await loop.run_in_executor(self._pool, self._render, part, voice)
+            if pcm:
+                await asyncio.to_thread(_store, target, pcm)
+                made = True
+        return made
+
+    async def tidy(self, texts: Iterable[str]) -> None:
+        """Aufnahmen löschen, die zu keinem der Sätze mehr gehören (Gerät umbenannt, andere
+        Stimme)."""
+        voice = self._voice()
+        keep = {self._file(voice, p) for t in texts for p in split_lead(speakable(t))}
+        await asyncio.to_thread(_drop_others, self._file(voice, "").parent, keep)
 
     async def _speak(self, text: str) -> bytes:
         voice = self._voice()
@@ -199,6 +261,8 @@ class SupertonicTts:
         if key in self._cache:
             self._cache.move_to_end(key)
             return self._cache[key]
+        if len(text) <= CACHE_TEXT and (ready := await asyncio.to_thread(_read, self._file(*key))):
+            return ready
         try:
             loop = asyncio.get_running_loop()
             pcm = await loop.run_in_executor(self._pool, self._render, text, voice)
