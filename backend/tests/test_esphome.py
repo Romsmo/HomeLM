@@ -45,6 +45,7 @@ from cat.esphome.entities import entity_key
 from cat.esphome.store import DeviceStore, EsphomeDevice, StoreError
 from cat.llm.base import TextDelta
 from cat.main import create_app
+from cat.music.ducking import EchoDucking
 from cat.voice.pipeline import VoiceEngine
 from cat.ws.protocol import ChatMessage
 from tests.conftest import PASSWORD
@@ -692,3 +693,26 @@ def test_api_announcement_is_fetched_once_without_a_login(signed_in: TestClient)
     assert audio_file.content[44:] == b"\x01\x00" * 100 + b"\x02\x00" * 100
     assert audio_file.headers["cache-control"] == "no-store"
     assert signed_in.get(path).status_code == 404
+
+
+async def test_music_on_the_echo_stays_loud_when_ducking_is_off(hub: Any) -> None:
+    state, link = hub._state, next(iter(hub.links.values()))
+    state.esphome, device = hub, FakeDevice.instances[0]
+    level = NumberInfo(
+        key=31, object_id="media_duck_level", name="Music ducking", min_value=-40, max_value=0,
+        step=1,
+    )  # fmt: skip
+    link._entities[entity_key(level)] = level
+    device.on_state(NumberState(key=31, state=-15))
+    assert device.commands == []  # eingeschaltet: Cat rührt den Regler nicht an
+
+    state.music.set_ducking(False)
+    device.on_state(NumberState(key=31, state=0))
+    device.on_state(NumberState(key=31, state=-20))  # am Gerät verstellt: bleibt aus
+    device.on_state(NumberState(key=31, state=0))
+    # Auch nach einem Neustart von Cat weiß es den alten Wert.
+    state.music.echo_ducking = EchoDucking(state)
+    state.music.set_ducking(True)
+    device.on_state(NumberState(key=31, state=-20))
+    state.music.duck_changed()
+    assert [c[2] for c in device.commands] == [0, 0, -20]

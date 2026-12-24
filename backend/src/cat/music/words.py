@@ -84,6 +84,12 @@ _SOUGHT = re.compile(
     r"(?P<playlists>playlists?|wiedergabelisten?)|(?P<music>musik))\b\s*"
     r"(?:(?:von(?: der| den)?|zum|fur|mit|namens)\s+)?"
 )
+_DUCKING = re.compile(r"\bleiser(?:stellen|machen)\b")
+_TALKING = re.compile(
+    r"\b(?:beim (?:sprechen|reden|zuhoren|antworten)|"
+    r"(?:wahrend|wenn|solange) (?:du|ich|wir|jemand)\b.*\b(?:spr[ei]ch|red)\w*)"
+)
+_QUESTION = re.compile(r"^(?:warum|wieso|weshalb|wie|was|wann|wird|ist|macht)\b")
 _NTH = {
     "erste": 1, "zweite": 2, "dritte": 3, "vierte": 4, "funfte": 5,
     "eins": 1, "zwei": 2, "drei": 3, "vier": 4, "funf": 5,
@@ -92,6 +98,17 @@ _PICK = re.compile(
     r"^(?:(?:spiele?|nimm|ich nehme)\s+)?(?:(?:das|die|den)\s+)?(?:(?:nummer|nr\.?|treffer)\s+)?"
     rf"(?P<n>{'|'.join(_NTH)}|[1-5])[ns]?(?:\s+(?:lied|album|playlist|treffer|bitte))*$"
 )
+
+
+def parse_ducking(plain: str) -> bool | None:
+    """Soll die Musik beim Sprechen leiser werden? None, wenn es darum nicht geht."""
+    if _QUESTION.match(plain):
+        return None
+    if not (_DUCKING.search(plain) or ("musik" in plain and _TALKING.search(plain))):
+        return None
+    if re.search(r"\b(?:nicht|nie|niemals|kein|keine|aus|ab|ausschalten|abschalten|laut)\b", plain):
+        return False
+    return True if re.search(r"\b(?:leiser|an|ein|einschalten|wieder)\b", plain) else None
 
 
 def asks_playlists(plain: str) -> bool:

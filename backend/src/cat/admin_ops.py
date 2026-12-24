@@ -120,6 +120,8 @@ async def apply_live(state: "AppState", keys: list[str]) -> None:
         state.devices.context_ttl_s = s.context_ttl_s
     if "learn" in keys:
         state.learner.enabled = s.learn
+    if "music_duck" in keys:
+        state.music.duck_changed()
     if "filler" in keys:
         state.fillers.enabled = s.filler
     budget = getattr(state.responder, "budget", None)

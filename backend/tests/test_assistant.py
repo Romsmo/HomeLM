@@ -65,6 +65,8 @@ class FakeDevice:
 
         def call(*args: Any) -> Any:
             if name == "setting":
+                if args[0] not in self.values:
+                    raise EntityError("Das kann dieses Gerät nicht.")
                 return self.values[args[0]]
             if name == "limits":
                 return -6.0, 6.0

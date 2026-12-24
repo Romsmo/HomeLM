@@ -2,7 +2,7 @@
 
 Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catalogue.yaml`. Bitte nicht von Hand ändern.
 
-83 Funktionen mit 365 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
+84 Funktionen mit 367 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
 
 **Woher:** Amazon veröffentlicht keine vollständige Liste. Die Funktionen sind aus öffentlichen Übersichten der deutschen Alexa-Befehle und aus der Satzsammlung von Home Assistant zusammengetragen, die Sätze selbst formuliert (Quellen: `docs/reflex.md`).
 
@@ -112,6 +112,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 |---|---|---|---|
 | Musik starten | Spiel Musik<br>Spiel Queen<br>Spiel Bohemian Rhapsody von Queen<br>Spiel meine Playlist Sport<br>Spiel das Album Thriller<br>Spiel entspannte Musik | sofort, braucht Musik | Alexa, Home Assistant |
 | Pause, weiter, nächstes Lied | Pause<br>Weiter<br>Nächstes Lied<br>Voriges Lied<br>Musik aus<br>Stopp die Musik<br>Überspringen | sofort, braucht Echo | Alexa, Home Assistant |
+| Musik beim Sprechen leiser, an oder aus | Mach die Musik beim Sprechen nicht mehr leiser<br>Mach die Musik beim Sprechen wieder leiser | sofort, braucht Musik | Cat |
 | Was läuft gerade? | Was läuft gerade?<br>Wer singt das?<br>Wie heißt das Lied? | sofort, braucht Musik | Alexa |
 | Radio | Spiel Radio<br>Spiel WDR 2<br>Radio aus | sofort, braucht Radio | Alexa |
 | Einschlafgeräusche und Sleeptimer | Spiel Regengeräusche<br>Mach in 30 Minuten die Musik aus<br>Stell einen Sleeptimer auf 20 Minuten | sofort, braucht Echo | Alexa |

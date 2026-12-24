@@ -10,7 +10,15 @@ from cat.assistant.speakers import same_room
 from cat.assistant.turn import Done, Turn
 from cat.assistant.words import german, join
 from cat.music.client import MusicError, Row
-from cat.music.words import Wish, asks_now, asks_playlists, parse_search, parse_wish, picked
+from cat.music.words import (
+    Wish,
+    asks_now,
+    asks_playlists,
+    parse_ducking,
+    parse_search,
+    parse_wish,
+    picked,
+)
 
 if TYPE_CHECKING:
     from cat.music.service import MusicService
@@ -150,6 +158,21 @@ class MusicTalk:
 
             music._state.spawn(report())
             return Done("Einen Moment, ich starte Apple Music.", action)
+
+    def ducking(self, turn: Turn) -> Done | None:
+        """ "Mach die Musik beim Sprechen nicht mehr leiser": ändert die Einstellung."""
+        music = self._music
+        on = parse_ducking(turn.plain)
+        if music is None or on is None:
+            return None
+        if not self._probe:
+            try:
+                music.set_ducking(on)
+            except (OSError, ValueError) as exc:
+                log.warning("Einstellung nicht gespeichert: %s", exc)
+                return Done("Das konnte ich nicht speichern.", "speaker_failed")
+        how = "wird die Musik leiser" if on else "bleibt die Musik gleich laut"
+        return Done(f"Okay, beim Sprechen {how}.", "sound")
 
     async def transport(self, turn: Turn, command: EchoCommand) -> Done | None:
         """Pause, Weiter, Lauter: gilt der Musik, wenn welche läuft. Sonst None (dann der Echo)."""

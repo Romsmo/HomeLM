@@ -17,6 +17,7 @@ from cat.assistant.speakers import same_room
 from cat.assistant.words import flat
 from cat.esphome.entities import DeviceOffline
 from cat.music.client import MusicError, PlayerClient
+from cat.music.ducking import EchoDucking
 from cat.music.words import AMP_NAMES, ECHO_NAMES, Wish
 from cat.ws.protocol import WidgetUpdate
 
@@ -60,6 +61,7 @@ class MusicService:
         self._task: asyncio.Task[None] | None = None
         self._unduck: asyncio.Task[None] | None = None
         self._ducked = False
+        self.echo_ducking = EchoDucking(state)
 
     # --- Lebenszyklus ---
 
@@ -327,16 +329,27 @@ class MusicService:
     def talking(self, active: bool, rest_s: float = 0.0) -> None:
         """Nur für Musik an einer Anlage: Der Echo regelt seinen eigenen Ton selbst. `rest_s`: so
         lange spricht Cat noch."""
+        if self._unduck:
+            self._unduck.cancel()
         if active:
-            if self._unduck:
-                self._unduck.cancel()
-            if self.playing and self.on_amp:
+            if self.playing and self.on_amp and self._state.settings.music_duck:
                 self._ducked = True
                 self._state.spawn(self._duck(True))
             # Sicherheitsnetz, falls das Ende des Gesprächs nie gemeldet wird
             rest_s = DUCK_MAX_S
         if self._ducked:
             self._unduck = asyncio.create_task(self._loud_again(rest_s))
+
+    def set_ducking(self, on: bool) -> None:
+        """Wirft OSError oder ValueError, wenn sich die Einstellung nicht speichern lässt."""
+        self._state.settings_store.save({"music_duck": on}, [])
+        self.duck_changed()
+
+    def duck_changed(self) -> None:
+        """Der Schalter "Musik beim Sprechen leiser" wurde umgelegt."""
+        self.echo_ducking.apply_all()
+        if self._ducked and not self._state.settings.music_duck:
+            self.talking(False)  # auch mitten im Gespräch sofort wieder laut
 
     async def _loud_again(self, delay_s: float) -> None:
         await asyncio.sleep(delay_s)

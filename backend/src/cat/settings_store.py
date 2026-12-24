@@ -285,6 +285,15 @@ FIELDS: tuple[Field, ...] = (
         "Nur, wenn noch niemand bekannt ist.",
         "bool",
     ),
+    Field(
+        "music_duck",
+        "Musik",
+        "Musik beim Sprechen leiser",
+        "Solange du mit Cat sprichst, wird die Musik auf der Anlage und auf dem Echo leiser. Aus: "
+        "Sie bleibt gleich laut, dann versteht dich der Echo bei lauter Musik schlechter.",
+        "bool",
+        live=True,
+    ),
     Field("weather_name", "Wetter", "Ort", "Nur zur Anzeige.", "text", max=60),
     Field(
         "weather_lat",

@@ -436,6 +436,13 @@ Musik und Radio:
       - Musik aus
       - Stopp die Musik
       - Überspringen
+  - id: musik_leiser
+    titel: Musik beim Sprechen leiser, an oder aus
+    quelle: c
+    braucht: Musik
+    say:
+      - Mach die Musik beim Sprechen nicht mehr leiser
+      - Mach die Musik beim Sprechen wieder leiser
   - id: musik_fragen
     titel: Was läuft gerade?
     quelle: a

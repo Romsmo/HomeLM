@@ -20,7 +20,14 @@ Cat steuert ihn von außen. Fällt Cat aus, spielt die Musik weiter. Fällt der 
 
 Die Musikkarte hat eine Suche mit allen Treffern und eine Liste aller eigenen Playlists. Ein Klick spielt.
 
-Die Sätze laufen fest vor dem Modell. Spricht jemand mit dem Echo, wird die Musik auf der Anlage so lange leiser. Radiosender laufen über dieselbe Ausgabe wie die Musik.
+Die Sätze laufen fest vor dem Modell. Radiosender laufen über dieselbe Ausgabe wie die Musik.
+
+## Leiser, solange du sprichst
+
+Sprichst du mit dem Echo, wird die Musik so lange leiser, auf der Anlage und auf dem Echo. Abschalten kannst du das in der Verwaltung unter Einstellungen, Musik ("Musik beim Sprechen leiser"), oder mit "Mach die Musik beim Sprechen nicht mehr leiser". Es gilt sofort. Bei lauter Musik versteht dich der Echo dann schlechter.
+
+- **Anlage:** Cat bittet den Player nicht mehr, leiser zu machen.
+- **Echo:** Dort regelt das Gerät selbst (Regler "Music ducking" von techo5). Cat stellt ihn auf 0 und merkt sich den alten Wert in `data/config/echo-ducking.json`. Beim Einschalten kommt er zurück. Solange der Schalter aus ist, bleibt der Regler auf 0, auch wenn du ihn am Gerät verstellst.
 
 ## Musik auf dem Echo
 

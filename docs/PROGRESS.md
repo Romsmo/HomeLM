@@ -923,3 +923,17 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Fund an der echten Geräteliste (nur gelesen, nichts geschaltet), danach behoben:** "Mach das Licht an" traf ohne Rückfrage "Lichterketten Betrieb", weil die unscharfe Suche nur die Art kannte; jetzt fragt Cat nach. "Alle Lichter aus" nahm auch "Zeitschaltung Weihnachtsbeleuchtung" mit; Hilfsschalter (Zeitschaltung, Automatik, Status, Szenario) zählen nicht mehr als Licht.
 
 **Rollback:** Älteres Image starten, Daten bleiben verträglich. Einzeln: `CAT_VOICE_EARLY=false`, Bereiche unter Quick-Response abschalten.
+
+## Phase 42: Musik beim Sprechen leiser, abschaltbar (2026-12-24)
+
+**Auftrag:** "mach, dass man ausschalten kann dass er die Musik beim sprechen leiser macht"
+
+**Gebaut:** Schalter "Musik beim Sprechen leiser" in der Verwaltung (Gruppe Musik, gilt sofort), dazu der Satz "Mach die Musik beim Sprechen nicht mehr leiser". Gilt für Anlage und Echo, Beschreibung: `docs/music.md`. Der Musik-Player bleibt unverändert.
+
+**Entscheidungen**
+- Am Echo regelt das Gerät selbst. Cat stellt dessen Regler "Music ducking" auf 0 und später zurück. Laut Quelltext von techo5 heißt 0: gar nicht leiser.
+- Nebenbei behoben: Lagen zwei Gespräche kurz hintereinander, konnte die Musik im zweiten zu früh wieder laut werden.
+
+**Abnahme:** Automatische Tests grün, Player und Echo nachgestellt. **Nicht geprüft:** echter Echo, echter Yamaha.
+
+**Rollback:** Vor einer älteren Version die Einstellung zurücksetzen und beim Echo prüfen, dass "Music ducking" wieder den alten Wert hat. Eine ältere Version kennt `music_duck` in `settings.json` nicht und schaltet dann die Gerätesteuerung auf "nur lesen".

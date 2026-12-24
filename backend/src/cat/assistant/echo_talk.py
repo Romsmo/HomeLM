@@ -55,6 +55,8 @@ class EchoTalk:
 
     async def volume(self, turn: Turn) -> Done | None:
         """Nur Lautstärke und Stummschalten: eindeutig, egal worüber gerade gesprochen wird."""
+        if done := self._music.ducking(turn):
+            return done
         command = parse_echo(turn.plain)
         if command is None or command.action not in _VOLUME:
             return None
@@ -62,6 +64,8 @@ class EchoTalk:
 
     async def handle(self, turn: Turn, sure: bool = False) -> Done | None:
         """`sure`: Das Modell hat entschieden, dass der Echo gemeint ist."""
+        if done := self._music.ducking(turn):
+            return done
         command = parse_echo(turn.plain)
         if command is None or (not sure and self._skip(turn.text)):
             return None

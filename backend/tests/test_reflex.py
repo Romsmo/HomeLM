@@ -37,7 +37,7 @@ WORDS = {
     "schalter": "die Kaffeemaschine", "im_raum": "in der Küche", "im_heizraum": "im Bad",
 }  # fmt: skip
 # Braucht eine laufende Musikanlage oder eine gelernte Stimme: eigene Tests dort
-ELSEWHERE = {"musik_spielen", "musik_steuern", "musik_fragen", "stimmen"}
+ELSEWHERE = {"musik_spielen", "musik_steuern", "musik_fragen", "musik_leiser", "stimmen"}
 
 
 async def make(path: Path) -> Env:

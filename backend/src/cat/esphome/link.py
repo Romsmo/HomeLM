@@ -29,6 +29,7 @@ from cat.esphome.audio import AudioShelf, ReplyStream, paced_chunks
 from cat.esphome.entities import KINDS, DeviceOffline, EntityError, command, describe, entity_key
 from cat.esphome.store import EsphomeDevice
 from cat.esphome.turn import Turn
+from cat.music.ducking import LEVEL
 from cat.state import AppState
 from cat.voice.audio import duration_s
 from cat.voice.pipeline import Reply, VoiceSession
@@ -138,6 +139,7 @@ class DeviceLink:
             self._wake = await client.get_voice_assistant_configuration(CONFIG_TIMEOUT_S)
             self.since, self.error = time.time(), None
             self._state.assistant.clock.resend(self, self.device.room)
+            self._state.music.echo_ducking.apply(self)
             log.info("Satellit %s (Raum %s) verbunden", self.device.id, self.device.room)
             yield gone
         finally:
@@ -282,6 +284,8 @@ class DeviceLink:
         info = self._entities.get(key)
         if info and info.object_id == "sounding" and before and not getattr(state, "state", None):
             self._spawn(self._state.assistant.clock.device_quiet(self.device.id))
+        if info and info.object_id == LEVEL:
+            self._state.music.echo_ducking.apply(self)
 
     def _online(self) -> APIClient:
         if self._client is None:

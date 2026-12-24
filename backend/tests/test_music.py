@@ -20,7 +20,8 @@ from cat.music import talk as talk_module
 from cat.music.client import PlayerClient
 from cat.music.service import MusicService
 from cat.music.talk import MusicTalk
-from cat.music.words import Wish, asks_now, parse_search, parse_wish
+from cat.music.words import Wish, asks_now, parse_ducking, parse_search, parse_wish
+from cat.settings_store import SettingsStore
 from cat.state import AppState
 from tests.test_assistant import FakeDevice
 
@@ -386,3 +387,58 @@ def test_card_controls_the_player_after_login(
         assert client.post("/api/music/play", json=choice).status_code == 200
         assert player.did("play") == [{"kind": "playlists", "id": "p.3", "output": "yamaha"}]
         assert client.post("/api/music/play", json=choice | {"id": "../x"}).status_code == 422
+
+
+# --- Leiser beim Sprechen, abschaltbar ---
+
+
+@pytest.mark.parametrize(
+    ("text", "on"),
+    [
+        ("Mach die Musik beim Sprechen nicht mehr leiser", False),
+        ("Schalte aus, dass die Musik leiser wird, wenn ich mit dir rede", False),
+        ("Lass die Musik laut, wenn du sprichst", False),
+        ("Schalte das Leiserstellen der Musik aus", False),
+        ("Mach die Musik beim Sprechen wieder leiser", True),
+        ("Schalte das Leiserstellen ein", True),
+        ("Warum wird die Musik beim Sprechen leiser", None),
+        ("Mach die Musik leiser", None),
+        ("Mach das Licht aus wenn wir reden", None),
+    ],
+)
+def test_words_for_the_ducking_switch(text: str, on: bool | None) -> None:
+    assert parse_ducking(flat(text)) is on
+
+
+async def test_ducking_can_be_switched_off_by_voice(home: Home) -> None:
+    home.echo("Wohnzimmer")
+    await home.say("Spiel Queen")
+    home.music.talking(True)
+    reply = await home.say("Mach die Musik beim Sprechen nicht mehr leiser")
+    assert reply == "Okay, beim Sprechen bleibt die Musik gleich laut."
+    await asyncio.sleep(0.02)
+    assert home.player.did("duck") == [{"on": True}, {"on": False}]  # gleich wieder laut
+    home.music.talking(True)
+    home.music.talking(False)
+    await asyncio.sleep(0.02)
+    assert len(home.player.did("duck")) == 2
+    assert SettingsStore(home.state.settings_store.base).running.music_duck is False
+    await home.say("Mach die Musik beim Sprechen wieder leiser")
+    home.music.talking(True)
+    await asyncio.sleep(0.02)
+    assert len(home.player.did("duck")) == 3
+    assert home.player.did("volume") == [] and home.links["Wohnzimmer"].did("set_volume") == []
+
+
+async def test_second_talk_is_not_cut_short_by_the_first(
+    home: Home, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service_module, "DUCK_MAX_S", 0.05)
+    home.echo("Wohnzimmer")
+    await home.say("Spiel Queen")
+    home.music.talking(True)
+    home.music.talking(False)
+    await asyncio.sleep(0.03)
+    home.music.talking(True)
+    await asyncio.sleep(0.035)  # jetzt liefe die Frist des ersten Gesprächs ab
+    assert home.player.did("duck") == [{"on": True}, {"on": False}, {"on": True}]
