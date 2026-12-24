@@ -30,8 +30,9 @@ services:
       CAT_TLS_KEY: /data/certs/server.key
     volumes:
       - ./data:/data
-    # Mit Sprache (STT base) braucht Cat ca. 600 MB. Ein Fehler in Cat darf Nextcloud nicht verdrängen.
-    mem_limit: 1536m
+    # STT small ca. 1 GB, Stimme Supertonic ca. 330 MB. Ein Fehler in Cat darf Nextcloud nicht
+    # verdrängen.
+    mem_limit: 1920m
     cpus: 3.0
     networks:
       default: {}
