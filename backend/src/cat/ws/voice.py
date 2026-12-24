@@ -144,6 +144,7 @@ async def voice_endpoint(ws: WebSocket) -> None:
             if satellite is None and state.settings.wake_required
             else None
         ),
+        complete=lambda text: state.reflex.complete(text, session.channel, session.room),
     )
 
     async def drop() -> None:

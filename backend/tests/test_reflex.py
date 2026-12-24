@@ -406,11 +406,11 @@ def test_segmenter_reports_a_short_pause() -> None:
     assert events[1].pcm == events[2].pcm
 
 
-def test_segmenter_guesses_at_most_twice() -> None:
+def test_segmenter_guesses_at_most_three_times() -> None:
     burst = [1.0] * 15 + [0.0] * 20
     seg = Segmenter(FakeVad(burst * 4), VadConfig(silence_s=1.0, early_s=0.45))
     kinds = [e.kind for e in seg.feed(stream(200))]
-    assert kinds.count("pause") == 2 and kinds[-1] == "end"
+    assert kinds.count("pause") == 3 and kinds[-1] == "end"
 
 
 async def _speak(probs: list[float]) -> tuple[FakeStt, Collector]:
@@ -454,3 +454,69 @@ def test_command_docs_are_current() -> None:
     module = importlib.util.module_from_spec(found)
     found.loader.exec_module(module)
     assert (root / "docs" / "befehle.md").read_text(encoding="utf-8") == module.render()
+
+
+# --- Satzende bei vollständigen Befehlen ---
+
+
+@pytest.mark.parametrize(
+    ("text", "complete"),
+    [
+        ("Mach das Licht im Flur aus.", True),
+        ("Flurlicht an", True),
+        ("Rollo Roman auf 50 Prozent", True),
+        ("Stopp.", True),
+        ("Wie spät ist es?", True),
+        ("Mach das Licht an", False),  # wo?
+        ("Mach das Licht im Flur", False),
+        ("Rollo Roman auf", False),  # 50 Prozent?
+        ("Mach das Flurlicht an und", False),
+        ("Stell einen Timer auf fünf Minuten", False),  # und dreißig Sekunden?
+        ("Setz Milch auf die Einkaufsliste", False),
+        ("Schließ die Haustür auf", False),
+        ("Ja", False),  # ohne Frage
+        ("Erzähl mir was über Katzen", False),
+    ],
+)
+async def test_complete_sentences(env: Env, text: str, complete: bool) -> None:
+    assert env.state.reflex.complete(text, "chat", None) is complete
+    assert not env.house.sent
+
+
+async def test_yes_is_complete_after_a_question(env: Env) -> None:
+    await env.say("Wir brauchen Milch")
+    assert env.state.reflex.complete("Ja, bitte.", "chat", None)
+
+
+async def _early(probs: list[float], complete: bool) -> tuple[FakeStt, Collector]:
+    """Ton kommt wie echt in kleinen Stücken an."""
+    from cat.voice.pipeline import Reply, VoiceSession
+
+    stt, out = FakeStt(), Collector()
+    engine = make_engine(stt, probs)
+    engine.vad_config = VadConfig(silence_s=1.0, early_s=0.35)
+
+    async def handle(text: str, room: str | None, on_delta: Any) -> Reply:
+        return Reply("Ok.", 0.0)
+
+    session = VoiceSession(engine, handle, out.send_json, out.send_audio, complete=lambda _: complete)
+    for _ in range(len(probs)):
+        await session.feed(stream(1))
+        await asyncio.sleep(0.005)
+    await session.wait()
+    return stt, out
+
+
+async def test_a_complete_command_ends_without_the_full_pause() -> None:
+    probs = [1.0] * 20 + [0.0] * 40
+    waits = []
+    for complete in (True, False):
+        stt, out = await _early(probs, complete)
+        assert len(stt.prompts) == 1
+        waits.append(next(e["pause_ms"] for e in out.json if e["type"] == "voice.latency"))
+    assert waits[0] < 700 and waits[1] >= 990
+
+
+async def test_speaking_on_wins_over_the_early_end() -> None:
+    stt, out = await _early([1.0] * 20 + [0.0] * 11 + [1.0] * 20 + [0.0] * 40, True)
+    assert sum(e["type"] == "voice.transcript" for e in out.json) == 1

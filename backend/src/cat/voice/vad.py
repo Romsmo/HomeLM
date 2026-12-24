@@ -20,8 +20,8 @@ log = logging.getLogger("cat.voice")
 
 WINDOW = 512
 CONTEXT = 64
-EARLY_S = 0.45  # kürzer wäre oft nur eine Lücke zwischen zwei Wörtern
-MAX_EARLY = 2  # so oft je Äußerung, damit Denkpausen den Server nicht beschäftigen
+EARLY_S = 0.35  # kürzer wäre oft nur eine Lücke zwischen zwei Wörtern
+MAX_EARLY = 3  # so oft je Äußerung, damit Denkpausen den Server nicht beschäftigen
 
 
 class SileroVad:
@@ -74,6 +74,7 @@ class SegmentEvent:
     kind: Literal["start", "pause", "end", "timeout"]
     pcm: bytes = b""  # bei "pause" und "end": die ganze Äußerung als PCM16
     speech_s: float = 0.0
+    pause_s: float = 0.0  # Stille vor dem Ende, bei "end"
 
 
 class Segmenter:
@@ -154,6 +155,10 @@ class Segmenter:
             return [SegmentEvent("pause", self._trimmed())]
         return []
 
+    def silent_since(self, pcm: bytes) -> bool:
+        """Hat seit dem Ereignis "pause" mit diesem pcm niemand weitergesprochen?"""
+        return self._in_speech and self._silent_windows > 0 and self._trimmed() == pcm
+
     def flush(self) -> list[SegmentEvent]:
         """Das Gerät hat das Sprachende selbst erkannt: die laufende Äußerung sofort abschließen."""
         return self._end() if self._in_speech else []
@@ -165,11 +170,12 @@ class Segmenter:
 
     def _end(self) -> list[SegmentEvent]:
         speech_s = self._speech_windows * self._window_s
+        pause_s = self._silent_windows * self._window_s
         pcm_out = self._trimmed()
         self._finish()
         if speech_s < self.config.min_speech_s:
             return []  # nur ein Geräusch
-        return [SegmentEvent("end", pcm_out, speech_s)]
+        return [SegmentEvent("end", pcm_out, speech_s, pause_s)]
 
     def _finish(self) -> None:
         self._in_speech = False

@@ -40,13 +40,15 @@ HandleText = Callable[[str, str | None, Callable[[str], Awaitable[None]]], Await
 SendJson = Callable[[dict[str, Any]], Awaitable[None]]
 SendAudio = Callable[[bytes], Awaitable[None]]
 StateHook = Callable[[str], Awaitable[None]]
+# Ist der erkannte Satz für sich vollständig? Dann muss niemand die ganze Pause abwarten.
+Complete = Callable[[str], bool]
 
 
 @dataclass
 class Latency:
     """Zeiten in Millisekunden, gemessen ab dem erkannten Ende der Äußerung."""
 
-    pause_ms: int = 0  # Wartezeit bis zum Sprachende (VAD, einstellbar)
+    pause_ms: int = 0  # Stille, bis das Ende feststand
     stt_ms: int = 0
     first_token_ms: int | None = None  # Dialog: erstes Wort bzw. Fast-Path-Antwort
     first_audio_ms: int | None = None  # bis das erste Audio rausgeht
@@ -101,8 +103,10 @@ class VoiceSession:
         on_state: StateHook | None = None,
         wake: WakeDetector | None = None,
         min_speech_s: float | None = None,
+        complete: Complete | None = None,
     ) -> None:
         self._engine = engine
+        self._complete = complete
         self._handle_text = handle_text
         self._send_json = send_json
         self._send_audio = send_audio
@@ -156,7 +160,7 @@ class VoiceSession:
                 self._start_guess(event.pcm)
             elif event.kind == "end":
                 self._busy = True
-                task = asyncio.create_task(self._utterance(event.pcm))
+                task = asyncio.create_task(self._utterance(event.pcm, event.pause_s))
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
                 return  # alles Weitere gehört schon zur Antwortphase
@@ -171,9 +175,32 @@ class VoiceSession:
             async with self._engine.lock:
                 return await self._engine.stt.transcribe(pcm, self._engine.prompt())
 
+        def done(task: asyncio.Task[str]) -> None:
+            if not task.cancelled() and task.exception() is None:
+                self._finish_early(pcm, task.result())
+
         task = asyncio.create_task(run())
-        task.add_done_callback(lambda t: t.cancelled() or t.exception())  # nicht als Fehler melden
+        task.add_done_callback(done)
         self._guess = (pcm, task)
+
+    def _finish_early(self, pcm: bytes, text: str) -> None:
+        """Ein vollständiger Befehl, und niemand spricht weiter: sofort antworten."""
+        if self._busy or self._complete is None or not self._segmenter.silent_since(pcm):
+            return
+        if self._wake is not None and self._window is not None:
+            heard = self._wake.match(text)
+            if not heard.woke and not self._window.is_open:
+                return
+            text = heard.rest if heard.woke else text
+        if not text or not self._complete(text):
+            return
+        # Sofort abschließen: Was ab jetzt kommt, gehört nicht mehr zu diesem Satz.
+        events = self._segmenter.flush()
+        if any(e.kind == "end" for e in events):
+            task = asyncio.create_task(self._handle(events))
+            self._busy = True
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
 
     async def _guessed(self, pcm: bytes) -> str | None:
         """Der schon erkannte Text, None wenn danach noch weitergesprochen wurde."""
@@ -186,8 +213,8 @@ class VoiceSession:
             log.warning("Vorgezogene Erkennung fehlgeschlagen, zweiter Versuch")
             return None
 
-    async def _utterance(self, pcm: bytes) -> None:
-        latency = Latency(pause_ms=round(self._engine.vad_config.silence_s * 1000))
+    async def _utterance(self, pcm: bytes, pause_s: float) -> None:
+        latency = Latency(pause_ms=round(pause_s * 1000))
         t0 = time.perf_counter()
         ignored = False
 

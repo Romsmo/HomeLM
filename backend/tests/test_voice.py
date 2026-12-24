@@ -282,7 +282,7 @@ async def test_utterance_flows_through_stt_dialog_tts_with_latency() -> None:
     assert start["rate"] == 22050 and start["format"] == "s16le"
     assert next(e for e in out.json if e["type"] == "tts.end")["expects_reply"] is True
     lat = next(e for e in out.json if e["type"] == "voice.latency")
-    assert lat["pause_ms"] == 300 and lat["stt_ms"] >= 30
+    assert lat["pause_ms"] == 320 and lat["stt_ms"] >= 30
     assert lat["first_token_ms"] >= lat["stt_ms"] + 50
     assert lat["first_audio_ms"] is not None and lat["total_ms"] >= lat["first_audio_ms"]
     assert engine.stt.prompts == ["Smart Home: Küche."]  # type: ignore[attr-defined]

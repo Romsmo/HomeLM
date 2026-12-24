@@ -17,7 +17,7 @@ from cat.assistant.turn import Done, Turn
 from cat.assistant.words import flat, strip_lead
 from cat.claude.text import is_explicit_request
 from cat.intents import smalltalk
-from cat.intents.text import intent_kind, is_abort
+from cat.intents.text import awning_terms, intent_kind, is_abort
 from cat.people.parse import parse_yes_no
 from cat.reflex import facts, games, help
 from cat.reflex.chatter import Chatter
@@ -62,6 +62,16 @@ _NEW_LIST = re.compile(
 _RESCAN = re.compile(
     r"^(?:suche?|finde?|entdecke?|scanne?)(?: nach)?(?: (?:meine|neue[nr]?|alle))* (?:smart ?home ?)?gerate[n]?$|"
     r"^(?:lies|lade) (?:die )?gerate(?:liste)? (?:neu|noch ?mal)(?: ein)?$"
+)
+
+# Danach kommt noch etwas ("Rollo auf ... fünfzig Prozent"). "an" und "zu" beenden den Befehl.
+_GOES_ON = frozenset(
+    "und oder aber mit ohne auf um in im am bei vom von fur ausser der die das den dem "
+    "ein eine einen mein meine wenn dass bis".split()
+)
+_SHORT_ORDERS = frozenset(
+    ("stopp", "stop", "leiser", "lauter", "pause", "weiter", "ruhe", "stumm", "danke")
+    + ("wie spat ist es", "wie viel uhr ist es", "abbrechen")
 )
 
 Progress = Callable[[str], Awaitable[None]]
@@ -221,6 +231,26 @@ class Reflex:
             )
         except ToolError as exc:
             log.warning("Befehlsliste nicht angezeigt: %s", exc)
+
+    # --- Satzende ---------------------------------------------------------------------------------
+
+    def complete(self, text: str, channel: str, room: str | None) -> bool:
+        """Ist der Satz ein vollständiger Befehl, auf den nichts mehr folgen muss? Dann wartet Cat
+        die Sprechpause nicht ab. Hat keine Wirkung. Im Zweifel False: Auf "Stell einen Timer"
+        oder "Mach das Licht an" (wo?) folgt oft noch etwas."""
+        state = self._state
+        if not state.quick.enabled or len(text) > MAX_CHARS:
+            return False
+        text = awning_terms(smalltalk.self_repair(text))
+        asking = self.asking(channel) or state.assistant.asking(channel)
+        if asking and len(text.split()) <= 3 and (parse_yes_no(text) is not None or is_abort(text)):
+            return True
+        words = flat(strip_lead(text)).strip(" .!?").split()
+        if not words or words[-1] in _GOES_ON:
+            return False
+        if " ".join(words) in _SHORT_ORDERS:
+            return True
+        return self._clear(text, room)
 
     # --- Mehrere Befehle --------------------------------------------------------------------------
 

@@ -301,7 +301,7 @@ class AppState:
     async def emit(self, event: ServerEvent) -> None:
         await self.hub.broadcast(event)
 
-    def spawn(self, coro: Coroutine[Any, Any, None]) -> None:
+    def spawn(self, coro: Coroutine[Any, Any, Any]) -> None:
         task = asyncio.ensure_future(coro)
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)

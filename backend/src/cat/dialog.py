@@ -9,7 +9,7 @@ from cat.intents.fillers import category_for
 from cat.intents.smalltalk import is_cancelled, self_repair
 from cat.intents.text import awning_terms
 from cat.people.echo import QuestionFilter
-from cat.people.service import NONE
+from cat.people.service import NONE, Identity
 from cat.state import AppState
 from cat.voice.pipeline import Reply
 from cat.ws.protocol import (
@@ -134,7 +134,13 @@ async def handle_user_text(
         if loudness is not None:  # "Lauter" ist auch mitten in einer Rückfrage eindeutig
             user.tooled = True
             return await _say_directly(state, loudness, on_delta, started, manage_voice_state)
-        identity = await state.people.identify_voice(channel, voice_pcm) if voice_pcm else NONE
+        identity: Identity = NONE
+        if voice_pcm:
+            voice = state.people.identify_voice(channel, voice_pcm)
+            if state.reflex.complete(text, channel, room):
+                state.spawn(voice)  # Wer spricht, ändert an "Licht aus" nichts: nicht warten
+            else:
+                identity = await voice
         if state.people.enabled:
             reply = await state.people.intercept(channel, text)
             if reply is not None:  # Vorstellung, Ja/Nein auf eine Frage oder "vergiss meine Stimme"
