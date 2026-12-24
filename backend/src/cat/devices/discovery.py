@@ -258,7 +258,8 @@ def discover_openhab(
 
 
 MAX_GROUP_ITEMS = 8
-_GROUP_SKIP = re.compile(
+# Hilfsschalter, die selbst nichts leuchten oder bewegen lassen
+HELPER_NAME = re.compile(
     r"zeitschalt|timer|schedule|automat|szenario|scenario|status", re.IGNORECASE
 )
 _GROUP_KINDS = {"Switch", "Dimmer", "Color", "Rollershutter"}
@@ -290,7 +291,7 @@ def discover_groups(items: list[dict[str, Any]], found: list[Discovered]) -> lis
             elif (
                 str(item.get("type", "")).split(":")[0] in _GROUP_KINDS
                 and child in controllable
-                and not _GROUP_SKIP.search(f"{child} {item.get('label') or ''}")
+                and not HELPER_NAME.search(f"{child} {item.get('label') or ''}")
             ):
                 out.append(child)
         return out
@@ -300,7 +301,7 @@ def discover_groups(items: list[dict[str, Any]], found: list[Discovered]) -> lis
         label = str(item.get("label") or "").strip()
         if not label or not str(item.get("type", "")).startswith("Group"):
             continue
-        if _GROUP_SKIP.search(f"{item['name']} {label}"):
+        if HELPER_NAME.search(f"{item['name']} {label}"):
             continue
         members = leaves(str(item["name"]), {str(item["name"])})
         if 1 <= len(members) <= MAX_GROUP_ITEMS:

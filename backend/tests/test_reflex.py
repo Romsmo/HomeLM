@@ -219,6 +219,33 @@ async def test_cat_asks_which_light(env: Env) -> None:
     assert env.house.sent == [("kueche", "on"), ("wz", "on")]
 
 
+CHRISTMAS = [
+    spec("ketten", "Lichterketten Betrieb", "switch", "Terrasse"),
+    spec("zeit", "Zeitschaltung Weihnachtsbeleuchtung", "switch", "Terrasse"),
+]
+
+
+@pytest.mark.parametrize("room", [None, "Bad"])
+async def test_light_alone_is_not_the_fairy_lights(env: Env, room: str | None) -> None:
+    env.state.devices.set_discovered([*DEVICES, *EXTRA, *CHRISTMAS])
+    env.house.states |= {"ketten": "OFF", "zeit": "OFF"}
+    await env.state.devices.refresh_all()
+    answer = await env.say("Mach das Licht an", room=room)
+    assert answer.startswith("Welches Licht meinst du") and not env.house.sent
+    await env.say("Abbrechen")
+    await env.say("Lichterketten an")
+    assert env.house.sent == [("ketten", "on")]
+
+
+async def test_all_lights_leave_the_timer_alone(env: Env) -> None:
+    env.state.devices.set_discovered([*DEVICES, *EXTRA, *CHRISTMAS])
+    env.house.states |= {"ketten": "ON", "zeit": "ON"}
+    await env.state.devices.refresh_all()
+    await env.say("Alle Lichter aus")
+    items = [i for i, _ in env.house.sent]
+    assert "ketten" in items and "zeit" not in items
+
+
 async def test_another_command_drops_the_question(env: Env) -> None:
     await env.say("Mach das Licht an")
     assert "Uhr" in await env.say("Wie spät ist es?")

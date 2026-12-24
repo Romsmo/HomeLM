@@ -15,6 +15,7 @@ from rapidfuzz import fuzz
 from cat.assistant.words import strip_lead
 from cat.devices.colors import PREFIX, color_name
 from cat.devices.commands import DeviceError, is_controllable, normalize_command
+from cat.devices.discovery import HELPER_NAME
 from cat.devices.models import DeviceInfo, DeviceSpec
 from cat.devices.service import SHUTTER_STEMS, DeviceService
 from cat.intents.replies import join_names, state_line
@@ -487,6 +488,8 @@ class HouseParser:
         if everything:
             return []
         plain = [w for w in name if w not in _PLACE]
+        if all(w in _KINDS for w in plain):
+            return []  # nur "Licht": die unscharfe Suche fände "Lichterketten", `_which_one` fragt
         try:
             spec = self._devices.resolve(" ".join(plain), only_controllable=control)
         except DeviceError:
@@ -523,6 +526,8 @@ class HouseParser:
 
         def fits(spec: DeviceSpec) -> bool:
             if kind in _LIGHTS:
+                if HELPER_NAME.search(spec.name):  # "Zeitschaltung Weihnachtsbeleuchtung"
+                    return False
                 return spec.type == "light" or (
                     spec.type in ("dimmer", "switch") and _sounds_like_light(spec.name)
                 )

@@ -918,4 +918,8 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Geklärt:** "Markisen schließen = ausfahren" (Nutzer, 24.12.2026), öffnen ist einfahren.
 
+**Auf dem Server seit 24.12.2026, 22:41 Uhr** (Freigabe des Nutzers: "ja publishe den Umbau."), zuerst Commit f14e3be. Container gesund, openHAB (469 Geräte) und Echo verbunden, keine Fehler im Log, ohne Anmeldung 401. Speicher verfügbar vorher 1333 MB, nachher 1281 MB. Sicherung `/home/catscastle/homelm-backup-20261224-223932`, Image `homelm-backend:rollback-20261224-223932`.
+
+**Fund an der echten Geräteliste (nur gelesen, nichts geschaltet), danach behoben:** "Mach das Licht an" traf ohne Rückfrage "Lichterketten Betrieb", weil die unscharfe Suche nur die Art kannte; jetzt fragt Cat nach. "Alle Lichter aus" nahm auch "Zeitschaltung Weihnachtsbeleuchtung" mit; Hilfsschalter (Zeitschaltung, Automatik, Status, Szenario) zählen nicht mehr als Licht.
+
 **Rollback:** Älteres Image starten, Daten bleiben verträglich. Einzeln: `CAT_VOICE_EARLY=false`, Bereiche unter Quick-Response abschalten.
