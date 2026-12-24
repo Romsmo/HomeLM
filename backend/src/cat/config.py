@@ -196,6 +196,8 @@ class Settings(BaseSettings):
     caldav_password: SecretStr | None = None
     caldav_write: bool = False
     caldav_calendar: str = ""
+    # Familienkalender über openHAB lesen und schreiben (docs/kalender.md). Geht vor CalDAV.
+    calendar_openhab: bool = False
     # openHAB (Phase 4). Token optional (lokal ist die REST-API oft offen).
     openhab_url: str = "http://host.docker.internal:8080"
     openhab_token: SecretStr | None = None

@@ -806,3 +806,21 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - **Nicht geprüft:** echter Server, echte Geräte, echtes Claude im Chat, Qualität der Formulierungen des lokalen Modells. Nicht ausgerollt.
 
 **Rollback:** Commits zurückdrehen oder `CAT_QUICK=false`. Skills mit dem Schritt "Python-Skript" kennt eine ältere Version nicht, vorher `data/skills.json` sichern. `quick.json` und `scripts.json` stören sie nicht.
+
+## Phase 38: Familienkalender über openHAB (2026-12-24)
+
+**Auftrag:** "Binde meinen Familienkalender in Openhab ein und gib dann Cat darüber zugriff zum lesen und schreiben". Gelesen als: Die Nextcloud hinter der Website bekommt openHAB als Teilnehmer, und Cat geht über openHAB, nicht direkt. Eingebunden ist der gemeinsame Kalender "Familie", nicht die persönlichen.
+
+**Gebaut:** Regel, Items und Einrichtungsskript in `openhab/`, Transport und Sätze in `assistant/`. Bedienung, Einrichtung und Grenzen: `docs/kalender.md`.
+
+**Entscheidungen**
+- Regel in openHABs eingebauter Sprache (Rules DSL), kein Add-on. Das iCalendar-Binding kann nur lesen.
+- Die Regel ist ein enger Briefkasten für genau einen Kalender. Das Verstehen und Ändern der Termine bleibt in Cat, wo es Tests hat.
+- App-Passwort über Nextclouds Login Flow v2: niemand tippt oder sieht es.
+- Löschen erst nach "ja", Serien ändert Cat nicht.
+
+**Abnahme**
+- Von Cat bis zur Nextcloud mit den echten Programmen geprüft (openHAB 4.2.2 und Nextcloud 33 als Container in der Bauumgebung): lesen, Serie, eintragen, verschieben, löschen, Zugang per Link, mit der Gruppe geteilter Kalender, fehlender Zugang, verbotene Anfragen. Dazu automatische Tests mit nachgestelltem openHAB.
+- **Nicht geprüft:** Romans Server, echte Sprache, Anmeldung mit Zwei-Faktor.
+
+**Rollback:** `CAT_CALENDAR_OPENHAB=false`, Rest in `docs/kalender.md`.
