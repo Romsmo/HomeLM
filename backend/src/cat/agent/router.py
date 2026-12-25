@@ -19,9 +19,18 @@ import re
 import time
 from collections.abc import AsyncIterator
 
+from cat.agent.context import (
+    CONVERSATION_GAP_S,
+    FOLLOW_UP_CHARS,
+    current_conversation,
+    is_follow_up,
+    recent_exchanges,
+    refers_back,
+)
 from cat.agent.loop import Agent, to_llm_messages
 from cat.agent.prompt import build_context
 from cat.agent.tools import Escalation, Tool, ToolContext, ToolError
+from cat.assistant.words import flat
 from cat.claude.bridge import ClaudeBridge, ClaudeResult
 from cat.claude.budget import ClaudeBudget
 from cat.claude.supervisor import LocalOutcome, Outcome, Supervisor
@@ -37,9 +46,11 @@ from cat.claude.text import (
     split_html,
 )
 from cat.intents.text import tokenize
-from cat.llm.base import LLMError
+from cat.llm.base import LLMError, Message, ToolSchema
 from cat.stage.tools import show_html
 from cat.state import AppState
+from cat.voice.sentences import opening
+from cat.web.search import is_local
 from cat.ws.protocol import ChatMessage
 
 log = logging.getLogger("cat.agent")
@@ -52,12 +63,25 @@ SPOKEN_HINT = (
 )
 # So viele Zeichen der lokalen Antwort werden zurückgehalten, um eine Absage zu erkennen.
 HEAD_CHARS = 120
-# Wie lange Claude nach einem Fehler ruht (Sekunden).
-BLOCK_LIMIT_S = 30 * 60
-BLOCK_AUTH_S = 60 * 60
-BLOCK_DOWN_S = 60
+# Ein ganzer Satz genügt dafür: Früher kann Cat ohnehin nicht zu sprechen beginnen.
+_FIRST_SENTENCE = re.compile(r"\s*\S.{18,}?[^\d\s][.!?](?:\s|$)", re.DOTALL)
 
 
+# Das kleine Modell setzt selten ein sinnloses "agy:" vor die Antwort. Ein deutscher Satz
+# beginnt nie mit einem kleingeschriebenen Wort und Doppelpunkt.
+_LABEL = re.compile(r"^\s*(?:[a-z]{2,12}|Cat|Assistent|Antwort):\s+")
+# Der Kalender läuft vor dem Modell, es selbst sieht ihn nicht. Behauptet es trotzdem, dort stehe
+# etwas nicht, ist das geraten.
+_GUESSED = re.compile(
+    r"\b(?:nicht|nichts|kein\w*)\b[^.!?]*\b(?:im|in \w+) (?:familien)?kalender\b|"
+    r"\b(?:im|in \w+) (?:familien)?kalender\b[^.!?]*\b(?:nicht|nichts|kein\w*)\b|"
+    r"\b(?:hast|habt|stehen|gibt)\b[^.!?]*\bkeine\w* termine?\b",
+    re.IGNORECASE,
+)
+NOT_LOOKED = (
+    "Das habe ich nicht im Kalender nachgesehen, weil ich die Frage nicht verstanden habe. "
+    "Frag zum Beispiel: Wann ist der Zahnarzt? Oder: Was steht noch an?"
+)
 _TIME_WORDS = frozenset(
     "uhr uhrzeit spaet zeit datum heute morgen gestern uebermorgen wochentag woche monat jahr "
     "wann tag tage stunde stunden minute minuten".split()
@@ -67,6 +91,21 @@ _TIME_WORDS = frozenset(
 def asks_time(question: str) -> bool:
     """Braucht die Antwort Datum oder Uhrzeit? Nur dann geht sie in den Kontext."""
     return bool(set(tokenize(question)) & _TIME_WORDS)
+
+
+# Wörter, die in einer reinen Uhrzeit- oder Datumsfrage sonst noch vorkommen.
+_TIME_FILLERS = frozenset(
+    "wie viel wieviel welche welcher welches welchen was ist es sind haben wir der die das den "
+    "dem ein im in fuer jetzt gerade eigentlich denn bitte cat hey sag sage mir mal aktuell "
+    "aktuelle genaue und".split()
+)
+
+
+def only_asks_time(question: str) -> bool:
+    """Geht es um nichts als Uhrzeit oder Datum ("Wie spät ist es?")? Dann braucht das Modell
+    weder Erinnerungen noch Verlauf: 600 Token davon kosteten am Echo Dot 29 s Wartezeit."""
+    words = set(tokenize(question))
+    return bool(words & _TIME_WORDS) and words <= _TIME_WORDS | _TIME_FILLERS
 
 
 def room_hint(room: str) -> str:
@@ -109,6 +148,17 @@ def ctx_device_related(state: AppState, question: str) -> bool:
     return state.devices.mentions_device(question)
 
 
+def _messages(history: list[ChatMessage]) -> list[Message]:
+    """Ohne Geräte-Runden: Das Modell soll Werkzeuge nutzen, nicht frühere Antworten kopieren.
+    Kurzer Verlauf: Lange frühere Antworten (z. B. von Claude) sind für das kleine Modell nur
+    Prompt-Zeit."""
+    return to_llm_messages(
+        [(m.role, m.model_text or m.text) for m in history if not m.tooled],
+        limit=8,
+        max_chars=280,
+    )
+
+
 class RoutedResponder:
     """Responder für den Lokal-zuerst-Modus (Protokoll `state.Responder`)."""
 
@@ -125,16 +175,70 @@ class RoutedResponder:
         self._local_name = local_name
         self._claude = claude
         self._budget = budget
+        self.budget = budget  # für die Verwaltung: Verbrauch und Tageslimit
         self._last_use = 0.0
+        self._prepared: object = None  # der zuletzt vorgelesene Anfang, siehe prepare()
         # Aufseher-Modus (claude/supervisor.py): wird nach dem Bau gesetzt (er braucht den Router).
         self.supervisor: Supervisor | None = None
 
-    async def warm(self, idle_s: float = 240.0) -> None:
+    async def warm(self, idle_s: float = 240.0) -> bool:
         """Modell vorladen, wenn es länger ruhte (z. B. beim Öffnen der Oberfläche)."""
         if time.monotonic() - self._last_use < idle_s and self._last_use:
-            return
+            return True
         self._last_use = time.monotonic()
-        await self._agent.warm()
+        return await self._agent.warm()
+
+    async def warm_at_start(self, retry_s: float = 10.0) -> None:
+        """Nach dem Hochfahren des Servers ist Ollama oft später da als Cat: weiter versuchen,
+        längstens rund 10 Minuten."""
+        for _ in range(60):
+            if await self.warm(idle_s=0):
+                return
+            await asyncio.sleep(retry_s)
+        log.warning("Das lokale Modell war beim Start nicht erreichbar")
+
+    def prefix(self) -> tuple[str, list[ToolSchema]]:
+        """Für Nebenaufgaben (llm/shared.py). Sie verdrängen das vorgelesene Gespräch."""
+        self._prepared = None
+        return self._agent.prefix()
+
+    async def prepare(self, room: str | None, idle_s: float = 60.0) -> None:
+        """Alles vorlesen, was vor der nächsten gesprochenen Frage schon feststeht: Anweisungen,
+        Verlauf, Raum. Auf dem Server kostet jedes Token rund 25 ms, und so bleibt der Frage
+        nur noch ihr eigener Text."""
+        rows = self._state.chat
+        fresh = bool(rows) and time.time() - rows[-1].ts <= CONVERSATION_GAP_S
+        history = current_conversation(list(rows)) if fresh else []
+        messages = _messages([*history, ChatMessage(id="", role="user", text="?", ts=time.time())])
+        head = self._lead(history, True, room)
+        messages[-1] = {"role": "user", "content": f"[{head}\n\n"}
+        idle = time.monotonic() - self._last_use
+        if messages == self._prepared and idle < idle_s:
+            return
+        self._prepared = messages
+        self._last_use = time.monotonic()
+        await self._agent.warm(messages)
+
+    def _lead(
+        self, before: list[ChatMessage], spoken: bool, room: str | None, follow_up: bool = False
+    ) -> str:
+        """Der Teil des Kontexts, der nicht von der Frage abhängt. Er steht immer vorn."""
+        if follow_up:  # bei einer Rückfrage mehr Runden und ausführlicher
+            just_now = recent_exchanges(before, 4, latest_chars=FOLLOW_UP_CHARS)
+        else:
+            just_now = recent_exchanges(before, 2)
+        parts = (
+            SPOKEN_HINT if spoken else "",
+            room_hint(room) if room else "",
+            self._state.devices.last_device_hint(),
+            just_now,
+        )
+        return "\n\n".join(p for p in parts if p)
+
+    def _place(self, question: str) -> str:
+        """Der Wohnort, aber nur für Fragen, die davon abhängen."""
+        name = self._state.web.home.name
+        return f"Der Haushalt wohnt in {name}." if name and is_local(flat(question)) else ""
 
     def _available(self) -> bool:
         return self._claude is not None and self._budget is not None and not self._budget.blocked()
@@ -167,34 +271,43 @@ class RoutedResponder:
         ctx.device_related = self._state.devices.mentions_device(question)
         speaker = self._state.current_speaker
         ctx.speaker = speaker.name if speaker else ""
-        hint = self._state.devices.last_device_hint()
+        ctx.room = room or ""
+        # Ausdrücklich Früheres ("Was habe ich gestern gesagt?"): alles, sonst das laufende Gespräch
+        back = refers_back(question)
+        if not back:
+            history = current_conversation(history)
+        self._prepared = None
+        lead = self._lead(history[:-1], spoken, room, is_follow_up(question))
         if ctx.device_related:
             # Geräteanfragen brauchen weder Uhrzeit noch Erinnerungen: Jedes Token davon kostet
             # auf der CPU Prompt-Zeit (ca. 130 bis 500 Token je Sekunde), und die Uhrzeit am
             # Anfang der Nutzernachricht verhindert, dass Ollama deren Anfang wiederverwendet.
-            extra = "\n\n".join(p for p in (room_hint(room) if room else "", hint) if p)
+            extra = lead
+        elif only_asks_time(question):
+            history = history[-1:]
+            extra = "\n\n".join(p for p in (SPOKEN_HINT if spoken else "", build_context()) if p)
         else:
             memory = await asyncio.to_thread(
-                self._state.memory.context_for, question, speaker.name if speaker else None
+                self._state.memory.context_for,
+                question,
+                speaker.name if speaker else None,
+                brief=spoken,
             )
+            if back:
+                past = await asyncio.to_thread(self._state.memory.sessions.recall, question)
+                memory = "\n\n".join(p for p in (memory, past) if p)
             extra = "\n\n".join(
                 p
                 for p in (
+                    lead,
                     build_context() if asks_time(question) else "",
-                    room_hint(room) if room else "",
-                    hint,
+                    self._place(question),
                     self._state.people.context_line(speaker),
                     memory,
-                    SPOKEN_HINT if spoken else "",
                 )
                 if p
             )
-        # Ohne Geräte-Runden: Das Modell soll Werkzeuge nutzen, nicht frühere Antworten kopieren.
-        # Kurzer Verlauf: lange frühere Antworten (z. B. von Claude) sind für das kleine Modell
-        # nur Prompt-Zeit.
-        messages = to_llm_messages(
-            [(m.role, m.text) for m in history if not m.tooled], limit=8, max_chars=280
-        )
+        messages = _messages(history)
         shown = False
         head = ""  # Anfang der Antwort, solange noch nicht klar ist, ob es eine Absage ist
         deciding = self._available()
@@ -207,22 +320,31 @@ class RoutedResponder:
                     yield delta
                     continue
                 head += delta
-                if len(head) < HEAD_CHARS:
+                begun = _FIRST_SENTENCE.match(head) or (spoken and opening(head))
+                if len(head) < HEAD_CHARS and not begun:
                     continue
                 deciding = False
+                head = _LABEL.sub("", head)
                 if looks_like_refusal(head):
                     break  # Absage: Claude übernimmt, der Text wird nicht gezeigt
+                if _GUESSED.search(head) and not ctx.trace:
+                    yield NOT_LOOKED
+                    return
                 shown = True
                 yield head
             else:
                 if deciding and head.strip():
                     deciding = False
+                    head = _LABEL.sub("", head)
+                    if _GUESSED.search(head) and not ctx.trace:
+                        yield NOT_LOOKED
+                        return
                     if not looks_like_refusal(head):
                         shown = True
                         yield head
                     else:
+                        ctx.escalation = ctx.escalation or Escalation("refused", head.strip())
                         head = ""  # Absage verworfen
-                        ctx.escalation = ctx.escalation or Escalation("refused")
         except LLMError as exc:
             if self._claude and not shown:
                 log.warning("Lokales Modell ausgefallen, Claude übernimmt: %s", exc)
@@ -238,7 +360,7 @@ class RoutedResponder:
 
         t2 = time.perf_counter()
         if not deciding and not shown and head and looks_like_refusal(head):
-            ctx.escalation = ctx.escalation or Escalation("refused")
+            ctx.escalation = ctx.escalation or Escalation("refused", head.strip())
         escalation = ctx.escalation or (None if shown else Escalation("empty"))
         if escalation is None:
             await self._state.learn_from(question, ctx.trace, room, previous, context)
@@ -268,7 +390,16 @@ class RoutedResponder:
         if reason := self._budget.blocked():
             yield self._refusal(escalation, reason)
             return
+        self._state.turn_stage = "claude"
         question = next((m.text for m in reversed(history) if m.role == "user"), "")
+        if escalation.reason != "explicit" and (
+            found := await self._from_web(question, escalation)
+        ):
+            for part in chunk(found):
+                yield part
+            return
+        if not refers_back(question):
+            history = current_conversation(history)
         settings = self._state.settings
         if escalation.reason != "explicit":
             parts = [p async for p in self._from_memory(question, spoken)]
@@ -280,10 +411,14 @@ class RoutedResponder:
         memory = await asyncio.to_thread(
             self._state.memory.context_for, question, who.name if who else None
         )
+        if place := self._place(question):
+            memory = f"{place}\n\n{memory}".strip()
         if who:
             memory = f"{self._state.people.context_line(who)}\n\n{memory}".strip()
         # Das lokale Modell darf die Frage präzisieren; bei Ausfall steht dort nur der Fehlertext.
         note = escalation.question if escalation.reason == "model" else ""
+        if escalation.reason == "refused" and escalation.question:
+            note = f"(Es kam nicht weiter, sein Anfang war: „{escalation.question[:300]}“)"
         files = await asyncio.to_thread(self._file_note)
         if self.supervisor is not None:
             async for part in self._supervise(
@@ -318,6 +453,18 @@ class RoutedResponder:
         if not spoken:
             yield FOOTER_PREFIX
 
+    async def _from_web(self, question: str, escalation: Escalation) -> str | None:
+        """Kennt das lokale Modell eine Tatsache nicht, sucht Cat im Internet, statt Claude aus dem
+        Gedächtnis antworten zu lassen. None bei allem, was nicht ins Internet gehört."""
+        if needs_claude(question) or refers_back(question) or escalation.reason == "stuck":
+            return None
+        if found := await self._state.web.find(question):
+            return found
+        # "Und wie alt ist sie?" hat das Modell vielleicht zu einer ganzen Frage ergänzt.
+        if escalation.reason == "model" and escalation.question:
+            return await self._state.web.find(escalation.question)
+        return None
+
     async def _supervise(
         self,
         history: list[ChatMessage],
@@ -337,6 +484,7 @@ class RoutedResponder:
         ctx.device_related = self._state.devices.mentions_device(question)
         speaker = self._state.current_speaker
         ctx.speaker = speaker.name if speaker else ""
+        ctx.room = room or ""
         self._budget.record()
         await self._state.set_provider(f"claude/{self._claude.model}", False)
         try:
@@ -449,12 +597,7 @@ class RoutedResponder:
 
     def _block_after_kind(self, kind: str, message: str) -> None:
         assert self._budget is not None
-        if kind == "limit":
-            self._budget.block(BLOCK_LIMIT_S, "Das Abo-Limit von Claude ist gerade erreicht.")
-        elif kind == "auth":
-            self._budget.block(BLOCK_AUTH_S, "Claude ist nicht angemeldet (Token prüfen).")
-        elif kind == "unreachable":
-            self._budget.block(BLOCK_DOWN_S, message)
+        self._budget.block_for(kind, message)
 
     async def _audit(
         self, escalation: Escalation, question: str, prompt: str, result: ClaudeResult

@@ -17,7 +17,7 @@ import json
 import logging
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from cat.intents.text import has_control_cue, is_question, tokenize
@@ -57,8 +57,15 @@ class Fact:
     topic: str
 
 
-def build_prompt(statements: list[str]) -> str:
+def build_prompt(statements: list[str], known: Sequence[str] = ()) -> str:
     lines = "\n".join(f"- {s}" for s in statements)
+    again = (
+        "Schon bekannt sind: "
+        + ", ".join(known)
+        + ". Geht es um dieselbe Sache, nimm genau denselben title.\n"
+        if known
+        else ""
+    )
     return (
         "Ein Nutzer hat zu seinem Heimassistenten gesagt:\n"
         f"{lines}\n\n"
@@ -67,6 +74,7 @@ def build_prompt(statements: list[str]) -> str:
         "Passwörter. Antworte NUR mit einer JSON-Liste, jedes Element mit "
         '"title" (1 bis 3 Wörter), "text" (ein Satz in der dritten Person, beginnend mit '
         '"Der Nutzer") und "topic" (eines von: vorlieben, haushalt, personen, gewohnheiten). '
+        f"{again}"
         "Steht nichts Dauerhaftes darin, antworte mit []."
     )
 
@@ -104,6 +112,8 @@ class Reflector:
     def __init__(self, idle_s: float = 60.0) -> None:
         self._queue: deque[tuple[str, str | None]] = deque(maxlen=MAX_QUEUE)
         self._idle_s = idle_s
+        # Titel der schon gemerkten Fakten einer Person, damit Neues Altes ersetzt (state.py)
+        self.known: Callable[[str | None], list[str]] = lambda _: []
 
     @property
     def pending(self) -> int:
@@ -129,7 +139,9 @@ class Reflector:
         saved: list[Fact] = []
         for speaker, statements in by_speaker.items():
             try:
-                output = await generate(build_prompt(statements))
+                output = await generate(
+                    build_prompt(statements, await asyncio.to_thread(self.known, speaker))
+                )
             except Exception:
                 log.info("Gedächtnis: Das Modell war nicht erreichbar, später wieder")
                 for s in statements:

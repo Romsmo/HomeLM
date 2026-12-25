@@ -69,22 +69,29 @@ class SceneService:
         return None
 
     async def _start(self, scene: Scene) -> str:
+        try:
+            return await self.start(scene)
+        except DeviceError as exc:
+            return str(exc)
+
+    async def start(self, scene: Scene, source: str = "scene") -> str:
+        """Startet ein Szenario. Wirft DeviceError, wenn nichts gestartet wurde."""
         devices = self._devices
         if devices.control != "full":
-            return "Steuern ist ausgeschaltet, deshalb starte ich kein Szenario."
+            raise DeviceError("Steuern ist ausgeschaltet, deshalb starte ich kein Szenario.")
         hook = devices.trigger_scene
         if hook is None:
-            return "openHAB ist nicht verbunden, ich habe nichts gestartet."
+            raise DeviceError("openHAB ist nicht verbunden, ich habe nichts gestartet.")
         try:
             await hook(scene)
         except DeviceError as exc:
-            return f"Das Szenario habe ich nicht gestartet: {exc}"
+            raise DeviceError(f"Das Szenario habe ich nicht gestartet: {exc}") from exc
         text = f"Okay, Szenario {scene.number} „{scene.name}“ ({scene.area}) ist gestartet."
         if self._audit is not None:
             await self._audit.record(
                 "scene",
                 {"scene": scene.name, "number": scene.number, "trigger": scene.trigger},
                 text,
-                source="scene",
+                source=source,
             )
         return text

@@ -280,27 +280,32 @@ async def test_background_generation_stops_as_soon_as_the_user_does_something(
     assert calm == "Hallo Welt"
 
 
-async def test_background_generation_rewarms_the_main_prompt_afterwards(
+async def test_background_generation_keeps_the_prompt_prefix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Ein eigener Anfang würde Cats Anweisungen aus dem Speicher von Ollama verdrängen."""
     from cat import main as main_module
 
     state = AppState(Settings(_env_file=None, data_dir=tmp_path, plugins=""))  # type: ignore[call-arg]
-    warmed: list[bool] = []
+    schemas = [{"type": "function"}]
 
     class Responder:
-        async def warm(self) -> None:
-            warmed.append(True)
+        def prefix(self):  # type: ignore[no-untyped-def]
+            return "CATS ANWEISUNGEN", schemas
 
     state.responder = Responder()  # type: ignore[assignment]
+    seen: list[tuple[str, str, list]] = []  # type: ignore[type-arg]
 
     class Provider:
         async def stream(self, system, messages, tools):  # type: ignore[no-untyped-def]
+            seen.append((system, messages[0]["content"], tools))
             yield TextDelta("Fertig")
 
     monkeypatch.setattr(main_module, "build_local_provider", lambda _: Provider())
-    assert await main_module._local_generate(state)("x") == "Fertig"
-    assert warmed == [True]  # Cats Prompt wird nach der Hintergrundaufgabe neu vorgewärmt
+    assert await main_module._local_generate(state)("Drei Sätze") == "Fertig"
+    [(system, asked, tools)] = seen
+    assert system == "CATS ANWEISUNGEN" and tools is schemas
+    assert "kurze, genaue Texte" in asked and asked.endswith("Drei Sätze")
 
 
 async def test_a_quick_second_message_waits_for_the_lock_instead_of_failing(
@@ -317,7 +322,7 @@ async def test_a_quick_second_message_waits_for_the_lock_instead_of_failing(
     state.emit = emit  # type: ignore[method-assign]
     await state.run_lock.acquire()
     asyncio.get_running_loop().call_later(0.1, state.run_lock.release)
-    reply = await handle_user_text(state, "Hallo")  # kein wait=True: trotzdem kein Fehler
+    reply = await handle_user_text(state, "Hallo du")  # kein wait=True: trotzdem kein Fehler
     assert reply.text.startswith("Echo: Hallo")
 
 

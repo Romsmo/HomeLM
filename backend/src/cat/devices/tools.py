@@ -25,6 +25,20 @@ def personal_refs(ref: str, speaker: str) -> list[str]:
     return [" ".join([*kept, speaker]), ref]
 
 
+def ref_candidates(service: DeviceService, ref: str, ctx: ToolContext) -> list[str]:
+    """Wie `personal_refs`, dazu der Name ohne den Raum des Satelliten, wenn ihn das Modell ergänzt
+    hat und der Nutzer ihn gar nicht gesagt hat. Heißt ein Gerät genau so, gilt das zuerst:
+    "Terrassenlicht Wohnzimmer" traf sonst den Verstärker im Wohnzimmer."""
+    refs = personal_refs(ref, ctx.speaker)
+    room = set(tokenize(ctx.room))
+    if room and not room & set(tokenize(ctx.user_text)):
+        kept = [w for w in ref.split() if not set(tokenize(w)) & room]
+        if kept and len(kept) < len(ref.split()):
+            short = " ".join(kept)
+            refs = [short, *refs] if service.is_name(short) else [*refs, short]
+    return refs
+
+
 FULL_ROWS = 6  # bis dahin die vollständige Zeile (mit id), darüber kurz
 
 _TYPE_DE = {
@@ -120,13 +134,13 @@ def _unknown_text(
 
 
 async def _first(refs: list[str], call: Any) -> Any:
-    """Probiert die Namen der Reihe nach; der erste Treffer gilt, sonst der Fehler des letzten."""
+    """Probiert die Namen der Reihe nach; der erste Treffer gilt, sonst der erste Fehler."""
     error: DeviceError | None = None
     for candidate in refs:
         try:
             return await call(candidate)
         except DeviceError as exc:
-            error = exc
+            error = error or exc
     assert error is not None
     raise error
 
@@ -143,13 +157,13 @@ async def _group_state(service: DeviceService, group: list[DeviceSpec], ctx: Too
     return text
 
 
-def _resolve_personal(service: DeviceService, ref: str, speaker: str) -> list[DeviceSpec]:
+def _resolve_personal(service: DeviceService, ref: str, ctx: ToolContext) -> list[DeviceSpec]:
     error: DeviceError | None = None
-    for candidate in personal_refs(ref, speaker):
+    for candidate in ref_candidates(service, ref, ctx):
         try:
             return service.resolve_many(candidate, control=True)
         except DeviceError as exc:
-            error = exc
+            error = error or exc
     assert error is not None
     raise error
 
@@ -251,11 +265,15 @@ def build_device_tools(service: DeviceService) -> list[Tool]:
             return await _group_state(service, group, ctx)
         try:
             try:
-                info = await _first(personal_refs(ref, ctx.speaker), lambda r: service.get_state(r))
+                info = await _first(
+                    ref_candidates(service, ref, ctx), lambda r: service.get_state(r)
+                )
             except UnknownDevice:
                 if not await service.refresh_catalog():  # neu in openHAB? sofort nachsehen
                     raise
-                info = await _first(personal_refs(ref, ctx.speaker), lambda r: service.get_state(r))
+                info = await _first(
+                    ref_candidates(service, ref, ctx), lambda r: service.get_state(r)
+                )
         except UnknownDevice as exc:
             # Kein einzelnes Gerät, aber vielleicht eine Gruppe ("Lichter", "Rollos"): auflisten.
             infos = [i for i in service.search(ref, 12) if i.type != "sensor"][:8]
@@ -294,7 +312,7 @@ def build_device_tools(service: DeviceService) -> list[Tool]:
         refreshed = False
         while True:
             try:
-                targets = _resolve_personal(service, ref, ctx.speaker)
+                targets = _resolve_personal(service, ref, ctx)
                 if not any(is_controllable(t.type) for t in targets) and not refreshed:
                     # Nur ein Sensor gefunden: vielleicht gibt es das Gerät in openHAB neu.
                     refreshed = True

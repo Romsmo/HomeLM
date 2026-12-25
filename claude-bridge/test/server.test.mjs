@@ -49,7 +49,12 @@ describe("Hilfsfunktionen", () => {
     assert.deepEqual(withMemory.slice(at, at + 4), ["--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"]);
     const none = buildArgs({ model: "sonnet", system: "", memory: false });
     assert.equal(none[none.indexOf("--tools") + 1], "");
-    for (const args of [withMemory, none]) {
+    const web = buildArgs({ model: "sonnet", system: "", memory: true, inboxDir: "/inbox", web: true });
+    assert.deepEqual(web.filter((a, i) => web[i - 1] === "--tools" || web[i - 1] === "--allowedTools"), ["WebSearch", "WebSearch"]);
+    assert.ok(!web.includes("--add-dir"), "Websuche nie zusammen mit Dateien des Haushalts");
+    const noInbox = buildArgs({ model: "sonnet", system: "", memory: true, inboxDir: null });
+    assert.equal(noInbox.filter((a) => a === "--tools").length, 1, "ohne Dateieingang bleiben die Lesewerkzeuge");
+    for (const args of [withMemory, none, web]) {
       assert.ok(args.includes("--restricted") && args.includes("--no-session-persistence") && args.includes("--strict-mcp-config"));
       assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
       assert.ok(!args.some((a) => /bypass|dangerously|Bash|Edit|Write/i.test(a)));
@@ -84,6 +89,13 @@ describe("HTTP-Dienst", () => {
     const seen = JSON.parse(body.text);
     assert.notEqual(fs.realpathSync(seen.cwd), fs.realpathSync(memory));
     assert.equal(seen.args[seen.args.indexOf("--tools") + 1], "");
+  });
+
+  test("Websuche: ohne Gedächtnis, auch wenn es verlangt wird", async () => {
+    const { body } = await ask(ctx.url, { prompt: "Hi", memory: true, web: true });
+    const seen = JSON.parse(body.text);
+    assert.notEqual(fs.realpathSync(seen.cwd), fs.realpathSync(memory));
+    assert.equal(seen.args[seen.args.indexOf("--tools") + 1], "WebSearch");
   });
 
   for (const [mode, kind] of [["limit", "limit"], ["auth", "auth"], ["garbage", "error"], ["crash", "error"], ["maxturns", "error"]]) {

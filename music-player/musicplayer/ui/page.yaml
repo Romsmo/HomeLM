@@ -1,0 +1,22 @@
+config:
+  label: Apple_Player
+  sidebar: true
+  icon: f7:music_note_list
+blocks:
+  - component: oh-block
+    config: {}
+    slots:
+      default:
+        - component: oh-grid-row
+          config: {}
+          slots:
+            default:
+              - component: oh-grid-col
+                config:
+                  width: "100"
+                slots:
+                  default:
+                    - component: widget:Apple_Music_Player
+                      config: {}
+masonry: null
+grid: []

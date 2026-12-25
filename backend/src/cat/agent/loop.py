@@ -9,13 +9,16 @@ from cat.agent.tools import Escalation, ToolContext, ToolError, ToolRegistry, To
 from cat.audit import AuditLog
 from cat.intents.claims import claims_action
 from cat.intents.text import intent_kind, power_conflict
-from cat.llm.base import LLMProvider, Message, TextDelta, ToolCall
+from cat.llm.base import LLMProvider, Message, TextDelta, ToolCall, ToolSchema
+from cat.voice.sentences import opening
 
 log = logging.getLogger("cat.agent")
 
 LIMIT_NOTICE = "(Ich breche hier ab: zu viele Werkzeugschritte für eine Antwort.)"
 # Werkzeuge, mit denen eine Aussage über Geräte belegt wird.
 DEVICE_TOOLS = frozenset({"set_state", "get_state", "list_devices"})
+# Führen einen Befehl aus und liefern selbst die fertige Antwort.
+ACTING_TOOLS = frozenset({"set_state", "assistant", "echo"})
 # So viele Zeichen einer Antwort werden zurückgehalten, bis klar ist, dass sie keine unbelegte
 # Erfolgsmeldung ("Okay, das Licht ist aus") ist, oder bis der erste Satz zu Ende ist.
 HOLD_CHARS = 80
@@ -124,7 +127,7 @@ class Agent:
                     joined = "".join(held)
                     if ctx.device_related or claims_action(joined):
                         continue  # erst am Ende des Schritts entscheiden (kommt noch ein Werkzeug?)
-                    if len(joined) < HOLD_CHARS and not _sentence_end(joined):
+                    if len(joined) < HOLD_CHARS and not (_sentence_end(joined) or opening(joined)):
                         continue
                     hold = False
                     if wrote_text and not started:
@@ -223,7 +226,7 @@ class Agent:
                 ", ".join(c.name for c in calls),
                 raw_out,
             )
-            decided = all(c.name == "set_state" or not command for c in calls)
+            decided = all(c.name in ACTING_TOOLS or not command for c in calls)
             if ok_count == len(calls) and len(fresh) == len(calls) and decided:
                 # Jedes Werkzeug lieferte seinen fertigen Antworttext: kein zweiter Modellaufruf.
                 yield ("\n\n" if wrote_text else "") + "\n".join(fresh)
@@ -234,11 +237,17 @@ class Agent:
             return
         yield ("\n\n" if wrote_text else "") + LIMIT_NOTICE
 
-    async def warm(self) -> None:
-        """Lässt den Anbieter Systemprompt und Werkzeuge vorab verarbeiten (falls er das kann)."""
+    def prefix(self) -> tuple[str, list[ToolSchema]]:
+        """Der gleichbleibende Anfang jeder Anfrage: Systemprompt und Werkzeuge."""
+        return self._system_prompt(), self._registry.schemas(self._hidden)
+
+    async def warm(self, messages: list[Message] | None = None) -> bool:
+        """Lässt den Anbieter Systemprompt, Werkzeuge und den Anfang des Gesprächs vorab
+        verarbeiten (falls er das kann). False, wenn das Modell nicht antwortet."""
         warm = getattr(self._provider, "warm", None)
-        if warm is not None:
-            await warm(self._system_prompt(), self._registry.schemas(self._hidden))
+        if warm is None:
+            return True
+        return await warm(*self.prefix(), *([messages] if messages else [])) is not False
 
     async def _execute(self, call: ToolCall, ctx: ToolContext, user_text: str = "") -> str:
         """Führt ein Werkzeug aus und protokolliert jeden Aufruf (auch Fehlschläge)."""
@@ -296,9 +305,9 @@ class Agent:
 
 _CALL_TEXT = re.compile(r"^\s*(\w+)\((.*)\)\s*$", re.DOTALL)
 _BARE_CALL = re.compile(r"^\s*`?(\w+)`?\s*(?P<json>\{.*\})?\s*$", re.DOTALL)
-_COMPACT_START = re.compile(r"^\s*[SGLA]\|")
-_COMPACT_LINE = re.compile(r"^\s*([SGLA])\|(.*)$")
-_COMPACT_LETTERS = frozenset("SGLA")
+_COMPACT_START = re.compile(r"^\s*[SGLAE]\|")
+_COMPACT_LINE = re.compile(r"^\s*([SGLAE])\|(.*)$")
+_COMPACT_LETTERS = frozenset("SGLAE")
 MAX_COMPACT_CALLS = 4
 
 
@@ -310,7 +319,8 @@ def _compact_calls(text: str, registry: ToolRegistry) -> list[ToolCall]:
     """Kurzzeilen des Modells als Werkzeugaufrufe. Eine Zeile je Aufruf:
 
     S|Gerät|Befehl (set_state), G|Gerät (get_state), L|Stichwort|Zustand (list_devices),
-    A|Stichwort|Zustand (list_automations). Steht in der Antwort etwas anderes, gilt sie nicht.
+    A|Stichwort|Zustand (list_automations), E|Befehl (echo). Steht in der Antwort etwas anderes,
+    gilt sie nicht.
     """
     calls: list[ToolCall] = []
     for index, line in enumerate(raw for raw in text.splitlines() if raw.strip()):
@@ -330,6 +340,8 @@ def _compact_calls(text: str, registry: ToolRegistry) -> list[ToolCall]:
                 args["query"] = parts[0]
             if len(parts) > 1 and parts[1]:
                 args["state"] = parts[1]
+        elif kind == "E" and parts[0]:
+            name, args = "echo", {"command": parts[0]}
         else:
             return []
         if registry.get(name) is None:
@@ -358,6 +370,12 @@ def _typed_calls(text: str, registry: ToolRegistry) -> list[ToolCall]:
     match = _CALL_TEXT.match(text)
     if match is None or registry.get(match.group(1)) is None:
         return []
+    if match.group(2).lstrip().startswith("{"):  # memory_write({"title": ...})
+        try:
+            data = json.loads(match.group(2))
+        except json.JSONDecodeError:
+            return []
+        return [ToolCall("text-call", match.group(1), data)] if isinstance(data, dict) else []
     try:
         call = ast.parse(f"f({match.group(2)})", mode="eval").body
         assert isinstance(call, ast.Call) and not call.args

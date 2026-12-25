@@ -1,5 +1,7 @@
 # Satellit einrichten (Raspberry Pi)
 
+Für einen Echo Dot der 5. Generation gilt eine eigene Anleitung: `docs/echo-dot.md`.
+
 Ein Satellit ist ein kleines Gerät pro Raum mit Mikrofon und Lautsprecher. Es wartet lokal auf das Wake-Word und schickt erst danach Sprache an Cat. Bis dahin verlässt kein Audio das Gerät.
 
 ```
@@ -59,7 +61,7 @@ cd /srv/homelm
 docker compose exec -T backend python - kueche-pi Küche --data /data < scripts/satellite_token.py
 ```
 
-Das gibt ein **Token** aus, das nur dieses eine Mal zu sehen ist (auf dem Server steht nur sein Hash in `data/config/satellites.yaml`). Raum genau so schreiben wie in der Geräte-Allowlist. Cat liest das Register bei jeder Änderung selbst neu ein (kein Neustart nötig). Ein Satellit pro Aufruf; ein erneuter Aufruf mit derselben ID erzeugt ein neues Token und macht das alte sofort ungültig. Einen Satelliten sperren: seinen Eintrag aus `data/config/satellites.yaml` löschen.
+Das gibt ein **Token** aus, das nur dieses eine Mal zu sehen ist (auf dem Server steht nur sein Hash in `data/config/satellites.yaml`). Raum genau so schreiben wie in der Geräte-Allowlist. Cat liest das Register bei jeder Änderung selbst neu ein (kein Neustart nötig). Ein Satellit pro Aufruf; ein erneuter Aufruf mit derselben ID erzeugt ein neues Token und macht das alte sofort ungültig. Einen Satelliten sperren: seinen Eintrag aus `data/config/satellites.yaml` löschen. Dasselbe geht ohne Kommandozeile in der Verwaltung unter "Satelliten" (`docs/admin.md`).
 
 ## 4. Konfiguration auf dem Pi
 

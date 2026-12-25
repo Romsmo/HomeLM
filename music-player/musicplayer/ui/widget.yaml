@@ -1,0 +1,148 @@
+uid: Apple_Music_Player
+tags:
+  - Musik
+props:
+  parameters:
+    - name: height
+      label: Höhe der Trefferliste
+      description: Zum Beispiel 360px. Längere Listen lassen sich darin scrollen.
+      required: false
+  parameterGroups: []
+component: f7-card
+config:
+  title: Apple Music Player
+  noShadow: false
+slots:
+  default:
+    - component: f7-card-content
+      config: {}
+      slots:
+        default:
+          - component: div
+            config:
+              style:
+                display: flex
+                align-items: center
+                gap: 16px
+            slots:
+              default:
+                - component: f7-icon
+                  config:
+                    visible: "=!items.Musikplayer_Cover.state.startsWith('http')"
+                    f7: music_note_2
+                    size: 72
+                    color: gray
+                - component: oh-image
+                  config:
+                    visible: "=items.Musikplayer_Cover.state.startsWith('http')"
+                    url: =items.Musikplayer_Cover.state
+                    style:
+                      width: 96px
+                      height: 96px
+                      border-radius: 8px
+                      object-fit: cover
+                - component: div
+                  config:
+                    style:
+                      min-width: 0
+                      overflow-wrap: anywhere
+                  slots:
+                    default:
+                      - component: Label
+                        config:
+                          text: "=['', '-', 'NULL', 'UNDEF'].includes(items.Musikplayer_Titel.state) ? 'Gerade läuft nichts.' : items.Musikplayer_Titel.state"
+                          style:
+                            font-size: 18px
+                            font-weight: 600
+                      - component: Label
+                        config:
+                          text: "=['', '-', 'NULL', 'UNDEF'].includes(items.Musikplayer_Titel.state) ? '' : [items.Musikplayer_Interpret.state, items.Musikplayer_Album.state].filter((t) => t).join(', ')"
+                          style:
+                            opacity: "0.7"
+          - component: oh-player-controls
+            config:
+              item: Musikplayer_Steuerung
+              style:
+                margin: 12px 0
+          - component: oh-slider
+            config:
+              item: Musikplayer_Lautstaerke
+              label: true
+              unit: "%"
+              min: 0
+              max: 100
+              step: 1
+              releaseOnly: true
+          - component: oh-link
+            config:
+              text: "='Läuft auf: ' + (items.Musikplayer_Ausgabe.state === 'echo' ? 'Echo' : items.Musikplayer_Ausgabe.displayState || items.Musikplayer_Ausgabe.state)"
+              iconF7: hifispeaker
+              iconSize: 20
+              action: options
+              actionItem: Musikplayer_Ausgabe
+              style:
+                margin: 16px 0
+          - component: oh-input
+            config:
+              type: text
+              name: musik-suche
+              placeholder: Titel, Künstler, Album oder Playlist
+              outline: true
+              clearButton: true
+              variable: musiksuche
+              style:
+                padding: 10px 4px
+          - component: div
+            config:
+              style:
+                display: grid
+                grid-template-columns: 1fr 1fr
+                gap: 12px
+                margin-top: 12px
+            slots:
+              default:
+                - component: oh-button
+                  config:
+                    text: Suchen
+                    fill: true
+                    action: command
+                    actionItem: Musikplayer_Suche
+                    actionCommand: =vars.musiksuche
+                - component: oh-button
+                  config:
+                    text: Meine Playlists
+                    outline: true
+                    action: command
+                    actionItem: Musikplayer_Suche
+                    actionCommand: Meine Playlists
+          - component: Label
+            config:
+              text: "=items.Musikplayer_Treffer.state.startsWith('{') ? JSON.parse(items.Musikplayer_Treffer.state).text : ''"
+              style:
+                margin-top: 12px
+                opacity: "0.7"
+    - component: f7-list
+      config:
+        mediaList: true
+        style:
+          margin: "0"
+          max-height: "=props.height || '360px'"
+          overflow-y: auto
+      slots:
+        default:
+          - component: oh-repeater
+            config:
+              fragment: true
+              for: treffer
+              sourceType: array
+              in: "=items.Musikplayer_Treffer.state.startsWith('{') ? JSON.parse(items.Musikplayer_Treffer.state).rows : []"
+            slots:
+              default:
+                - component: oh-list-item
+                  config:
+                    title: =loop.treffer.title
+                    subtitle: =loop.treffer.sub
+                    icon: f7:play_circle
+                    action: command
+                    actionItem: Musikplayer_Auswahl
+                    actionCommand: =loop.treffer.pick

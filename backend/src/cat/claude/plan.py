@@ -31,6 +31,8 @@ SUPERVISOR_TOOLS = (
     "run_python",
     "list_files",
     "read_file",
+    "assistant",
+    "echo",
 )
 MAX_ACTIONS = 6  # je Runde
 MAX_TEACH = 4
@@ -99,11 +101,11 @@ class Step:
         return bool(self.actions or self.ask_local or self.teach)
 
 
-_FENCE = re.compile(r"^```(?:json)?\s*\n(.*?)\n```\s*$", re.DOTALL | re.IGNORECASE)
+FENCE = re.compile(r"^```(?:json)?\s*\n(.*?)\n```\s*$", re.DOTALL | re.IGNORECASE)
 _KEYS = {"actions", "ask_local", "teach", "say"}
 
 
-def _balanced_object(text: str) -> str | None:
+def balanced_object(text: str) -> str | None:
     """Das erste vollständige {...} im Text (Zeichenketten und Escapes beachtet)."""
     start = text.find("{")
     if start < 0:
@@ -138,12 +140,12 @@ def parse_step(text: str) -> Step | None:
     Nur Text, der (nach einem eventuellen Zaun) mit `{` beginnt und ein bekanntes Feld enthält,
     gilt als Plan. Ein Satz, der zufällig Klammern enthält, bleibt Antwort."""
     body = text.strip()
-    fenced = _FENCE.match(body)
+    fenced = FENCE.match(body)
     if fenced:
         body = fenced.group(1).strip()
     if not body.startswith("{"):
         return None
-    raw = _balanced_object(body)
+    raw = balanced_object(body)
     if raw is None:
         return None
     try:

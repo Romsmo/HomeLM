@@ -1,3 +1,4 @@
+import { hrefFor } from "../admin/route";
 import { useNow } from "../hooks/useNow";
 import type { ConnectionStatus } from "../lib/socket";
 import type { WidgetState } from "../state/store";
@@ -65,6 +66,9 @@ export default function Header({
         <div className="text-lg font-medium tabular-nums text-cyan-100">
           {now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
         </div>
+        <a href={hrefFor("uebersicht")} className="hud-btn rounded-lg px-3 py-1">
+          Verwaltung
+        </a>
         {onMobile && (
           <button type="button" onClick={onMobile} className="hud-btn rounded-lg px-3 py-1">
             Handy-Ansicht

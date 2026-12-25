@@ -6,7 +6,7 @@ Cat beantwortet **alles selbst mit dem lokalen Modell** (Ollama auf dem Server, 
 Eingabe (Chat, Sprache, Satellit)
    |
    v
-Gelernter Kurzbefehl (ohne LLM, ohne Internet)  --- bekannt? ---> Antwort
+Stufe 1: feste Befehle (docs/reflex.md, ohne Internet)  --- verstanden? ---> Antwort
    |
    v
 Lokales Modell (Ollama, Werkzeuge: Geräte, Gedächtnis, Stage, Rechnen)  --- antwortet ---> Antwort
@@ -63,13 +63,25 @@ Gesichert ist das **im Backend**, nicht im Prompt:
 
 Ausschalten: `CAT_CLAUDE_SUPERVISE=false` (dann antwortet Claude nur mit Text). Das Gedächtnis, die Dateien und die Datenschutzgrenzen bleiben wie oben. **Datenschutz:** Der Gerätekatalog (Namen, Räume, Zustände der sichtbaren Geräte) geht dabei an Anthropic, genau wie die Notizen. Das ist Teil der ausdrücklichen Freigabe für Fragen über das Abo (Chatverlauf und Notizen), aber neu im Umfang: Wer das nicht möchte, setzt `CAT_CLAUDE_SUPERVISE=false`.
 
+## Claude sucht im Internet
+
+"Google mal ..." und Fragen nach Tagesaktuellem gehen als Websuche an Claude, ohne Notizen, Verlauf und Werkzeuge. Einzelheiten: `docs/web.md`. Jede Suche zählt als eine Frage im Tageslimit.
+
+## Claude baut Skills
+
+Für Skills, die das lokale Modell nicht schafft, liefert Claude einen Plan als JSON (`docs/skills.md`). Cat prüft ihn, spielt ihn zur Probe durch und speichert ihn erst nach dem Ja des Nutzers. Das zählt als eine Frage im Tageslimit.
+
+## Fehlerhilfe
+
+In der Verwaltung sucht Claude mit dir Fehler von Cat: `docs/doctor.md`. Dafür liest es auch Log und Protokoll. Eine Nachricht zählt als eine Frage im Tageslimit.
+
 ## Schutz und Grenzen
 
 - **Tageslimit** `CAT_CLAUDE_DAILY_LIMIT` (Standard 25 Fragen pro Tag, `0` = Claude aus). Der Zähler steht in `data/claude-usage.json` und überlebt Neustarts.
 - **Pause nach Fehlern:** Abo-Limit erreicht: 30 min, nicht angemeldet: 60 min, Brücke nicht erreichbar: 1 min. In der Zeit antwortet Cat ehrlich, dass Claude gerade nicht geht, und fragt nicht bei jeder Nachricht neu.
 - **Audit-Log:** Jede Frage an Claude steht in `data/audit.jsonl` (`claude_escalation`: Grund, Modell, Frage, Länge, Ergebnis).
 - **Die Brücke** ist ein eigener Container: kein veröffentlichter Port (nur Cat erreicht ihn im Compose-Netz), Dateisystem schreibgeschützt, `cap_drop ALL`, 768 MB, 1 CPU, 128 Prozesse. Das Token liegt nur in `claude.env` und damit nur im Brücken-Container, nie im Cat-Container.
-- **Die CLI-Sitzung** hat keine Befehls-, Schreib- oder Web-Werkzeuge: Flags `--restricted`, `--permission-mode dontAsk`, `--tools "Read,Grep,Glob"`, `--strict-mcp-config`, `--no-session-persistence`, `--disable-slash-commands`, `--max-turns 8`. Ein `ANTHROPIC_API_KEY` wird nie an die CLI weitergereicht (mit Schlüssel würde nach Verbrauch abgerechnet statt über das Abo).
+- **Die CLI-Sitzung** hat keine Befehls- oder Schreib-Werkzeuge (Websuche nur in eigenen Sitzungen ohne Dateizugriff, `docs/web.md`): Flags `--restricted`, `--permission-mode dontAsk`, `--tools "Read,Grep,Glob"`, `--strict-mcp-config`, `--no-session-persistence`, `--disable-slash-commands`, `--max-turns 8`. Ein `ANTHROPIC_API_KEY` wird nie an die CLI weitergereicht (mit Schlüssel würde nach Verbrauch abgerechnet statt über das Abo).
 - **Nutzungsbedingungen:** Der Weg ist laut Hilfecenter (Stand 07.10.2026) für den **persönlichen Gebrauch** gedacht, `claude -p` verbraucht das Abo-Limit. Cat liest weder das Token noch Anmeldedaten aus der Claude-Code-Konfiguration aus, es nutzt das offizielle Token von `claude setup-token`. Die Regeln haben sich 2026 mehrfach geändert: bei Zweifeln die Consumer Terms und den Hilfeartikel "Use the Claude Agent SDK with your Claude plan" prüfen. Gedacht ist die Installation für einen Haushalt, nicht für Dritte.
 
 ## Second Brain: Zugriff für Claude
@@ -118,6 +130,7 @@ Wenn etwas hakt: `docker compose logs claude-bridge`. Fehlerarten, die Cat unter
 | `CAT_LOCAL_THREADS` / `CAT_LOCAL_NUM_CTX` / `CAT_LOCAL_KEEP_ALIVE` | 3 / 4096 / 10m | siehe `docs/offline.md` |
 | `CAT_CLAUDE_URL` | leer | `http://claude-bridge:8099`; leer = Claude aus |
 | `CAT_CLAUDE_MODEL` | `sonnet` | Alias oder Modellname für `claude --model` (`opus` für schwere Aufgaben, kostet mehr vom Abo-Limit) |
+| `CAT_CLAUDE_WEB_MODEL` | `haiku` | Modell für die Websuche |
 | `CAT_CLAUDE_DAILY_LIMIT` | 25 | Fragen pro Tag |
 | `CAT_CLAUDE_MEMORY` | true | Notizen lesbar für Claude |
 | `CAT_CLAUDE_TIMEOUT_S` | 240 | Wartezeit auf Claude |

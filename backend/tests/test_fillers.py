@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from cat.intents.fillers import (
     FillerBank,
     FillerWorkshop,
     category_for,
+    unwanted,
     valid_phrase,
     workshop_prompt,
 )
@@ -51,7 +53,7 @@ def test_category_comes_from_the_words_of_the_request(
         "Einen Augenblick bitte!",
         "Gleich, ich sehe bei {topic} nach.",
         "- Ich überlege kurz.",
-        "1. Lass mich kurz nachdenken.",
+        "1. Lass mich kurz überlegen.",
         '"Warte, ich schaue mal."',
     ],
 )
@@ -240,3 +242,24 @@ async def test_a_fast_answer_gets_no_filler(tmp_path: Path) -> None:
 async def test_a_very_slow_answer_gets_a_few_different_fillers(tmp_path: Path) -> None:
     _, spoken = await run_dialog(tmp_path, 0.7)
     assert 2 <= len(spoken) <= 3 and len(set(spoken)) == len(spoken)
+
+
+# --- Vom Nutzer gestrichen ---
+
+
+def test_removed_sentences_never_come_back(tmp_path: Path) -> None:
+    path = tmp_path / "fillers.json"
+    gone = [
+        "Kurz, ich denke gerade nach.",
+        "Gleich, das habe ich im Kopf.",
+        "Moment, ich denke nach.",
+    ]
+    rows = [{"text": t, "category": "think", "source": "generated"} for t in gone]
+    rows.append({"text": "Moment, ich grüble noch.", "category": "think", "source": "generated"})
+    path.write_text(json.dumps({"fillers": rows, "banned": []}), encoding="utf-8")
+    bank = FillerBank(path)
+    known = {row["text"] for row in bank.listing()}
+    assert "Moment, ich grüble noch." in known and not known & set(gone)
+    assert not [t for texts in BUILTIN.values() for t in texts if unwanted(t)]
+    assert bank.add_generated("think", gone) == []
+    assert bank.add_user("think", gone[0])  # sagt es der Nutzer selbst, gilt das

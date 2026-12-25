@@ -9,6 +9,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useVoice } from "../hooks/useVoice";
 import { type ItemId, ITEM_IDS } from "../lib/layout";
 import Header from "./Header";
+import RingBanner from "./RingBanner";
 import Stage from "./Stage";
 import ConfirmDialog from "./devices/ConfirmDialog";
 import DevicesCard from "./devices/DevicesCard";
@@ -99,6 +100,10 @@ export default function Dashboard({
     system: widget("system", "System"),
     uptime: widget("uptime", "Uptime"),
     weather: widget("weather", "Wetter"),
+    // Erscheinen erst, wenn etwas gestellt oder notiert wurde.
+    timers: state.widgets.timers ? widget("timers", "Timer und Wecker") : null,
+    lists: state.widgets.lists ? widget("lists", "Listen") : null,
+    music: state.widgets.music ? widget("music", "Musik") : null,
     devices: (
       <DevicesCard
         devices={state.devices}
@@ -147,6 +152,8 @@ export default function Dashboard({
         onMobile={onMobile}
       />
 
+      <RingBanner widget={state.widgets.timers} />
+
       {state.notice && (
         <div
           role="alert"
@@ -164,6 +171,7 @@ export default function Dashboard({
           <div ref={canvas} aria-label="Arbeitsraum" className="relative h-full w-full">
             {layout.state.order.map((id, index) => {
               if (id === "stage" ? !showStage : layout.state.hidden.includes(id)) return null;
+              if (id !== "stage" && content[id] === null) return null;
               return (
                 <CanvasItem
                   key={id}
@@ -201,6 +209,9 @@ export default function Dashboard({
             </section>
             <div className="mx-auto h-44 w-full">{content.date}</div>
             <div className="grid gap-3 sm:grid-cols-2">
+              {content.music && <div className="min-h-[8rem]">{content.music}</div>}
+              {content.timers && <div className="min-h-[8rem]">{content.timers}</div>}
+              {content.lists && <div className="min-h-[8rem]">{content.lists}</div>}
               <div className="min-h-[12rem]">{content.system}</div>
               <div className="min-h-[12rem]">{content.weather}</div>
               <div className="min-h-[10rem]">{content.devices}</div>

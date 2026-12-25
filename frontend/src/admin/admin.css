@@ -1,0 +1,331 @@
+/* Verwaltung: ruhige Karten statt HUD, damit lange Listen lesbar bleiben. Farbe trägt Bedeutung:
+   Cyan ist bedienbar, Bernstein ist an, Violett sind Rollläden, Rot ist ein Problem. */
+
+.adm {
+  --adm-bg: #0c1218;
+  --adm-side: #0f171f;
+  --adm-card: #141e27;
+  --adm-raise: #1c2833;
+  --adm-line: #243240;
+  --adm-text: #e6edf3;
+  --adm-muted: #93a4b3;
+  --adm-accent: #22d3ee;
+  --adm-on: #fbbf24;
+  --adm-cover: #a78bfa;
+  --adm-ok: #4ade80;
+  --adm-bad: #fb7185;
+  display: flex;
+  height: 100dvh;
+  background: var(--adm-bg);
+  color: var(--adm-text);
+}
+.adm :focus-visible {
+  outline: 2px solid var(--adm-accent);
+  outline-offset: 2px;
+}
+
+.adm-side {
+  width: 15.5rem;
+  flex-shrink: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--adm-line);
+  background: var(--adm-side);
+  padding: 0.75rem;
+}
+.adm-nav {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.85rem;
+  border-radius: 0.6rem;
+  padding: 0 0.75rem;
+  color: var(--adm-muted);
+  font-size: 0.95rem;
+}
+.adm-nav:hover { background: var(--adm-raise); color: var(--adm-text); }
+.adm-nav[aria-current="page"] {
+  background: rgb(34 211 238 / 0.13);
+  color: var(--adm-accent);
+  font-weight: 500;
+}
+.adm-main {
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.adm-topbar { display: none; }
+
+.adm-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--adm-line);
+  border-radius: 0.85rem;
+  background: var(--adm-card);
+}
+.adm-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.7rem 1rem;
+}
+.adm-row + .adm-row { border-top: 1px solid var(--adm-line); }
+
+.adm-btn {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 1px solid var(--adm-line);
+  border-radius: 0.55rem;
+  background: var(--adm-raise);
+  padding: 0 0.85rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.adm-btn:hover:not(:disabled) { border-color: var(--adm-accent); }
+.adm-btn:disabled { opacity: 0.45; }
+.adm-btn-icon { width: 2.25rem; padding: 0; }
+.adm-btn-primary { border-color: transparent; background: var(--adm-accent); color: #04222a; font-weight: 600; }
+.adm-btn-primary:hover:not(:disabled) { background: #67e8f9; }
+.adm-btn-danger { color: var(--adm-bad); }
+.adm-btn-danger:hover:not(:disabled) { border-color: var(--adm-bad); }
+
+.adm-switch {
+  position: relative;
+  width: 2.75rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  border-radius: 1rem;
+  background: #3a4a59;
+  transition: background-color 0.15s;
+}
+.adm-switch span {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.adm-switch[aria-checked="true"] { background: var(--adm-accent); }
+.adm-switch[aria-checked="true"] span { transform: translateX(1.25rem); }
+.adm-switch:disabled { opacity: 0.45; }
+
+.adm-input, .adm-select {
+  width: 100%;
+  min-height: 2.5rem;
+  border: 1px solid var(--adm-line);
+  border-radius: 0.55rem;
+  background: var(--adm-bg);
+  padding: 0.4rem 0.75rem;
+  color: var(--adm-text);
+}
+.adm-select { width: auto; max-width: 100%; }
+.adm-search {
+  display: flex;
+  min-height: 2.5rem;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--adm-line);
+  border-radius: 0.55rem;
+  background: var(--adm-card);
+  padding: 0 0.75rem;
+  color: var(--adm-muted);
+}
+.adm-search:focus-within { border-color: var(--adm-accent); }
+.adm-search input { min-width: 0; flex: 1; background: none; color: var(--adm-text); outline: none; }
+
+.adm-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  border-radius: 0.7rem;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.9rem;
+}
+.adm-notice-error { background: rgb(251 113 133 / 0.13); color: #fecdd3; }
+.adm-notice-info { background: rgb(34 211 238 / 0.1); color: #cffafe; }
+
+.adm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.6);
+  padding: 1rem;
+}
+.adm-dialog {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  max-width: 32rem;
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  border: 1px solid var(--adm-line);
+  border-radius: 1rem;
+  background: var(--adm-card);
+}
+
+.adm-dialog-wide { max-width: 46rem; }
+
+.adm-area { resize: vertical; line-height: 1.5; }
+.adm-code {
+  resize: vertical;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  white-space: pre;
+  overflow-x: auto;
+}
+pre.adm-code { max-height: 22rem; overflow-y: auto; }
+
+.adm-tabs { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--adm-line); }
+.adm-tabs a {
+  border-bottom: 2px solid transparent;
+  padding: 0.6rem 0.9rem;
+  color: var(--adm-muted);
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+.adm-tabs a:hover { color: var(--adm-text); }
+.adm-tabs a[aria-current="page"] { border-color: var(--adm-accent); color: var(--adm-accent); }
+
+.adm-step {
+  border: 1px solid var(--adm-line);
+  border-radius: 0.7rem;
+  background: var(--adm-raise);
+  padding: 0.6rem 0.75rem 0.75rem;
+}
+.adm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--adm-line);
+  border-radius: 1rem;
+  background: var(--adm-raise);
+  padding: 0.15rem 0.7rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.adm-chip button { padding: 0.2rem; color: var(--adm-muted); }
+.adm-chip button:hover { color: var(--adm-bad); }
+
+.adm-say { max-width: min(36rem, 92%); border-radius: 0.9rem; padding: 0.65rem 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.adm-say-user { justify-self: end; background: rgb(34 211 238 / 0.14); }
+.adm-say-claude { justify-self: start; background: var(--adm-raise); }
+
+/* Kacheln wie im Dashboard von Home Assistant */
+.adm-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
+  gap: 0.6rem;
+}
+.adm-tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.6rem;
+  border: 1px solid var(--adm-line);
+  border-radius: 0.85rem;
+  background: var(--adm-card);
+  padding: 0.7rem 0.8rem;
+}
+.adm-badge {
+  display: grid;
+  width: 2.4rem;
+  height: 2.4rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone, #64748b) 20%, transparent);
+  color: var(--tone, var(--adm-muted));
+}
+.adm-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 1rem;
+  background: var(--adm-raise);
+  padding: 0.1rem 0.6rem;
+  color: var(--adm-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.adm-table { width: 100%; border-collapse: collapse; font-size: 0.925rem; }
+.adm-table th {
+  padding: 0.6rem 0.75rem;
+  color: var(--adm-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.adm-table td { border-top: 1px solid var(--adm-line); padding: 0.55rem 0.75rem; }
+.adm-table tbody tr:hover { background: rgb(255 255 255 / 0.02); }
+.adm-link { text-align: left; }
+.adm-link:hover { color: var(--adm-accent); text-decoration: underline; }
+
+/* Übernommene Flächen des Arbeitsraums (Systemwerte, Gelerntes) im Stil der Karten */
+.adm .hud-panel {
+  border: 1px solid var(--adm-line);
+  border-radius: 0.85rem;
+  background: var(--adm-card);
+  box-shadow: none;
+  padding: 1rem;
+}
+.adm .hud-panel::before, .adm .hud-panel::after { display: none; }
+.adm .hud-title {
+  color: var(--adm-text);
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  text-shadow: none;
+}
+
+@media (max-width: 860px) {
+  .adm-main { scrollbar-gutter: auto; }
+  .adm { flex-direction: column; }
+  .adm-topbar {
+    display: flex;
+    min-height: 3.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--adm-line);
+    background: var(--adm-side);
+    padding: 0 0.75rem;
+    padding-top: env(safe-area-inset-top);
+  }
+  .adm-side { display: none; }
+  .adm-side[data-open="true"] {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 35;
+    display: block;
+    width: min(17rem, 85vw);
+    padding-top: calc(0.75rem + env(safe-area-inset-top));
+  }
+  .adm-scrim { position: fixed; inset: 0; z-index: 34; background: rgb(0 0 0 / 0.55); }
+  /* Aus Tabellenzeilen werden Einträge untereinander */
+  .adm-table thead { display: none; }
+  .adm-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    border-top: 1px solid var(--adm-line);
+    padding: 0.35rem 0.25rem;
+  }
+  .adm-table td { border: 0; padding: 0.3rem 0.4rem; }
+  .adm-table .adm-wide { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm * { transition: none !important; }
+}

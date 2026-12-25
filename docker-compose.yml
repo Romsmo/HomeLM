@@ -19,6 +19,8 @@ services:
     user: "${CAT_UID:-10001}:${CAT_GID:-10001}"
     environment:
       HOME: /tmp
+      # Ohne Zeitzone rechnet der Container in Weltzeit, und Cat sagt die Uhrzeit falsch an.
+      TZ: ${CAT_TIMEZONE:-Europe/Berlin}
       # openHAB läuft im Host-Netzwerk. Das Gateway des festen Cat-Subnetzes ist der Host.
       # Auf dem Server muss ufw diesen Weg erlauben (docs/devices.md).
       CAT_OPENHAB_URL: ${CAT_OPENHAB_URL:-http://172.28.250.1:8080}
@@ -28,9 +30,10 @@ services:
       CAT_TLS_KEY: /data/certs/server.key
     volumes:
       - ./data:/data
-    # Mit Sprache (STT base) braucht Cat ca. 600 MB. Ein Fehler in Cat darf Nextcloud nicht verdrängen.
-    mem_limit: 1536m
-    cpus: 3.0
+    # Parakeet und Supertonic zusammen ca. 950 MB, Whisper (nur als Ersatz) ca. 400 MB. Ein Fehler in Cat darf Nextcloud nicht
+    # verdrängen.
+    mem_limit: 1920m
+    cpus: ${CAT_CPUS:-3.0}
     networks:
       default: {}
       # Netz von Caddy: so erreicht der Reverse-Proxy Cat unter cat-server:8000
@@ -78,6 +81,9 @@ services:
       OLLAMA_KEEP_ALIVE: 24h
       OLLAMA_MAX_LOADED_MODELS: "1"
       OLLAMA_NUM_PARALLEL: "1"
+      # q8_0 halbiert den Speicher für den Gesprächsverlauf (ca. 300 MB), braucht Flash Attention.
+      OLLAMA_FLASH_ATTENTION: ${OLLAMA_FLASH_ATTENTION:-0}
+      OLLAMA_KV_CACHE_TYPE: ${OLLAMA_KV_CACHE_TYPE:-f16}
     volumes:
       - ./data/ollama:/root/.ollama
     mem_limit: 3500m

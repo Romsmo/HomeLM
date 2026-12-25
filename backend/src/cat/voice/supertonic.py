@@ -1,0 +1,251 @@
+"""Sprachausgabe mit Supertonic 3 (docs/voice.md): natürlicher als Piper, ohne Grafikkarte.
+
+Gerechnet wird mit sherpa-onnx und dem verkleinerten Modell (int8). Piper
+springt ein, wenn Supertonic fehlt oder einen Fehler macht.
+"""
+
+import asyncio
+import hashlib
+import logging
+import re
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from cat.voice.audio import float32_to_pcm16, resample
+from cat.voice.models import fetch_model
+from cat.voice.stt import lower_priority
+from cat.voice.tts import PiperTts, speakable
+
+log = logging.getLogger("cat.voice")
+
+MODEL_NAME = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
+MODEL_URL = (
+    f"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/{MODEL_NAME}.tar.bz2"
+)
+MODEL_SHA256 = "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427"
+MODEL_FILES = {
+    "duration_predictor": "duration_predictor.int8.onnx",
+    "text_encoder": "text_encoder.int8.onnx",
+    "vector_estimator": "vector_estimator.int8.onnx",
+    "vocoder": "vocoder.int8.onnx",
+    "tts_json": "tts.json",
+    "unicode_indexer": "unicode_indexer.bin",
+    "voice_style": "voice.bin",
+}
+# Reihenfolge der Stimmen im Modell: erst fünf Frauen-, dann fünf Männerstimmen.
+VOICES = {
+    f"{kind}-{n}": first + n - 1 for kind, first in (("frau", 0), ("mann", 5)) for n in range(1, 6)
+}
+STEPS = 5  # Rechenschritte: mehr klingt kaum anders, dauert aber länger
+RATE = 22050  # wie Piper. Das Modell liefert 44100 Hz.
+CACHE_BYTES = 6_000_000  # gut 2 Minuten Sprache, nur im Arbeitsspeicher
+CACHE_TEXT = 160  # längere Sätze wiederholen sich kaum
+
+# Wird als eigenes Stück gesprochen: Es liegt immer bereit und klingt schon, während der Rest noch
+# entsteht. Außerdem braucht "Flurlicht ist an." so nur eine Aufnahme für alle Anfänge.
+_LEAD = re.compile(r"^(Okay|Alles klar|Mach ich|Gut|Ja|Nein)[,.] (?=\S.{5,})")
+LEADS = ("Okay.", "Alles klar.", "Mach ich.", "Gut.", "Ja.", "Nein.")
+
+
+def split_lead(text: str) -> list[str]:
+    """ "Okay, Flurlicht ist an." -> ["Okay.", "Flurlicht ist an."]"""
+    if found := _LEAD.match(text):
+        rest = text[found.end() :]
+        return [f"{found[1]}.", rest[:1].upper() + rest[1:]]
+    return [text]
+
+
+def _lowpass() -> np.ndarray:
+    """Tiefpass bei 10 kHz für 44100 Hz (gefensterter Sinc), damit beim Halbieren nichts zischt."""
+    n = np.arange(63) - 31
+    taps = np.sinc(2 * 10000 / 44100 * n) * np.hamming(63)
+    return (taps / taps.sum()).astype(np.float32)
+
+
+_TAPS = _lowpass()
+
+
+def to_pcm(samples: np.ndarray) -> bytes:
+    """44100 Hz -> 22050 Hz, auf volle Lautstärke gebracht (macht Piper genauso)."""
+    if len(samples) < len(_TAPS):
+        return b""
+    halved = np.convolve(samples, _TAPS, mode="same")[::2]
+    peak = float(np.abs(halved).max())
+    return float32_to_pcm16(halved * (0.97 / peak)) if peak > 1e-3 else b""
+
+
+def model_dir(models_dir: Path) -> Path:
+    return models_dir / "supertonic" / MODEL_NAME
+
+
+def ensure_model(models_dir: Path) -> Path:
+    """Das Modell bereitstellen (einmal herunterladen, ca. 130 MB)."""
+    return fetch_model(model_dir(models_dir), MODEL_URL, MODEL_SHA256)
+
+
+def _store(target: Path, pcm: bytes) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(".part")
+    part.write_bytes(pcm)
+    part.replace(target)
+
+
+def _read(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return b""
+
+
+def _drop_others(folder: Path, keep: set[Path]) -> None:
+    for path in folder.glob("*.pcm"):
+        if path not in keep:
+            path.unlink(missing_ok=True)
+
+
+class SupertonicTts:
+    sample_rate = RATE
+
+    def __init__(
+        self,
+        models_dir: Path,
+        fallback: PiperTts,
+        voice: Callable[[], str],
+        threads: int = 3,
+        nice: int = 10,
+    ) -> None:
+        self._models_dir = models_dir
+        self._fallback = fallback
+        self._voice = voice  # wirkt sofort, wenn sie in der Verwaltung geändert wird
+        self._threads = threads
+        self._model: Any = None
+        self._pool = ThreadPoolExecutor(1, "tts", lower_priority, (nice,))
+        self._cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+        self._cached = 0
+        self._fallback_lock = asyncio.Lock()
+        self._fallback_ready = False
+
+    @property
+    def voice_name(self) -> str:
+        return f"supertonic-{self._voice()}" if self._model else self._fallback.voice_name
+
+    def _load(self) -> None:
+        import sherpa_onnx as so
+
+        folder = ensure_model(self._models_dir)
+        files = {key: str(folder / name) for key, name in MODEL_FILES.items()}
+        model = so.OfflineTtsModelConfig(num_threads=self._threads)
+        model.supertonic = so.OfflineTtsSupertonicModelConfig(**files)
+        config = so.OfflineTtsConfig(model=model)
+        if not config.validate():  # sonst beendet sherpa-onnx den ganzen Prozess
+            raise ValueError("Modelldateien sind unvollständig")
+        self._model = so.OfflineTts(config)
+        if not self._render("Hallo.", self._voice()):  # Warmlauf
+            self._model = None
+            raise ValueError("Das Modell liefert keinen Ton")
+
+    async def load(self) -> None:
+        try:
+            await asyncio.get_running_loop().run_in_executor(self._pool, self._load)
+        except Exception:
+            log.exception("Supertonic konnte nicht geladen werden, Piper spricht")
+            await self._load_fallback()
+
+    async def _load_fallback(self) -> None:
+        """Piper belegt rund 100 MB und wird deshalb erst geladen, wenn er gebraucht wird."""
+        async with self._fallback_lock:
+            if not self._fallback_ready:
+                await self._fallback.load()
+                self._fallback_ready = True
+
+    def _render(self, text: str, voice: str) -> bytes:
+        import sherpa_onnx as so
+
+        options = so.GenerationConfig()
+        options.sid = VOICES[voice]
+        options.num_steps = STEPS
+        options.extra = {"lang": "de"}
+        audio = self._model.generate(text, options)
+        return to_pcm(np.asarray(audio.samples, dtype=np.float32))
+
+    async def synthesize(self, text: str) -> AsyncIterator[bytes]:
+        """PCM16, ein Stück je Satz."""
+        for part in split_lead(speakable(text)):
+            if not part:
+                return
+            if pcm := await self._speak(part) if self._model else b"":
+                yield pcm
+                continue
+            await self._load_fallback()
+            async for chunk in self._fallback.synthesize(part):
+                yield resample(chunk, self._fallback.sample_rate, RATE)
+
+    async def keep_ready(self, texts: Iterable[str]) -> None:
+        """Sätze, die jemand gleich fragen könnte, schon jetzt sprechen. Hält zugleich das Modell
+        im Speicher, das der Server sonst auslagert."""
+        if self._model is None:
+            return
+        for text in texts:
+            for part in split_lead(speakable(text)):
+                if part:
+                    await self._speak(part)
+
+    # --- Vorbereitete Sätze (voice/prepare.py) ---
+
+    def _file(self, voice: str, text: str) -> Path:
+        name = hashlib.sha256(f"{MODEL_NAME}|{STEPS}|{voice}|{text}".encode()).hexdigest()[:32]
+        return self._models_dir / "supertonic" / "ready" / f"{name}.pcm"
+
+    async def prepare(self, text: str) -> bool:
+        """Einen festen Satz schon jetzt sprechen und auf der Platte ablegen. True, wenn dafür
+        gerechnet wurde. Nur für Sätze ohne persönlichen Inhalt."""
+        if self._model is None:
+            return False
+        voice, made = self._voice(), False
+        for part in split_lead(speakable(text)):
+            target = self._file(voice, part)
+            if not part or await asyncio.to_thread(target.exists):
+                continue
+            loop = asyncio.get_running_loop()
+            pcm = await loop.run_in_executor(self._pool, self._render, part, voice)
+            if pcm:
+                await asyncio.to_thread(_store, target, pcm)
+                made = True
+        return made
+
+    async def tidy(self, texts: Iterable[str]) -> None:
+        """Aufnahmen löschen, die zu keinem der Sätze mehr gehören (Gerät umbenannt, andere
+        Stimme)."""
+        voice = self._voice()
+        keep = {self._file(voice, p) for t in texts for p in split_lead(speakable(t))}
+        await asyncio.to_thread(_drop_others, self._file(voice, "").parent, keep)
+
+    async def _speak(self, text: str) -> bytes:
+        voice = self._voice()
+        key = (voice, text)
+        if key in self._cache:
+            self._cache.move_to_end(key)
+            return self._cache[key]
+        if len(text) <= CACHE_TEXT and (ready := await asyncio.to_thread(_read, self._file(*key))):
+            return ready
+        try:
+            loop = asyncio.get_running_loop()
+            pcm = await loop.run_in_executor(self._pool, self._render, text, voice)
+        except Exception:
+            log.exception("Supertonic ist ausgefallen, Piper spricht diesen Satz")
+            return b""
+        if pcm and len(text) <= CACHE_TEXT and key not in self._cache:
+            self._cache[key] = pcm
+            self._cached += len(pcm)
+            while self._cached > CACHE_BYTES:
+                self._cached -= len(self._cache.popitem(last=False)[1])
+        return pcm
+
+    def close(self) -> None:
+        self._pool.shutdown(wait=False, cancel_futures=True)
+        self._fallback.close()

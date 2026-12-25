@@ -1,6 +1,7 @@
 """Spracherkennung mit faster-whisper (CTranslate2, int8, CPU)."""
 
 import asyncio
+import gc
 import logging
 import os
 import re
@@ -19,6 +20,26 @@ _HALLUCINATIONS = re.compile(
     r"|copyright|amara\.org)",
     re.IGNORECASE,
 )
+
+
+WINDOW_S = 10  # gemessen: dreimal so schnell wie 30 s, gleich genau (docs/voice.md)
+MARGIN_S = 0.5
+
+
+def _short_window_model() -> Any:
+    from faster_whisper import WhisperModel
+
+    class ShortWindowModel(WhisperModel):
+        """Whisper rechnet sonst immer über 30 Sekunden, auch bei "Licht aus"."""
+
+        speech_s = 30.0
+
+        def encode(self, features: Any) -> Any:
+            if self.speech_s <= WINDOW_S - MARGIN_S:
+                features = features[..., : WINDOW_S * 100]
+            return super().encode(features)
+
+    return ShortWindowModel
 
 
 def lower_priority(nice: int) -> None:
@@ -53,9 +74,7 @@ class WhisperStt:
         return self._model_name
 
     def _load(self) -> None:
-        from faster_whisper import WhisperModel
-
-        self._model = WhisperModel(
+        self._model = _short_window_model()(
             self._model_name,
             device="cpu",
             compute_type=self._compute,
@@ -69,6 +88,7 @@ class WhisperStt:
         await asyncio.get_running_loop().run_in_executor(self._pool, self._load)
 
     def _transcribe(self, pcm: bytes, prompt: str) -> str:
+        self._model.speech_s = len(pcm) / 2 / SAMPLE_RATE
         segments, _ = self._model.transcribe(
             pcm16_to_float32(pcm),
             language=self._language,
@@ -76,18 +96,26 @@ class WhisperStt:
             vad_filter=False,  # die Segmentierung hat schon Silero erledigt
             condition_on_previous_text=False,
             initial_prompt=prompt or None,
+            without_timestamps=True,
             temperature=0.0,
             no_speech_threshold=0.6,
         )
         text = " ".join(seg.text.strip() for seg in segments).strip()
         return "" if _HALLUCINATIONS.match(text) else text
 
-    async def transcribe(self, pcm: bytes, prompt: str = "") -> str:
+    async def transcribe(self, pcm: bytes, prompt: str = "", rate: object = None) -> str:
         if self._model is None:
             raise RuntimeError("Das Erkennungsmodell ist noch nicht geladen")
         return await asyncio.get_running_loop().run_in_executor(
             self._pool, self._transcribe, pcm, prompt
         )
+
+    async def unload(self) -> None:
+        def drop() -> None:
+            self._model = None
+            gc.collect()
+
+        await asyncio.get_running_loop().run_in_executor(self._pool, drop)
 
     def close(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)

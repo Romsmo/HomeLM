@@ -1,6 +1,6 @@
 # Lernen aus Wiederholungen (Kurzbefehle ohne Sprachmodell)
 
-Cat hat **keine vorgefertigten Befehlssätze** mehr (früher: Fast-Path mit Synonymliste). Stattdessen gilt:
+Eindeutige Befehle und Fragen zu Geräten beantwortet inzwischen die Quick-Response sofort (`docs/quick.md`). Für alles, was sie nicht vollständig versteht, gilt:
 
 1. Jede Anfrage löst zuerst das lokale Modell (bei Bedarf Claude) mit seinen Geräte-Werkzeugen. Das dauert je nach Anfrage 5 bis 60 Sekunden.
 2. Cat beobachtet, **was dabei passiert ist**: Welche Geräte-Werkzeuge hat das Modell aufgerufen (`set_state`, `get_state`), mit welchem Ergebnis?

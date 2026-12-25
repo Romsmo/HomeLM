@@ -319,7 +319,7 @@ async def test_notes_of_the_speaker_come_first_in_the_context(tmp_path: Path) ->
 
 async def test_forgetting_a_person_deletes_their_notes(tmp_path: Path) -> None:
     state = people_state(tmp_path)
-    await handle_user_text(state, "Hallo")
+    await handle_user_text(state, "Hallo, wie geht es dir?")
     await handle_user_text(state, "Roman")
     state.memory.remember("Kaffee", "Roman trinkt Kaffee.", "vorlieben", ["auto", "Roman"])
     state.memory.remember("Tee", "Der Haushalt mag Tee.", "vorlieben", ["auto"])

@@ -120,6 +120,27 @@ _NOT_A_COMMAND = frozenset(
 )
 
 
+# "Brich das ab", "Stopp", "Halt an", "Lass das": etwas Laufendes beenden oder eine Frage abwehren.
+ABORT_WORDS = frozenset(
+    "stopp stop stoppe stoppen halt halte anhalten abbrechen abbruch brich brech breche hoer auf "
+    "an lass lasse sein bleiben gut vergiss damit".split()
+)
+_ABORT = re.compile(
+    r"^(?:(?:nein|ne|nee|ach|oh|aeh|moment|warte|cat|bitte|halt|stopp?|sofort) )*(?:"
+    r"(?:brich|brech|breche|brichst) (?:\w+ ){0,4}ab|(?:\w+ ){0,3}(?:abbrechen|abbruch)|"
+    r"(?:stopp?|stoppe|stoppen|halt|anhalten)(?: (?:das|es|sie|ihn|mal|sofort|an))*|"
+    r"(?:stopp?|stoppe|halte?) (?:\w+ ){1,4}?(?:an|stopp?)|(?:stopp?|stoppe) (?:\w+ ?){1,4}|"
+    r"halte? (?:es|das|sie|ihn) (?:mal )?an|hoer (?:sofort )?auf(?: damit)?|"
+    r"lass(?:e)? (?:das|es|mal|gut sein)(?: (?:sein|bleiben|gut sein))?|vergiss es(?: wieder)?"
+    r")(?: (?:bitte|jetzt|sofort|wieder|nochmal|cat))*$"
+)
+
+
+def is_abort(text: str) -> bool:
+    """Will der Nutzer abbrechen? "Mach halt das Licht an" zählt nicht."""
+    return bool(_ABORT.match(" ".join(tokenize(text))))
+
+
 def has_control_cue(text: str) -> bool:
     """Klingt der Text nach einem Schaltbefehl (an, aus, auf, zu, hoch, runter, Prozent, Zahl)?"""
     tokens = tokenize(text)
@@ -188,6 +209,35 @@ def intent_kind(text: str) -> Intent:
     return "act"
 
 
+# Markisen: ausfahren = schließen = runter, einfahren = öffnen = hoch (Nutzer, 2026-12-24).
+_AWNING_WORDS = tuple(
+    (re.compile(a, re.IGNORECASE), b)
+    for a, b in (
+        (r"\b(?:aus|raus|heraus)(?:zu)?fahren\b", "schließen"),
+        (r"\b(?:ein|rein|herein)(?:zu)?fahren\b", "öffnen"),
+        (r"\b(?:aus|raus)gefahren\b|\bdraußen\b", "zu"),
+        (r"\b(?:ein|rein)gefahren\b|\bdrin(?:nen)?\b", "offen"),
+        (r"(?<=\s)(?:aus|raus|heraus)(?=[\s.!?]*$|\s+(?:und|bitte)\b)", "zu"),
+        (r"(?<=\s)(?:ein|rein|herein)(?=[\s.!?]*$|\s+(?:und|bitte)\b)", "auf"),
+    )
+)
+_ABOUT_AWNINGS = re.compile(r"^(?:kann man|soll|sollte|darf|warum|wieso|wann|wie|was|wo)\b", re.I)
+
+
+def awning_terms(text: str) -> str:
+    """ "Fahr die Markisen aus" -> "Fahr die Markisen zu", damit alle Stufen dasselbe verstehen.
+    Nur kurze Befehle und Zustandsfragen, die allein von Markisen handeln."""
+    words = tokenize(text)
+    if len(words) > 10 or not any("marki" in w for w in words) or _ABOUT_AWNINGS.match(text):
+        return text
+    if any(w in _OTHER_THINGS or "licht" in w or "lampe" in w for w in words):
+        return text  # "Markisen hoch und Licht aus": Das "aus" gehört zum Licht
+    for pattern, new in _AWNING_WORDS:
+        text = pattern.sub(new, text)
+    return text
+
+
+_OTHER_THINGS = frozenset("musik radio heizung steckdose fernseher timer wecker".split())
 _OPEN_PREFIXES = ("oeffn", "hochfahr", "aufmach", "rauf", "hoch")
 _CLOSE_PREFIXES = ("schliess", "runterfahr", "zumach", "runter", "herunter")
 

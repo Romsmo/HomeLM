@@ -19,6 +19,9 @@ export type ItemId =
   | "devices"
   | "files"
   | "learned"
+  | "timers"
+  | "lists"
+  | "music"
   | "core"
   | "caption"
   | "stage";
@@ -33,6 +36,9 @@ export const ITEM_META: Record<ItemId, { label: string; hideable: boolean; fixed
   devices: { label: "Geräte", hideable: true },
   files: { label: "Dateien", hideable: true },
   learned: { label: "Gelernt", hideable: true },
+  timers: { label: "Timer und Wecker", hideable: true },
+  lists: { label: "Listen", hideable: true },
+  music: { label: "Musik", hideable: true },
   core: { label: "Cat", hideable: false, fixed: true },
   caption: { label: "Sprache", hideable: false, fixed: true },
   stage: { label: "Stage", hideable: false },
@@ -49,6 +55,9 @@ export const DEFAULT_RECTS: Record<ItemId, Rect> = {
   core: { x: 0.26, y: 0.03, w: 0.48, h: 0.75 },
   caption: { x: 0.26, y: 0.8, w: 0.48, h: 0.18 },
   clock: { x: 0.64, y: 0.03, w: 0.11, h: 0.18 },
+  timers: { x: 0.22, y: 0.02, w: 0.15, h: 0.3 },
+  lists: { x: 0.22, y: 0.56, w: 0.15, h: 0.3 },
+  music: { x: 0.63, y: 0.56, w: 0.15, h: 0.4 },
   weather: { x: 0.79, y: 0.02, w: 0.2, h: 0.4 },
   devices: { x: 0.79, y: 0.44, w: 0.2, h: 0.3 },
   files: { x: 0.79, y: 0.76, w: 0.2, h: 0.22 },
@@ -107,7 +116,7 @@ export function defaultLayout(): LayoutState {
   return {
     rects: { ...DEFAULT_RECTS },
     // Cat unten, die Stage über allem, Widgets dazwischen.
-    order: ["core", "caption", "date", "clock", "system", "uptime", "weather", "devices", "files", "learned", "stage"],
+    order: ["core", "caption", "date", "clock", "system", "uptime", "weather", "devices", "files", "learned", "timers", "lists", "music", "stage"],
     hidden: [],
   };
 }

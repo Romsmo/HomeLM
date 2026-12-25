@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import replace
 
 from cat.agent.loop import Agent, to_llm_messages
@@ -26,7 +26,7 @@ from cat.claude.supervisor import Supervisor
 from cat.devices.service import DeviceService
 from cat.devices.tools import build_device_tools
 from cat.files import Inbox, build_file_tools
-from cat.llm.base import LLMError, LLMProvider
+from cat.llm.base import LLMError, LLMProvider, TextDelta
 from cat.llm.fallback import FallbackProvider
 from cat.llm.litellm_provider import LiteLLMProvider
 from cat.llm.ollama import OllamaProvider
@@ -54,6 +54,7 @@ class AgentResponder:
         messages = to_llm_messages([(m.role, m.text) for m in history])
         ctx = ToolContext(emit=self._state.emit, stage=self._state.stage)
         question = next((m.text for m in reversed(history) if m.role == "user"), "")
+        ctx.user_text, ctx.room = question, room or ""
         previous = self._state.devices.last_device
         ctx.device_related = self._state.devices.mentions_device(question)
         context = [(m.role, m.text) for m in history[:-1]][-4:]
@@ -144,8 +145,16 @@ def build_responder(
         inbox=state.inbox,
     )
     if settings.local_model:
-        return _build_routed(state, registry, provider, claude or build_claude(state))
+        provider = provider or build_local_provider(state)
+        claude = claude or build_claude(state)
+        routed = _build_routed(state, registry, provider, claude)
+        state.skills.attach(_text_generator(state, provider, routed), claude)
+        state.coach.claude = state.doctor.claude = state.web.search.claude = claude
+        return routed
     provider = provider or _build_provider(state)
+    claude = claude or build_claude(state)
+    state.skills.attach(_text_generator(state, provider, None), claude)
+    state.coach.claude = state.doctor.claude = state.web.search.claude = claude
     agent = Agent(
         provider=provider,
         registry=registry,
@@ -156,10 +165,30 @@ def build_responder(
     return AgentResponder(state, agent)
 
 
+def _text_generator(
+    state: AppState, provider: LLMProvider, routed: RoutedResponder | None
+) -> Callable[[str, str], Awaitable[str]]:
+    """Text vom Modell ohne Werkzeuge und ohne Gespräch (zum Bauen und Ausführen von Skills)."""
+
+    async def generate(system: str, user: str) -> str:
+        parts: list[str] = []
+        try:
+            async for event in provider.stream(system, [{"role": "user", "content": user}], []):
+                if isinstance(event, TextDelta):
+                    parts.append(event.text)
+        finally:
+            # Ollama behält nur einen Prompt-Anfang: Cats eigenen gleich wieder vorwärmen.
+            if routed is not None:
+                state.spawn(routed.warm(idle_s=0))
+        return "".join(parts)
+
+    return generate
+
+
 def _build_routed(
     state: AppState,
     registry: ToolRegistry,
-    provider: LLMProvider | None,
+    provider: LLMProvider,
     claude: tuple[ClaudeBridge, ClaudeBudget] | None,
 ) -> RoutedResponder:
     settings = state.settings
@@ -170,9 +199,11 @@ def _build_routed(
             replace(ask, description=LOCAL_BRIEFS["ask_claude"], parameters=_strip(ask.parameters))
         )
     agent = Agent(
-        provider=provider or build_local_provider(state),
+        provider=provider,
         registry=local_registry,
-        system_prompt=lambda: build_local_prompt(claude is not None, settings.local_compact),
+        system_prompt=lambda: build_local_prompt(
+            claude is not None, settings.local_compact, settings.local_prompt
+        ),
         # Jeder Schritt kostet auf der CPU Sekunden: lieber früh an Claude übergeben.
         max_steps=min(settings.agent_max_steps, 4),
         audit=state.audit,

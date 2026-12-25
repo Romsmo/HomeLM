@@ -1,6 +1,8 @@
 """Befehle je Gerätetyp: prüfen und in eine kanonische Form bringen."""
 
+from cat.devices.colors import PREFIX, color_name, shown
 from cat.devices.models import DeviceSpec, DeviceType
+from cat.intents.text import fold
 
 
 class DeviceError(Exception):
@@ -62,6 +64,10 @@ def normalize_command(spec: DeviceSpec, raw: str) -> str:
         text = _ALIASES.get(text, text)
     if text in _WORDS[spec.type]:
         return text
+    if color := color_name(fold(text.removeprefix(PREFIX))):
+        if not spec.color:
+            raise DeviceError(f"'{spec.name}' kann keine Farben.")
+        return f"{PREFIX}{color}"
     if spec.type in _NUMERIC:
         try:
             number = float(text.rstrip("%"))
@@ -95,6 +101,8 @@ def describe_command(spec: DeviceSpec, command: str) -> str:
     }
     if command in labels:
         return f"'{spec.name}' {labels[command]}"
+    if command.startswith(PREFIX):
+        return f"'{spec.name}' auf {shown(command)} stellen"
     unit = "°C" if spec.type == "thermostat" else "%"
     return f"'{spec.name}' auf {command} {unit} stellen"
 

@@ -8,6 +8,8 @@ Bei Widersprüchen gilt diese Datei vor `cat-plan.md` und `phase-prompts.md`. Ab
 - **Deployment** nach `/srv/homelm` als eigener Compose-Stack, nicht in die bestehenden Stacks hinein (siehe unten).
 - **Lokal zuerst** (ausdrückliche Anweisung des Nutzers, 2026-10-17): Das lokale Modell (Ollama, `qwen3:4b-instruct-2507-q4_K_M`) ist Priorität 1 und beantwortet alles, was es kann. **Claude wird nur für das gefragt, was das lokale Modell nicht kann**, und zwar über das Claude-Abo des Nutzers (Claude Code CLI in einem eigenen Container, kein bezahlter API-Schlüssel). Details und Grenzen: `docs/claude.md`. Der frühere Plan (Cloud-API primär, Ollama als Fallback) gilt nur noch, wenn `CAT_LOCAL_MODEL` leer ist.
 
+- **Drei Stufen** (Anweisung des Nutzers, 2026-12-24): zuerst feste Befehle ohne Modell (Aufbau `docs/reflex.md`, eigene Sätze `docs/quick.md`, Umfang mindestens wie Alexa: `docs/befehle.md`), dann das lokale Modell, dann Claude. Alle Stufen teilen einen Chat und kennen den Verlauf. Die Aktion läuft sofort, das Modell schreibt nur im Leerlauf weitere Formulierungen und darf dabei die Aussage nicht ändern.
+
 ## 1. Arbeitsmodus: autonom, mit gezielten Rückfragen
 
 Du führst die Phasen 0 bis 9 selbstständig nacheinander durch. Du fragst nicht bei Routine, aber du fragst (gebündelt, mit dem Fragetool, mit Empfehlung als erste Option), wenn:
@@ -52,7 +54,7 @@ Diese Dinge gehören dem Nutzer und anderen Projekten. Du berührst sie nicht, a
 - Firewall, nftables (`ohtunnel` und alle anderen Tabellen), `wlan0`, Netzwerkkonfiguration, SSH-Konfiguration, sudoers, Benutzer und Gruppen.
 - Löschbefehle auf dem Server: `rm -rf`, `docker system prune`, `docker volume rm/prune`, `docker compose down -v`, `docker rm` fremder Container, `git push --force`, `git reset --hard` auf nicht eigenem Stand.
 - Neustart des Servers, Neustart fremder Container, Paketupdates des Systems (`apt upgrade`).
-- Alles, was Daten aus dem Haus an neue Ziele sendet (neue Cloud-Dienste, Telemetrie). Ausnahme mit ausdrücklicher Freigabe des Nutzers: Fragen an Claude über das Abo (Chatverlauf der Frage und Gedächtnis-Notizen, lesend), begrenzt durch Tageslimit und Audit-Log, siehe `docs/claude.md`.
+- Alles, was Daten aus dem Haus an neue Ziele sendet (neue Cloud-Dienste, Telemetrie). Ausnahme mit ausdrücklicher Freigabe des Nutzers: Fragen an Claude über das Abo (Chatverlauf der Frage und Gedächtnis-Notizen, lesend), begrenzt durch Tageslimit und Audit-Log, siehe `docs/claude.md`, und die in `docs/web.md` genannten Dienste.
 
 **Erlaubt ohne Rückfrage:**
 
@@ -88,7 +90,7 @@ Auf dem Server laufen Postgres/PostGIS mit Millionen Datensätzen, Nextcloud, Ma
 
 - Backend: Python 3.12, FastAPI, asyncio, Pydantic v2, `uv`, `pytest`, `ruff`.
 - Frontend: Vite, React, TypeScript (strict), Tailwind, `vitest`.
-- Voice: faster-whisper (STT), Piper (TTS), Silero VAD, openWakeWord (Satellit).
+- Voice: faster-whisper (STT), Supertonic und als Ersatz Piper (TTS), Silero VAD, openWakeWord (Satellit).
 - LLM: eigene Schnittstelle in `backend/src/cat/llm/` mit `OllamaProvider` (lokal, native API) und `LiteLLMProvider` (alter Cloud-Modus); Claude über `backend/src/cat/claude/` und den Container `claude-bridge/`.
 - Daten: SQLite und Markdown in `data/` (gitignored, auf dem Server in `/srv/homelm/data`).
 - Deployment: Docker Compose in `/srv/homelm`.
@@ -96,7 +98,7 @@ Auf dem Server laufen Postgres/PostGIS mit Millionen Datensätzen, Nextcloud, Ma
 ## 7. Struktur
 
 ```
-backend/src/cat/{main.py, config.py, ws/, llm/, agent/, intents/, plugins/, voice/, memory/, stage/}
+backend/src/cat/{main.py, config.py, ws/, llm/, agent/, intents/, reflex/, quick/, web/, plugins/, voice/, memory/, stage/}
 backend/tests/
 frontend/
 satellite/
@@ -114,8 +116,15 @@ docs/            # cat-plan.md, phase-prompts.md, PROGRESS.md, server-inventory.
 
 ## 9. Sicherheitsregeln für Cat selbst (verbindlich)
 
+- **Verwaltung** (`docs/admin.md`): Änderungen aus der Oberfläche liegen in `data/config/overrides.json` und `settings.json` (gilt vor `.env`). Sie dürfen Cat nur vorsichtiger machen, Lockern der Gerätesteuerung verlangt das Passwort, Geheimnisse und Netzwerk bleiben in der `.env`.
+- **Fehlerhilfe** (`docs/doctor.md`): Claude liest nur und schlägt vor. Neue Reparaturen kommen in `doctor/fixes.py`, laufen erst nach "Übernehmen", schalten keine Geräte und lockern nichts. Alles, was Claude liest, geht durch `doctor/redact.py` (außer Cats Quelltext).
 - **Keine Secrets im Code oder Repo.** Nur `.env` (gitignored) plus `.env.example` ohne echte Werte. Secrets nie loggen.
 - **Gerätesteuerung** nur über Allowlist. Risikostufen `low`, `medium`, `high`. Bei `high` (Türen, Schlösser, Garage) ist eine ausdrückliche Bestätigung Pflicht (UI oder Sprache), **im Backend erzwungen**, nicht nur im Prompt.
+- **Alltagsfunktionen** (`docs/assistant.md`, Paket `assistant/`): Timer, Wecker, Listen, Durchsagen, Uhrzeit und Ähnliches laufen fest vor dem Modell, weil Zeiten exakt sein müssen. Im Zweifel gibt `intercept` None zurück. Aus einem Gespräch heraus nie auf eine Durchsage warten (die Sprachausgabe ist belegt), immer `state.announce(text, raum)`.
+- **Internet** (`docs/web.md`, Paket `web/`, Auftrag vom 2026-12-25): Standort, Lexikon, Websuche, Bundesliga, Pollen, nur mit `CAT_WEB=true`. Kommt in Stufe 1 zuletzt. Websuche nie zusammen mit Gedächtnis, Chatverlauf oder Werkzeugen (präparierte Webseiten). Der Wohnort geht nur mit, wenn die Frage davon abhängt, und steht nie im Repo.
+- **Musik** (`docs/music.md`): Der Musik-Player in `music-player/` ist eine eigene Anwendung und muss ohne Cat laufen. Cat steuert ihn nur über dessen Schnittstelle und hält keine eigenen Einstellungen dazu. Apple-ID, Passwort und Code gibt nur der Nutzer selbst auf der Seite des Players ein, Eingaben dort nie loggen.
+- **Skills** (`docs/skills.md`): Abläufe nur aus festen Schritten, gespeichert erst nach dem Ja des Nutzers auf den vorgelesenen Ablauf. Auslöser dürfen nie Geräte mit `high` schalten.
+- **Python-Skripte** (`docs/scripts.md`) laufen nur in der Sandbox und haben keine Rechte: Übergabewerte hinein, Ergebnis heraus. Vorschläge von Claude speichert erst der Nutzer.
 - **Audit-Log** für jeden Tool-Aufruf (Zeit, Tool, Parameter, Ergebnis).
 - **Stimm-Fingerabdrücke sind biometrisch** (`docs/people.md`): nur lokal in `data/people.json`, nur nach ausdrücklichem Ja, jederzeit löschbar, nie in Notizen, Logs oder an Claude, und **nie zur Freigabe** von etwas (Bestätigungen für `high` gelten für jeden gleich).
 - **Unadressierte Sprache** (ohne Aktivierungsphrase, `docs/voice.md`) wird nach der Texterkennung verworfen: kein Modell, kein Speichern, keine Stimmerkennung.
@@ -127,7 +136,7 @@ docs/            # cat-plan.md, phase-prompts.md, PROGRESS.md, server-inventory.
 
 - Jedes Plugin liegt in `backend/src/cat/plugins/<name>/` und implementiert `plugins/base.py` (`start`, `stop`, `tools`, `widgets`, `intents`). Tools haben ein JSON-Schema, eine kurze deutsche Beschreibung und eine Risikostufe. openHAB und Home Assistant liefern Geräte im gemeinsamen Format (Name, Raum, Typ, Zustand, Risikostufe).
 - Satellit sendet 16 kHz, 16 Bit, mono PCM per WebSocket, der Server antwortet mit TTS-Chunks. Sprachantworten: 1-2 Sätze, kein Markdown.
-- Gelernte Kurzbefehle (`docs/learning.md`) laufen vor dem LLM und müssen ohne Internet funktionieren. Es gibt keine vorgefertigten Befehlssätze: Cat lernt aus wiederholten Anfragen (Anweisung des Nutzers, 2026-10-17).
+- Gelernte Kurzbefehle (`docs/learning.md`) laufen vor dem LLM und müssen ohne Internet funktionieren. Davor steht die Quick-Response (`docs/quick.md`, Anweisung vom 2026-12-24, ersetzt "keine vorgefertigten Befehlssätze" vom 2026-10-17). Neue feste Befehle zuerst in `reflex/catalogue.yaml` eintragen (Prüfliste der Tests), dann `scripts/command_docs.py` ausführen. Im Zweifel gibt sie None zurück, Türen, Schlösser und Garagen schaltet ihr Geräte-Erkenner nie.
 
 ## 11. Stil
 

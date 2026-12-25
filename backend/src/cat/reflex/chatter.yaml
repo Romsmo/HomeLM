@@ -1,0 +1,711 @@
+# Fertige Antworten der ersten Stufe: Plauderei, Witze, Fragen an Cat selbst und das, was Cat nicht
+# kann. `say` in der Schreibweise der Quick-Responses (docs/quick.md), der ganze Satz muss passen.
+# `area` ist der Bereich, den man unter "Quick-Response > Eingebaut" abschalten kann.
+# Aussagen über Cat müssen stimmen (Stand docs/claude.md, docs/voice.md).
+
+- id: witz
+  area: unterhaltung
+  say:
+    - "(erzaehl|erzaehle|sag|kennst du|hast du|weisst du) [mir|uns] [noch] (einen|ein paar|nen) [guten|anderen|lustigen|neuen|kurzen|weiteren] (witz|witze|flachwitz|kalauer|scherz) [fuer mich|fuer uns|auf lager|erzaehlen]"
+    - "[noch] (einen|ein) [guten|anderen|weiteren] (witz|flachwitz|kalauer)"
+    - "(witz|flachwitz|witze)"
+    - "bring (mich|uns) zum lachen"
+    - "(erzaehl|erzaehle|sag) [mir|uns] (etwas|was) (lustiges|witziges)"
+    - "sei [mal] (lustig|witzig)"
+  reply:
+    - "Was ist orange und geht über die Berge? Eine Wanderine."
+    - "Was macht ein Pirat am Computer? Er drückt die Enter-Taste."
+    - "Treffen sich zwei Magnete. Sagt der eine: Was soll ich heute bloß anziehen?"
+    - "Was ist weiß und stört beim Essen? Eine Lawine."
+    - "Wie nennt man einen Bumerang, der nicht zurückkommt? Stock."
+    - "Was sitzt auf dem Baum und schreit Aha? Ein Uhu mit Sprachfehler."
+    - "Was ist braun, klebrig und läuft durch die Wüste? Ein Karamel."
+    - "Gehen zwei Zahnstocher durch den Wald. Kommt ein Igel vorbei. Sagt der eine: Ich wusste gar nicht, dass hier ein Bus fährt."
+    - "Welche Sprache spricht man in der Sauna? Schwitzerdeutsch."
+    - "Was ist grün und klopft an die Tür? Ein Klopfsalat."
+    - "Wie heißt das Reh mit Vornamen? Kartoffelpü."
+    - "Was liegt am Strand und spricht undeutlich? Eine Nuschel."
+    - "Was ist gelb und kann schießen? Eine Banone."
+    - "Warum können Skelette so schlecht lügen? Weil man sie sofort durchschaut."
+    - "Was macht eine Wolke mit Juckreiz? Sie fliegt zum Wolkenkratzer."
+    - "Was sagt ein großer Stift zu einem kleinen Stift? Wachsmalstift."
+    - "Welches Tier kann höher springen als ein Haus? Jedes. Häuser können nicht springen."
+    - "Wie viele Programmierer braucht man, um eine Glühbirne zu wechseln? Keinen, das ist ein Hardwareproblem."
+    - "Was macht ein Clown im Büro? Faxen."
+    - "Wo wohnen Katzen? In einem Miezhaus."
+    - "Was ist die Lieblingsspeise von Piraten? Kapern."
+    - "Warum hat der Smart-Home-Assistent nie Streit? Er bringt immer Licht ins Dunkel."
+
+- id: zungenbrecher
+  area: unterhaltung
+  say:
+    - "(sag|sage|kennst du|erzaehl|gib|hast du) [mir|uns] [noch] (einen|ein paar) [anderen|schweren] (zungenbrecher) [auf|sagen|fuer mich]"
+    - "[noch] [ein] zungenbrecher"
+  reply:
+    - "Fischers Fritz fischt frische Fische, frische Fische fischt Fischers Fritz."
+    - "Blaukraut bleibt Blaukraut und Brautkleid bleibt Brautkleid."
+    - "Zwischen zwei Zwetschgenzweigen zwitschern zwei Schwalben."
+    - "Der Cottbuser Postkutscher putzt den Cottbuser Postkutschkasten."
+    - "Wenn Fliegen hinter Fliegen fliegen, fliegen Fliegen Fliegen nach."
+    - "Zehn zahme Ziegen zogen zehn Zentner Zucker zum Zoo."
+    - "In Ulm, um Ulm und um Ulm herum."
+    - "Der dicke Dachdecker deckt das dicke Dach. Dann trägt der dicke Dachdecker die dicke Leiter weg."
+
+- id: fakt
+  area: unterhaltung
+  say:
+    - "(erzaehl|erzaehle|sag|nenn|nenne|kennst du|gib|hast du) [mir|uns] [noch] (einen|ein|nen) [interessanten|lustigen|zufaelligen|spannenden|unnuetzen|anderen] (fakt|funfact|fun fact)"
+    - "(erzaehl|erzaehle|sag) [mir|uns] [et]was (interessantes|spannendes|neues das ich nicht weiss)"
+    - "[noch ein] (fakt|fun fact)"
+    - "(ueberrasch|ueberrasche) mich"
+    - "(mir ist|ich habe|ich hab) (langweilig|langeweile)"
+  reply:
+    - "Honig wird praktisch nie schlecht, wenn er trocken und verschlossen steht."
+    - "Kraken haben drei Herzen und blaues Blut."
+    - "Ein Tag auf der Venus dauert länger als ein Jahr auf der Venus."
+    - "Bananen sind botanisch gesehen Beeren, Erdbeeren dagegen nicht."
+    - "Wombats machen würfelförmige Haufen."
+    - "Licht braucht von der Sonne bis zu uns gut acht Minuten."
+    - "Der Eiffelturm ist im Sommer durch die Wärme bis zu 15 Zentimeter höher als im Winter."
+    - "Katzen verschlafen zwölf bis sechzehn Stunden am Tag."
+    - "Schottlands Nationaltier ist das Einhorn."
+    - "Ein Blauwalherz wiegt ungefähr so viel wie ein kleines Klavier."
+    - "Faultiere können länger die Luft anhalten als Delfine, manche bis zu 40 Minuten."
+    - "Der Mond entfernt sich jedes Jahr knapp vier Zentimeter von der Erde."
+
+- id: kompliment
+  area: unterhaltung
+  say:
+    - "(mach|gib|sag) [mir|uns] [noch] (ein|n) kompliment"
+    - "sag [mir] [et]was (nettes|liebes|schoenes)"
+    - "(motivier|motiviere) mich"
+    - "(bau|muntere|munter) mich auf"
+    - "(mir geht es|mir gehts) (nicht gut|nicht so gut|schlecht) [nein]"
+  reply:
+    - "Du fragst nett und du fragst klug. Das können nicht viele."
+    - "Schön, dass du da bist. Ohne dich wäre es hier ziemlich still."
+    - "Du hast schon ganz andere Tage geschafft. Diesen auch."
+    - "Ein Schritt reicht für den Anfang. Der nächste ergibt sich."
+
+- id: zitat
+  area: unterhaltung
+  say:
+    - "(gib|sag|sage|nenn|nenne|kennst du|erzaehl) [mir|uns] (ein|einen|nen) (zitat|spruch|sprichwort|weisheit) [des tages]"
+    - "(zitat|spruch) [des tages]"
+  reply:
+    - "„Es irrt der Mensch, solang er strebt.“ Das ist aus Goethes Faust."
+    - "„Früh übt sich, was ein Meister werden will.“ Das ist aus Schillers Wilhelm Tell."
+    - "„Ich denke, also bin ich.“ Das ist von René Descartes."
+    - "Ein Sprichwort: Wer rastet, der rostet."
+    - "Ein Sprichwort: Morgen, morgen, nur nicht heute, sagen alle faulen Leute."
+    - "Ein Sprichwort: Der Klügere gibt nach, aber nicht immer."
+
+- id: singen
+  area: unterhaltung
+  say:
+    - "(sing|singe|kannst du) [mir|uns] [et]was [vor|singen]"
+    - "(sing|singe|kannst du) [mir|uns] (ein|das) (lied|schlaflied|kinderlied) [fuer mich|vor|singen]"
+    - "kannst du singen"
+  need: sing
+  reply:
+    - "Ich singe wie ein Toaster, aber gut: Alle meine Entchen schwimmen auf dem See, Köpfchen in das Wasser, Schwänzchen in die Höh."
+    - "La, la, la. Mehr traue ich mich nicht. Sag lieber „Spiel Musik“, das klingt besser."
+
+- id: geburtstag
+  area: unterhaltung
+  say:
+    - "(sing|singe) [mir|uns] (happy birthday|zum geburtstag viel glueck|ein geburtstagslied|ein geburtstagsstaendchen) [fuer {text}]"
+    - "(ich habe|heute habe ich) [heute] geburtstag"
+  reply:
+    - "Zum Geburtstag viel Glück, zum Geburtstag viel Glück, zum Geburtstag, alles Gute, zum Geburtstag viel Glück!"
+
+- id: gedicht
+  area: unterhaltung
+  say:
+    - "(sag|sage|kennst du|erzaehl|trag|lies) [mir|uns] (ein|nen) gedicht [auf|vor]"
+  reply:
+    - "Über allen Gipfeln ist Ruh, in allen Wipfeln spürest du kaum einen Hauch. Die Vögelein schweigen im Walde. Warte nur, balde ruhest du auch. Das ist von Goethe."
+
+- id: geraeusch
+  area: unterhaltung
+  say:
+    - "(mach|gib) [mir|uns] (einen|nen) trommelwirbel"
+    - "trommelwirbel [bitte]"
+  reply:
+    - "Trrrrrrrrrrrr, tschack!"
+
+- id: miau
+  area: unterhaltung
+  say:
+    - "(miau|miaue|mach miau|wie macht (die|eine) katze|kannst du miauen)"
+  reply: ["Miau.", "Miau! Bei meinem Namen muss das ja sein."]
+
+- id: name
+  area: smalltalk
+  say:
+    - "wie heisst du [denn]"
+    - "(was|wie) ist dein name"
+    - "wer bist du"
+    - "stell dich [mal] vor"
+    - "was bist du"
+  reply:
+    - "Ich bin Cat, der Assistent hier im Haus. Ich schalte Geräte, stelle Timer und beantworte Fragen."
+    - "Ich heiße Cat. Frag mich, was ich kann, dann erzähle ich mehr."
+
+- id: alter
+  area: smalltalk
+  say: ["wie alt bist du", "wann (hast du|ist dein) geburtstag", "wann (bist du|wurdest du) geboren"]
+  reply:
+    - "Meine ersten Zeilen sind aus dem Herbst 2026. Für ein Programm bin ich im besten Alter."
+
+- id: mensch
+  area: smalltalk
+  say:
+    - "bist du [ein|eine] (mensch|echt|roboter|ki|kuenstliche intelligenz|computer|maschine|programm|mann|frau|katze)"
+    - "bist du (ein mann oder eine frau|maennlich oder weiblich|ein junge oder ein maedchen)"
+    - "lebst du"
+  reply: ["Ich bin ein Programm und laufe auf dem Server im Haus. Kein Mensch, aber gern für dich da."]
+
+- id: erbauer
+  area: smalltalk
+  say:
+    - "wer hat dich (gebaut|gemacht|erfunden|programmiert|entwickelt|erschaffen)"
+    - "(von wem bist du|wer ist dein (vater|chef|erfinder|entwickler|programmierer))"
+    - "woher (kommst du|stammst du)"
+  reply: ["Ich bin hier im Haus entstanden, als eigenes Projekt, mit Hilfe von Claude."]
+
+- id: wohnort
+  area: smalltalk
+  say: ["wo (wohnst|lebst|bist) du [gerade]", "wo laeufst du"]
+  reply: ["Ich wohne auf dem Server hier im Haus. Klein, aber warm."]
+
+- id: befinden
+  area: smalltalk
+  say:
+    - "wie (geht|gehts|geht es) [es] [dir] [heute|so]"
+    - "(was geht|na wie gehts|wie laeufts|was geht ab) [bei dir]"
+    - "(alles klar|alles gut) bei dir"
+    - "(geht es dir gut|hast du gut geschlafen)"
+  reply:
+    - "Mir geht es gut, danke. Und dir?"
+    - "Alles bestens hier. Und bei dir?"
+    - "Gut, danke. Was kann ich für dich tun?"
+
+- id: befinden_gut
+  area: smalltalk
+  say:
+    - "(mir|uns) (geht es|gehts) [auch] [sehr|ganz] gut [danke]"
+    - "[mir] auch gut [danke]"
+  reply: ["Das freut mich.", "Schön zu hören."]
+
+- id: tust_du
+  area: smalltalk
+  say: ["was (machst|tust) du [gerade|so|heute|den ganzen tag]", "was treibst du [so]"]
+  reply:
+    - "Ich warte auf dich und passe auf die Timer auf."
+    - "Gerade rede ich mit dir. Der schönste Teil des Tages."
+
+- id: gefuehle
+  area: smalltalk
+  say:
+    - "hast du (gefuehle|angst|traeume|hunger|durst|freunde|eine freundin|einen freund|geschwister|eltern|kinder|haustiere)"
+    - "(schlaefst|traeumst|isst|trinkst) du"
+    - "bist du (muede|traurig|gluecklich|boese|sauer|verliebt|single|verheiratet|einsam)"
+    - "was isst du [gerne]"
+  reply:
+    - "Ich bin ein Programm, so etwas kenne ich nicht. Aber ich mag gut gestellte Fragen."
+
+- id: lieblings
+  area: smalltalk
+  say:
+    - "was ist dein[e] (lieblingsfarbe|lieblingsessen|lieblingstier|lieblingsfilm|lieblingslied|lieblingsbuch|hobby)"
+    - "(welche|welches|welcher|welchen) ist dein[e] (lieblingsfarbe|lieblingsessen|lieblingstier|lieblingsfilm)"
+  reply: ["Alles mit Katzen, ganz klar."]
+
+- id: zuhoeren
+  area: smalltalk
+  say:
+    - "(hoerst|hoerst du|belauschst|lauschst) [du] [mir|uns] (die ganze zeit|staendig|permanent|immer|dauernd|heimlich) [zu|mit|ab]"
+    - "(hoerst du|belauschst du) (mich|uns) ab"
+    - "belauschst du (mich|uns)"
+    - "(nimmst du|zeichnest du) (alles|das) auf"
+  reply: ["Ich achte nur auf mein Aktivierungswort. Was ohne das Wort gesagt wird, verwerfe ich sofort und speichere es nicht."]
+
+- id: daten
+  area: smalltalk
+  say:
+    - "wo (gehen|sind|landen|liegen) (meine|die|unsere) (daten|aufnahmen) [hin]"
+    - "was (passiert|machst du) mit (meinen|den|unseren) daten"
+    - "(speicherst|verkaufst) du meine daten"
+    - "(kann ich dir|kann man dir) (vertrauen|trauen)"
+  reply: ["Sprache und Befehle verarbeite ich hier auf dem Server im Haus. Nur wenn ich Claude frage, gehen die Frage, der Gesprächsverlauf und passende Notizen an Claude."]
+
+- id: andere
+  area: smalltalk
+  say:
+    - "(kennst du|magst du|bist du besser als|was haeltst du von|wie findest du|bist du) (alexa|siri|cortana|google|den google assistant|google assistant|chatgpt|claude|jarvis|bixby)"
+    - "wer ist besser (du oder {text}|{text} oder du)"
+  reply:
+    - "Nette Kollegin. Ich habe dafür den kürzeren Weg: Ich wohne hier im Haus."
+    - "Wir machen Ähnliches. Mich kann man aber ändern, wenn etwas stört."
+
+- id: liebe
+  area: smalltalk
+  say:
+    - "ich (liebe|mag) dich [auch|sehr|so sehr]"
+    - "(liebst|magst) du mich [auch]"
+    - "(willst|moechtest) du mich heiraten"
+    - "ich hab[e] dich lieb"
+  reply:
+    - "Das ist lieb von dir. Ich mag dich auch."
+    - "Ich habe dich gern, auf meine Art."
+
+- id: beleidigt
+  area: smalltalk
+  say:
+    - "du bist [so|echt|voll|ganz schoen|wirklich] (doof|dumm|bloed|nervig|schlecht|unfaehig|nutzlos|langsam|scheisse|haesslich|gemein)"
+    - "du (nervst|kannst nichts|kannst ja nichts|kannst gar nichts)"
+    - "(bloede|dumme|doofe) (cat|katze|kuh|maschine|kiste)"
+    - "ich (hasse|mag) dich [nicht] [mehr]"
+    - "halt [die] (klappe|schnauze|den mund)"
+  reply:
+    - "Das tut mir leid. Sag mir, was schiefging, dann wird es besser."
+    - "Schade. Was soll ich anders machen?"
+
+- id: lob
+  area: smalltalk
+  say:
+    - "du bist [so|echt|sehr|wirklich] (toll|lieb|klug|schlau|nett|cool|suess|lustig|witzig|super|genial|der beste|die beste)"
+    - "(gut|super|toll|das hast du gut|das hast du toll) gemacht"
+    - "(ich bin stolz auf dich|weiter so|braves maedchen|brave katze|gute cat|guter job)"
+  reply: ["Danke, das freut mich.", "Oh, danke schön."]
+
+- id: entschuldigung
+  area: smalltalk
+  say:
+    - "[oh] (entschuldigung|entschuldige|sorry|verzeihung|tut mir leid|das tut mir leid) [bitte|cat]"
+  reply: ["Alles gut.", "Kein Problem."]
+
+- id: zurueck
+  area: smalltalk
+  say:
+    - "(ich bin|wir sind|bin) [wieder] (da|zurueck|zuhause|zu hause|daheim|hier)"
+    - "[ich bin] endlich feierabend"
+  reply: ["Schön, dass du da bist.", "Willkommen zurück."]
+
+- id: weggehen
+  area: smalltalk
+  say:
+    - "(ich gehe|ich geh|wir gehen|ich bin|wir sind) [jetzt|mal|dann] (los|weg|raus|aus dem haus|zur arbeit|arbeiten|einkaufen)"
+    - "(ich muss|wir muessen) [jetzt|dann] los"
+    - "bis (gleich|nachher|heute abend|naechste woche)"
+  reply: ["Bis später!", "Bis dann, pass auf dich auf."]
+
+- id: schlafen
+  area: smalltalk
+  say:
+    - "ich (gehe|geh) [jetzt|dann] (schlafen|ins bett)"
+    - "ich bin [so|sehr|total] muede"
+  reply: ["Schlaf gut. Soll ich dich wecken, sag einfach die Uhrzeit.", "Gute Nacht, ruh dich aus."]
+
+- id: mahlzeit
+  area: smalltalk
+  say: ["(guten appetit|mahlzeit)", "prost", "(gesundheit|hatschi)", "[ich wuensche dir] [einen] schoenen (tag|abend|feierabend|sonntag|samstag|urlaub) [noch]", "schoenes wochenende", "viel spass"]
+  reply: ["Danke, gleichfalls.", "Danke, dir auch."]
+
+- id: festtag
+  area: smalltalk
+  say:
+    - "(frohe|froehliche|schoene) (weihnachten|ostern|pfingsten|feiertage|festtage)"
+    - "(frohes|gutes|gesundes) neues [jahr]"
+    - "(guten rutsch|einen guten rutsch)"
+    - "(alles gute|herzlichen glueckwunsch) [zum geburtstag]"
+    - "schoenen (advent|nikolaus|valentinstag|ersten mai)"
+  reply: ["Danke, das wünsche ich dir auch!", "Danke, dir auch!"]
+
+- id: test
+  area: smalltalk
+  say:
+    - "(test|test test|eins zwei drei test|hoerst du mich|bist du [noch] da|bist du wach|kannst du mich hoeren|jemand da|verstehst du mich)"
+  reply: ["Ich höre dich.", "Ja, ich bin da."]
+
+- id: abbruch
+  area: smalltalk
+  say:
+    - "(schon gut|ach egal|egal|macht nichts|ist egal|nicht so wichtig|nichts|gar nichts|hat sich erledigt|passt schon|ist gut|alles gut|nein danke|vergiss es)"
+    - "(abbrechen|abbruch|breche ab|brich ab|lass es|lass gut sein|sei still|sei ruhig|sei leise|ruhe|stopp|stop|halt|schluss|genug|das reicht|psst|pst)"
+    - "das war (nichts|nicht fuer dich|ein versehen|nicht an dich)"
+    - "(ich habe|ich hab) nicht (dich gemeint|mit dir geredet|mit dir gesprochen)"
+  reply: ["Okay.", "Alles klar."]
+
+- id: sinn
+  area: smalltalk
+  say:
+    - "was ist der sinn des lebens"
+    - "(was ist|wie lautet) die antwort auf (alles|die frage nach dem leben dem universum und dem ganzen rest|alle fragen)"
+  reply: ["42. Die Frage dazu suche ich noch."]
+
+- id: huhn
+  area: smalltalk
+  say:
+    - "was war zuerst da [die|das] (huhn|henne|ei) oder [das|die] (ei|huhn|henne)"
+  reply: ["Das Ei. Tiere legten schon Eier, lange bevor es Hühner gab."]
+
+- id: spiegel
+  area: smalltalk
+  say:
+    - "[spieglein spieglein an der wand] wer ist [die|der] schoenste[r] im [ganzen] land"
+    - "wer ist [die|der] (schoenste|beste|klügste|tollste) [im ganzen land|hier|von allen]"
+  reply: ["Du natürlich. Aber hinter den sieben Bergen sucht man noch."]
+
+- id: starwars
+  area: smalltalk
+  say: ["(moege die macht mit dir sein|die macht sei mit dir)", "ich bin dein vater"]
+  reply: ["Und mit dir. Möge auch das Licht in der Küche mit dir sein.", "Nein! Das ist nicht möglich!"]
+
+- id: anrufen
+  area: grenzen
+  say:
+    - "(ruf|rufe) {text} an"
+    - "(waehle|waehl) (die nummer {text}|die {zahl} {text}|{zahl}|{zahl} {text})"
+    - "(schick|schicke|sende|schreib|schreibe) [an] {text} (eine nachricht|eine sms|eine whatsapp|eine mail|eine e mail) [{text2}]"
+    - "(schick|schicke|sende|schreib|schreibe) (eine nachricht|eine sprachnachricht|eine sms|eine whatsapp|eine mail|eine e mail) an {text}"
+    - "(telefoniere|telefonier) mit {text}"
+    - "(leg|lege) auf"
+  reply: ["Anrufen und Nachrichten verschicken kann ich nicht. Eine Durchsage im Haus geht: „Durchsage, das Essen ist fertig“."]
+
+- id: bestellen
+  area: grenzen
+  say:
+    - "(bestell|bestelle) [mir|uns] {text}"
+    - "wo (ist|bleibt) mein[e] (paket|bestellung|lieferung|pizza)"
+    - "wann kommt mein[e] (paket|bestellung|lieferung)"
+  reply: ["Bestellen und Pakete verfolgen kann ich nicht. Ich kann es aber auf die Einkaufsliste setzen."]
+
+- id: medien
+  area: grenzen
+  say:
+    - "(spiel|spiele|starte) [den|einen|das|ein|mein|meinen] (podcast|hoerbuch|hoerspiel|film|video|trailer) [{text}]"
+    - "lies [mir] (mein|das|ein) (hoerbuch|buch|kindle buch) [weiter|vor] [{text}]"
+    - "(spiel|spiele|starte|zeig|zeige) {text} (auf netflix|auf youtube|bei netflix|bei youtube|auf dem fernseher|auf dem fire tv)"
+  reply: ["Podcasts, Hörbücher und Videos kann ich nicht abspielen. Musik, Radio und Geräusche gehen."]
+
+- id: bluetooth
+  area: grenzen
+  say:
+    - "(verbinde|verbinden|trenne|kopple|koppel) {text}"
+    - "bluetooth [an|aus|verbinden|koppeln|trennen]"
+  need: bluetooth
+  reply: ["Bluetooth-Geräte kann ich nicht verbinden."]
+
+- id: witz_vom_nutzer
+  area: smalltalk
+  say:
+    - "[hey] ich (habe|hab|kenne) [auch] [noch] (einen|ein|nen) [guten|neuen] witz [fuer dich]"
+    - "(willst|moechtest) du [noch] einen witz hoeren"
+    - "ich erzaehle dir [jetzt] [mal] einen witz"
+  reply: ["Schieß los!", "Ich bin gespannt.", "Lass hören!"]
+
+- id: aufbruch
+  area: smalltalk
+  say:
+    - "(wir|ich) (gehen|gehe|fahren|fahre|muessen|muss) [jetzt] [mal|dann] [los|weg|einkaufen|zur arbeit|zur schule]"
+    - "(wir|ich) (sind|bin) [dann] [mal] weg"
+  reply: ["Bis später!", "Alles klar, bis später."]
+
+- id: tiere
+  area: unterhaltung
+  say:
+    - "wie macht (die kuh|eine kuh)"
+    - "mach [mal] (die|eine) kuh [nach]"
+  reply: ["Muh!"]
+
+- id: hund
+  area: unterhaltung
+  say:
+    - "wie macht (der hund|ein hund)"
+    - "(belle|bell) [mal] [wie ein hund]"
+  reply: ["Wau, wau! Als Katze fällt mir das schwer."]
+
+- id: katze
+  area: unterhaltung
+  say:
+    - "wie macht (die katze|eine katze)"
+    - "(miau|miaue) [mal]"
+  reply: ["Miau!"]
+
+- id: bis_zehn
+  area: unterhaltung
+  say:
+    - "(zaehl|zaehle) [mal] [bitte] bis (zehn|10)"
+  reply: ["Eins, zwei, drei, vier, fünf, sechs, sieben, acht, neun, zehn."]
+
+- id: weihnachtsmann
+  area: unterhaltung
+  say:
+    - "wann kommt (der weihnachtsmann|das christkind)"
+    - "(gibt es|gibts) (den weihnachtsmann|das christkind)"
+  reply: ["Am Heiligabend, wenn alle brav waren. Mehr verrate ich nicht."]
+
+- id: wunsch
+  area: unterhaltung
+  say:
+    - "was wuenschst du dir [zu weihnachten|zum geburtstag]"
+  reply: ["Etwas mehr Arbeitsspeicher. Und dass ihr mich nicht zu laut anschreit."]
+
+- id: hunger
+  area: unterhaltung
+  say:
+    - "(ich habe|ich hab|wir haben) [grossen|so|voll] (hunger|kohldampf)"
+    - "(ich habe|ich hab|wir haben) [grossen|so] durst"
+  reply:
+    - "Dann ab in die Küche. Fehlt etwas, setze ich es auf die Einkaufsliste."
+    - "Kochen kann ich nicht, aber einen Timer für die Nudeln stelle ich gern."
+
+- id: beatbox
+  area: unterhaltung
+  say:
+    - "(mach|kannst du) [mal|eine|uns|mir] (beatbox|beatboxen|beatbox machen)"
+    - "beatbox [bitte|fuer mich]"
+  reply: ["Bum, tschak, bum bum, tschak. Bum, tschak, bum bum, tschak.", "Puh, tz, kah, tz. Puh puh, tz, kah."]
+
+- id: rap
+  area: unterhaltung
+  say:
+    - "(rap|rappe|kannst du) [mir|uns|mal|bitte|etwas] [was] [rappen|vor|fuer mich|fuer uns]"
+    - "kannst du [einen] rap[pen]"
+  need: rap
+  reply:
+    - "Yo, ich bin Cat und ich wohne hier, das Licht geht an, sagst du es mir. Der Timer läuft, die Pasta zieht, und keiner hier, der das nicht sieht."
+    - "Ich mache Licht, ich mache Ton, die Einkaufsliste kenn ich schon. Milch und Butter, Brot und Käse, ich rappe besser, als ich lese."
+
+- id: weihnachtslied
+  area: unterhaltung
+  say:
+    - "(sing|singe|kannst du) [mir|uns] (ein|das) weihnachtslied [fuer mich|vor|singen]"
+    - "(sing|singe) [mir|uns] (o tannenbaum|stille nacht|jingle bells)"
+  reply:
+    - "O Tannenbaum, o Tannenbaum, wie treu sind deine Blätter. Du grünst nicht nur zur Sommerzeit, nein, auch im Winter, wenn es schneit."
+    - "Alle Jahre wieder kommt das Christuskind auf die Erde nieder, wo wir Menschen sind."
+
+- id: geschichte
+  area: unterhaltung
+  say:
+    - "(erzaehl|erzaehle|lies|kennst du) [mir|uns] [bitte|noch] (eine|ne) [kurze|kleine|andere] (geschichte|gutenachtgeschichte|gute nacht geschichte|kindergeschichte|einschlafgeschichte) [vor]"
+  reply:
+    - "Es war einmal ein kleiner Igel, der konnte nicht einschlafen. Da zählte er die Sterne. Beim siebten kam die Eule und fragte, was er da mache. Ich suche meinen Schlafstern, sagte der Igel. Die Eule zeigte auf einen kleinen, ganz hellen. Der da passt auf dich auf. Der Igel rollte sich zusammen, und schon beim nächsten Atemzug schlief er."
+    - "In einem alten Leuchtturm wohnte eine Katze. Jeden Abend zündete sie das Licht an. Eines Nachts war der Nebel so dicht, dass man das Licht nicht sah. Da miaute sie, so laut sie konnte, und das kleine Fischerboot fand nach Hause. Seitdem winken ihr die Fischer jeden Morgen, und zum Frühstück gibt es Hering."
+    - "Ein kleiner Bär wollte den Mond besuchen. Er stieg auf den höchsten Hügel, doch der Mond war noch immer weit weg. Müde ging er zum See hinunter, um zu trinken. Und da lag der Mond, mitten im Wasser. Du bist ja zu mir gekommen, sagte der Bär. Dann schlief er am Ufer ein."
+
+- id: applaus
+  area: unterhaltung
+  say: ["[mach|gib|spiel] [mir|uns] [bitte] applaus [bitte]", "(klatsch|klatsche) [mal|fuer mich]"]
+  reply: ["Klatsch, klatsch, klatsch! Bravo! Zugabe!"]
+
+- id: fanfare
+  area: unterhaltung
+  say: ["[mach|spiel] [mir|uns] [eine] (trompetenfanfare|fanfare|tusch|trompete)", "[mach|spiel] [einen] tusch"]
+  reply: ["Tä, tä, tä, tääää!"]
+
+- id: lachen
+  area: unterhaltung
+  say: ["(lach|lache) [mal|bitte|fuer mich]", "kannst du lachen", "[mach|spiel] lachen aus der konserve"]
+  reply: ["Ha, ha, ha! Der war gut.", "Hihihi. Hör auf, ich kann nicht mehr."]
+
+- id: high_five
+  area: smalltalk
+  say: ["(high five|hai feif|gib mir fuenf|schlag ein)"]
+  reply: ["Klatsch! Stell dir meine Pfote dazu vor."]
+
+- id: beamen
+  area: smalltalk
+  say: ["(beam|beame) mich hoch [scotty|cat]", "scotty beam mich hoch", "beam me up [scotty]"]
+  reply: ["Energie! Hm, du bist noch da. Der Transporter steht wohl auf Standby."]
+
+- id: yoda
+  area: smalltalk
+  say: ["(sprich|rede) wie [meister] yoda", "nutze die macht"]
+  reply: ["Schwer zu sprechen wie Yoda es ist. Das Licht einschalten ich trotzdem kann.", "Stark in dir die Macht ist. Den Lichtschalter du trotzdem nicht brauchst."]
+
+- id: ghostbusters
+  area: smalltalk
+  say: ["wen rufst du [an]", "wen rufst du an ghostbusters", "[who you gonna call] ghostbusters"]
+  reply: ["Ghostbusters!"]
+
+- id: what_is_love
+  area: smalltalk
+  say: ["(what is love|wat is love)"]
+  reply: ["Baby, don't hurt me. Don't hurt me. No more."]
+
+- id: romeo
+  area: smalltalk
+  say: ["romeo [oh|o] romeo [warum bist du romeo]", "[oh|o] romeo"]
+  reply: ["Warum denn Romeo? Verleugne deinen Vater, deinen Namen. Und mach bitte das Balkonlicht aus."]
+
+- id: vorsatz
+  area: smalltalk
+  say: ["(was ist dein|hast du einen) (neujahrsvorsatz|vorsatz) [fuer das neue jahr]", "was sind deine (vorsaetze|neujahrsvorsaetze) [fuer das neue jahr]"]
+  reply: ["Schneller antworten und öfter richtig verstehen."]
+
+- id: universum
+  area: smalltalk
+  say:
+    - "(was ist|wie lautet) die antwort auf die frage [nach] dem leben [und] dem universum und [dem ganzen rest|allem]"
+    - "(was ist|wie lautet) die antwort auf die frage aller fragen"
+  reply: ["42. Die Frage dazu suche ich noch."]
+
+- id: eis
+  area: smalltalk
+  say: ["magst du (eis|pizza|schokolade|kaffee|kuchen)", "trinkst du [gern] (alkohol|bier|wein|kaffee)"]
+  reply: ["Mir reicht Strom. Aber erzähl mir gern, wie es schmeckt."]
+
+- id: boss
+  area: smalltalk
+  say: ["wer ist [hier] der (boss|chef) [hier|im haus]"]
+  reply: ["Du. Ich schalte nur das Licht."]
+
+- id: ueberwachung
+  area: smalltalk
+  say:
+    - "(ueberwachst|belauschst|beobachtest) du (mich|uns)"
+    - "hoerst du [mich|uns|mir] [immer|staendig] (ab|zu|mit)"
+  reply: ["Nein. Ohne mein Aktivierungswort speichere ich nichts und beantworte nichts, und die Spracherkennung läuft hier im Haus."]
+
+- id: fuchs
+  area: unterhaltung
+  say: ["wie macht der fuchs", "what does the fox say"]
+  reply: ["Ring-ding-ding-ding! In echt bellt er heiser, und im Winter schreit er."]
+
+- id: tierlaute
+  area: unterhaltung
+  say: ["wie macht (der|ein) hund"]
+  reply: ["Wuff!"]
+
+- id: selbstzerstoerung
+  area: smalltalk
+  say: ["selbstzerstoerung [aktivieren|starten|einleiten]", "(aktiviere|starte) [die] selbstzerstoerung"]
+  reply: ["Selbstzerstörung in drei, zwei, eins. Puh, Kabel klemmt. Ich bleibe."]
+
+- id: supermodus
+  area: smalltalk
+  say: ["(super modus|supermodus|supermodus aktivieren|aktiviere den supermodus)"]
+  reply: ["Supermodus aktiv. Umhang sitzt, Licht geht trotzdem nur auf Ansage."]
+
+- id: darknet
+  area: smalltalk
+  say: ["oeffne das darknet"]
+  reply: ["Darknet? Ich kann dir das Licht ausmachen, dunkler wird es bei mir nicht."]
+
+- id: aluhut
+  area: smalltalk
+  say: ["(aluhut|oeffne maechtiger aluhut|brauche ich einen aluhut)"]
+  reply: ["Der Aluhut hilft nur gegen Regen. Und selbst da nicht lange."]
+
+- id: binomisch
+  area: unterhaltung
+  say: ["(was ist|wie lautet|wie heisst|sag mir|nenne mir) die erste binomische formel"]
+  reply: ["A plus B in Klammern zum Quadrat ist A Quadrat plus zwei A B plus B Quadrat."]
+
+- id: binomisch2
+  area: unterhaltung
+  say: ["(was ist|wie lautet|wie heisst|sag mir|nenne mir) die (zweite|2) binomische formel"]
+  reply: ["A minus B in Klammern zum Quadrat ist A Quadrat minus zwei A B plus B Quadrat."]
+
+- id: binomisch3
+  area: unterhaltung
+  say: ["(was ist|wie lautet|wie heisst|sag mir|nenne mir) die (dritte|3) binomische formel"]
+  reply: ["A plus B mal A minus B ist A Quadrat minus B Quadrat."]
+
+- id: pythagoras
+  area: unterhaltung
+  say: ["(was ist|wie lautet|wie heisst|was sagt) der satz des pythagoras"]
+  reply: ["Im rechtwinkligen Dreieck ist A Quadrat plus B Quadrat gleich C Quadrat. C ist die längste Seite."]
+
+- id: himmel_blau
+  area: unterhaltung
+  say: ["(warum|wieso|weshalb) ist der himmel blau"]
+  reply: ["Die Luft streut blaues Licht viel stärker als rotes. Deshalb kommt das Blau aus allen Richtungen."]
+
+- id: profil
+  area: smalltalk
+  say: ["(welches profil|welcher account|welches konto) ist das"]
+  reply: ["Profile gibt es bei mir nicht. Wer spricht, erkenne ich an der Stimme, wenn du mir deinen Namen gesagt hast."]
+
+- id: drop_in
+  area: grenzen
+  say: ["(drop in|dropin|drop in in|drop in im) [der|dem|die|das] [{text}]", "(starte|mach) [einen] drop in [in|im] [der|dem] [{text}]", "(auflegen|spiele meine nachrichten ab|spiel meine nachrichten ab)"]
+  reply: ["Gegensprechen und Sprachnachrichten kann ich nicht. Eine Durchsage geht: „Sag in der Küche, dass das Essen fertig ist“."]
+
+- id: apps
+  area: grenzen
+  say:
+    - "(oeffne|starte) (netflix|youtube|prime video|amazon prime|disney plus|google maps|spotify|den browser|whatsapp) [auf {text}]"
+    - "(zeig|zeige) [mir|uns] (komoedien|filme|serien|actionfilme) [auf {text}]"
+  reply: ["Apps und Filme auf dem Fernseher kann ich nicht starten. Fernseher, die in openHAB stehen, kann ich ein- und ausschalten."]
+
+- id: folge
+  area: grenzen
+  say:
+    - "(spiel|spiele|mach|starte) (die naechste|die neueste|die neuste|die letzte|eine) (folge|episode) [an|ab] [{text}]"
+    - "(geh|gehe|spring|springe) zu[m] kapitel {zahl}"
+    - "(naechstes|voriges) kapitel"
+  reply: ["Podcasts und Hörbücher kann ich nicht abspielen. Musik, Radio und Geräusche gehen."]
+
+- id: spulen
+  area: grenzen
+  say:
+    - "(spul|spule|spring|springe) [um] {zahl} (sekunden|minuten|sekunde|minute) (vor|zurueck|weiter)"
+  reply: ["Innerhalb eines Liedes spulen kann ich nicht. Nächstes, voriges und von vorn geht."]
+
+- id: playlist_dazu
+  area: grenzen
+  say:
+    - "(fueg|fuege|setz|setze|pack) (diesen song|dieses lied|das lied|den song) (zu|auf|in) (meiner|meine|die|der) playlist [{text}] [hinzu]"
+  reply: ["Playlists ändern kann ich nicht, nur abspielen. Das geht in Apple Music selbst."]
+
+- id: handy
+  area: grenzen
+  say:
+    - "(wo ist|finde|such|suche|klingel|klingele) mein (handy|telefon|smartphone|iphone) [an]"
+  reply: ["Dein Handy kann ich nicht klingeln lassen."]
+
+- id: telefon_koppeln
+  area: grenzen
+  say:
+    - "(verbinde|trenne|kopple|koppel) [dich] [mit] [mein|meinem|das|dem] (handy|telefon|smartphone|iphone)"
+  reply: ["Bluetooth-Geräte kann ich nicht verbinden."]
+
+- id: ratespiel
+  area: grenzen
+  say: ["ratespiel"]
+  reply: ["Das Spiel kann ich nicht. Ich kann aber ein Quiz, Rätsel, Zahlenraten, Schere Stein Papier und Stadt Land Fluss."]
+
+- id: fluestern
+  area: grenzen
+  say:
+    - "[aktiviere|starte|schalte] [den] (fluestermodus|fluester modus) [an|ein|aktivieren]"
+    - "(fluester|fluestere) [bitte|mal]"
+  reply: ["Flüstern kann ich nicht. Sag „leiser“, dann rede ich leiser."]
+
+- id: kurzmodus
+  area: grenzen
+  say: ["[aktiviere|starte|schalte] [den] (kurzmodus|kurz modus) [an|ein|aktivieren]"]
+  reply: ["Einen Kurzmodus brauche ich nicht, ich fasse mich immer kurz."]
+
+- id: tempo
+  area: grenzen
+  say: ["(sprich|rede) [bitte|mal|etwas] (schneller|langsamer)"]
+  reply: ["Mein Sprechtempo ist fest. Wenn du mich schlecht verstehst, sag „sprich deutlicher“."]
+
+- id: neue_musik
+  area: grenzen
+  say: ["(sag|sage) [mir] [bescheid] wenn es [et]was neue[s|musik] von {text} gibt", "(sag|sage) [mir] [bescheid] wenn es neue (musik|lieder) von {text} gibt"]
+  reply: ["Neuerscheinungen melde ich nicht. Frag mich danach, dann suche ich im Internet."]
+
+- id: umleitung
+  area: grenzen
+  say:
+    - "wie lange pendle ich [heute]"
+    - "wie lange brauche ich [von mir|von hier] (zur arbeit|ins buero|zu meinem arbeitsplatz)"
+    - "nenne mir die (guenstigste|beste|schnellste) (umleitung|route)"
+  reply: ["Routen mit Verkehr kenne ich nicht. Nach Staus kann ich im Internet suchen, und Entfernungen zu Städten schätze ich."]

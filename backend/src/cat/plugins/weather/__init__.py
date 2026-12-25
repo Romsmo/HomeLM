@@ -18,6 +18,7 @@ WEATHER = WidgetSpec("weather", "Wetter", "weather", refreshable=True)
 API_URL = "https://api.open-meteo.com/v1/forecast"
 # Zwischen zwei erzwungenen Abrufen (Refresh-Knopf) mindestens so viele Sekunden.
 MIN_REFRESH_GAP_S = 5.0
+MAX_HOURS = 96  # so weit reichen die Stundenwerte für "Wann regnet es?"
 NO_LOCATION = "Kein Standort konfiguriert (CAT_WEATHER_LAT und CAT_WEATHER_LON in der .env)."
 
 
@@ -47,10 +48,44 @@ def parse_forecast(payload: dict[str, Any], name: str) -> dict[str, object]:
             "wind": cur["wind_speed_10m"],
             "precipitation": cur["precipitation"],
             "label": wmo_label(cur["weather_code"]),
-            "daily": days,
+            "daily": days[:3],
+            "days": _details(daily),
+            "hours": _hours(payload.get("hourly")),
         }
     except (KeyError, IndexError, TypeError) as exc:
         raise WeatherUnavailable("Unerwartete Antwort des Wetterdienstes.") from exc
+
+
+def _details(daily: dict[str, Any]) -> list[dict[str, object]]:
+    """Alle Tage mit Regen und Sonne, für gesprochene Fragen (assistant/weather_talk.py)."""
+
+    def pick(key: str, index: int) -> object:
+        values = daily.get(key)
+        return values[index] if isinstance(values, list) and index < len(values) else None
+
+    return [
+        {
+            "date": day,
+            "tmax": pick("temperature_2m_max", i),
+            "tmin": pick("temperature_2m_min", i),
+            "code": pick("weather_code", i),
+            "rain": pick("precipitation_probability_max", i),
+            "sunrise": pick("sunrise", i),
+            "sunset": pick("sunset", i),
+        }
+        for i, day in enumerate(daily["time"])
+    ]
+
+
+def _hours(hourly: object) -> list[tuple[str, float]]:
+    """(Stunde, Regenwahrscheinlichkeit), für "Wann regnet es?"."""
+    if not isinstance(hourly, dict):
+        return []
+    times, chances = hourly.get("time"), hourly.get("precipitation_probability")
+    if not isinstance(times, list) or not isinstance(chances, list):
+        return []
+    rows = zip(times[:MAX_HOURS], chances, strict=False)
+    return [(str(t), float(c)) for t, c in rows if isinstance(c, int | float)]
 
 
 def describe(data: dict[str, object]) -> str:
@@ -104,6 +139,13 @@ class WeatherPlugin(BasePlugin):
             await self._client.aclose()
             self._client = None
 
+    async def current(self) -> dict[str, object] | None:
+        """Der jüngste Stand (höchstens `weather_ttl_s` alt), None ohne Standort oder Internet."""
+        if self._ctx is None:
+            return None
+        await self._update(force=False)
+        return self._last_data
+
     async def refresh(self, widget_id: str) -> bool:
         if widget_id != WEATHER.id:
             return False
@@ -150,17 +192,24 @@ class WeatherPlugin(BasePlugin):
         await self._ctx.publish(update)
 
     async def _fetch(self) -> dict[str, object]:
-        assert self._ctx is not None and self._client is not None
+        assert self._ctx is not None
         s = self._ctx.settings
         if s.weather_lat is None or s.weather_lon is None:
             raise WeatherUnavailable(NO_LOCATION)
+        return await self.at(s.weather_lat, s.weather_lon, s.weather_name)
+
+    async def at(self, lat: float, lon: float, name: str) -> dict[str, object]:
+        """Das Wetter an einem beliebigen Ort, ohne Cache. Wirft WeatherUnavailable."""
+        assert self._client is not None
         params = {
-            "latitude": s.weather_lat,
-            "longitude": s.weather_lon,
+            "latitude": lat,
+            "longitude": lon,
             "current": "temperature_2m,apparent_temperature,relative_humidity_2m,"
             "weather_code,wind_speed_10m,precipitation",
-            "daily": "weather_code,temperature_2m_max,temperature_2m_min",
-            "forecast_days": 3,
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
+            "precipitation_probability_max,sunrise,sunset",
+            "hourly": "precipitation_probability",
+            "forecast_days": 7,
             "timezone": "auto",
             "wind_speed_unit": "kmh",
         }
@@ -174,7 +223,7 @@ class WeatherPlugin(BasePlugin):
         except (httpx.HTTPError, ValueError) as exc:
             log.warning("Wetterabruf fehlgeschlagen: %s", type(exc).__name__)
             raise WeatherUnavailable("Wetterdaten nicht erreichbar (kein Internet?).") from exc
-        return parse_forecast(payload, s.weather_name)
+        return parse_forecast(payload, name)
 
     def tools(self) -> list[Tool]:
         async def get_weather(_: dict[str, Any], __: ToolContext) -> str:

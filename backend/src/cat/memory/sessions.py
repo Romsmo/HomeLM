@@ -6,12 +6,21 @@ import logging
 import time
 from pathlib import Path
 
+from cat.files_atomic import write_atomic
+from cat.intents.text import tokenize
 from cat.llm.base import LLMError, LLMProvider, TextDelta
 from cat.memory.notes import NoteStore
 
 log = logging.getLogger("cat.memory")
 
 MAX_TRANSCRIPT = 12000
+RECALL_FILES = 30
+_DAYS = {"gestern": 1, "vorgestern": 2}
+_RECALL_WORDS = frozenset(
+    "gestern vorgestern vorhin letztens neulich damals frueher letzte letzten letztes habe haben "
+    "hast hatte gesagt gefragt gesprochen erzaehlt besprochen geredet erwaehnt gemeint unterhalten "
+    "ueber wann worueber noch weisst dass eigentlich nochmal welche welcher dich dir mich".split()
+)
 SUMMARY_SYSTEM = (
     "Du fasst ein Gespräch zwischen einem Haushaltsmitglied und dem Assistenten Cat zusammen. "
     "Schreibe auf Deutsch 3 bis 8 kurze Stichpunkte (Markdown-Liste) mit dem, was später "
@@ -59,6 +68,54 @@ class SessionLog:
             except json.JSONDecodeError:
                 continue
         return rows
+
+    def forget(self, since: float) -> int:
+        """Löscht alle Zeilen ab diesem Zeitpunkt, in allen Sitzungen. Gibt ihre Zahl zurück."""
+        gone = 0
+        for path in self._dir.glob("*.jsonl") if self._dir.is_dir() else ():
+            if path.stat().st_mtime < since:
+                continue
+            rows = self.read(path.stem)
+            keep = [r for r in rows if float(str(r.get("ts") or 0)) < since]
+            gone += len(rows) - len(keep)
+            if keep:
+                lines = [json.dumps(r, ensure_ascii=False) for r in keep]
+                write_atomic(path, "\n".join(lines) + "\n")
+            else:
+                path.unlink()
+        return gone
+
+    def recall(self, question: str, limit: int = 2, now: float | None = None) -> str:
+        """Frühere Gespräche zu dieser Frage ("Was habe ich gestern über Lena gesagt?"), sonst "".
+        Durchsucht die letzten Sitzungen wörtlich: Verlauf ist nicht zusammengefasst."""
+        if not self._dir.is_dir():
+            return ""
+        now = now or time.time()
+        words = set(tokenize(question))
+        back = next((d for w, d in _DAYS.items() if w in words), None)
+        day = time.strftime("%Y-%m-%d", time.localtime(now - back * 86400)) if back else None
+        wanted = {t[:5] for t in words if len(t) >= 4 and t not in _RECALL_WORDS}
+        found: list[tuple[int, float, str]] = []
+        for path in sorted(self._dir.glob("*.jsonl"), reverse=True)[:RECALL_FILES]:
+            rows = self.read(path.stem)
+            for i, row in enumerate(rows):
+                text, ts = str(row.get("text", "")), row.get("ts")
+                if row.get("role") != "user" or not isinstance(ts, int | float):
+                    continue
+                stamp = time.localtime(ts)
+                if now - ts < 60 or (day and time.strftime("%Y-%m-%d", stamp) != day):
+                    continue  # die laufende Frage selbst oder ein anderer Tag
+                reply = rows[i + 1] if i + 1 < len(rows) else {}
+                answer = str(reply.get("text", "")) if reply.get("role") == "assistant" else ""
+                hits = len(wanted & {t[:5] for t in tokenize(f"{text} {answer}")})
+                if hits or (not wanted and day):
+                    when = time.strftime("%d.%m. %H:%M", stamp)
+                    line = f"- {when} Nutzer: {text[:140]} Cat: {answer[:140]}"
+                    found.append((hits, ts, line))
+        found.sort(key=lambda f: (-f[0], -f[1]))
+        if not found:
+            return "In früheren Gesprächen steht dazu nichts. Sag das ehrlich."
+        return "Aus früheren Gesprächen:\n" + "\n".join(line for _, _, line in found[:limit])
 
     def old_unsummarized(self, min_age_days: float, now: float | None = None) -> list[str]:
         """Sitzungen, die älter als `min_age_days` sind, nicht laufen und noch keine Notiz haben."""

@@ -22,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from cat.intents.text import fold
+from cat.intents.text import fold, is_abort
 from cat.people.parse import (
     DECLINE,
     asks_who_am_i,
@@ -33,7 +33,6 @@ from cat.people.parse import (
     wants_voice_forgotten,
 )
 from cat.people.store import PeopleStore, Person
-from cat.voice.speaker import cosine
 
 log = logging.getLogger("cat.people")
 
@@ -41,6 +40,22 @@ ASK_GAP_S = 20 * 60  # frühestens nach 20 Minuten wieder fragen
 GREET_GAP_S = 6 * 3600  # Begrüßung mit Namen höchstens alle 6 Stunden
 RECENT_VOICE_S = 10 * 60  # der Chat übernimmt, wer gerade per Stimme erkannt wurde
 TOUCH_GAP_S = 60.0
+CHAT_TTL_S = 7 * 24 * 3600  # im Chat sitzt fast immer dieselbe Person: selten neu fragen
+DECLINED_S = 7 * 24 * 3600.0
+LEARN_TURNS = 5  # so viele Äußerungen lernen nach einem Ja mit
+CLEAR_LEAD = 0.25
+ASK_NAME = "name"
+
+
+def is_voice(key: str) -> bool:
+    """Kanäle mit Mikrofon: Browser und eigene Satelliten ("voice:"), Echo Dot ("esphome:")."""
+    return key.startswith(("voice:", "esphome:"))
+
+
+def mic_of(key: str) -> str:
+    """Welches Mikrofon? Der Echo Dot hat einen festen Kanal je Gerät, alle Browser gelten als
+    eines (ihr Kanal ist bei jeder Verbindung neu)."""
+    return key if key.startswith("esphome:") else "voice"
 
 
 class Encoder(Protocol):
@@ -64,7 +79,6 @@ class Channel:
     asked_at: float = -1e9
     declined_until: float = 0.0
     tries: int = 0
-    greeted: dict[str, float] = field(default_factory=dict)
     learn_person: str | None = None  # frisch angemeldet: die nächsten Äußerungen lernen mit
     learn_left: int = 0
     guess: Pending | None = None  # unsichere Zuordnung der letzten Äußerung
@@ -97,6 +111,7 @@ class PeopleService:
         on_new: Callable[[Person], Awaitable[None]] | None = None,
         on_forget: Callable[[Person], Awaitable[None]] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        wall: Callable[[], float] = time.time,
     ) -> None:
         self.store = store
         self.enabled = enabled
@@ -107,6 +122,8 @@ class PeopleService:
         self._is_request = is_request
         self._on_new, self._on_forget = on_new, on_forget
         self._now = clock
+        self._wall = wall
+        self._greeted: dict[str, float] = {}
         self._channels: dict[str, Channel] = {}
         self._last_voice: tuple[str, float] | None = None
         self._last_intro: tuple[str, float] | None = None
@@ -127,13 +144,14 @@ class PeopleService:
             return None
         ch = self.channel(key)
         if ch.speaker_id and (person := self.store.get(ch.speaker_id)):
-            if ch.source == "voice" or self._now() - ch.since < self._ttl:
+            ttl = self._ttl if is_voice(key) else max(self._ttl, CHAT_TTL_S)
+            if self._now() - ch.since < ttl:
                 return person
-        if not key.startswith("voice:") and self._last_voice:
+        if not is_voice(key) and self._last_voice:
             person_id, when = self._last_voice
             if self._now() - when < RECENT_VOICE_S and (person := self.store.get(person_id)):
                 return person  # der Chat übernimmt, wer eben per Stimme erkannt wurde
-        if self._last_intro and (not key.startswith("voice:") or self.encoder is None):
+        if self._last_intro and (not is_voice(key) or self.encoder is None):
             # Wer sich vorgestellt hat (Sprache oder Chat), gilt auch auf den anderen Wegen
             # (Handy-Chat, neue Sprachsitzung), solange der Name gilt. Ohne Stimmerkennung am
             # Mikrofon gibt es sonst bei jeder neuen Verbindung dieselbe Frage.
@@ -150,7 +168,8 @@ class PeopleService:
         if embedding is None:
             return NONE
         ch = self.channel(key)
-        self._learn(ch, embedding)
+        mic = mic_of(key)
+        self._learn(ch, embedding, mic)
         match = self.store.match(embedding)
         person = match.person
         clear = person is not None and (
@@ -164,11 +183,20 @@ class PeopleService:
             self._uncertain,
             self._accept,
         )
-        if person is not None and match.score >= self._accept and clear:
+        # Wer eben noch gesprochen hat, spricht sehr wahrscheinlich weiter: Dann reicht auch eine
+        # Ähnlichkeit, die allein zu unsicher wäre. Es geht nur um die Anrede, nie um Freigaben.
+        same = person is not None and ch.speaker_id == person.id and self.speaker_for(key) is person
+        if person is not None and clear and same and self._uncertain <= match.score < self._accept:
+            return Identity("known", person, match.score, embedding)
+        # Großer Abstand zu allen anderen im Haus: Dann ist auch ein mittlerer Wert eindeutig (am
+        # Echo Dot gemessen: 0,52 bis 0,70 bei höchstens 0,27 für den Zweiten).
+        ahead = match.runner_up != 0.0 and match.score - match.runner_up >= CLEAR_LEAD
+        sure = match.score >= self._accept or (match.score >= self._uncertain and ahead)
+        if person is not None and sure and clear:
             self._set(ch, person, "voice")
             self._last_voice = (person.id, self._now())
             if match.score >= self._accept + 0.08:  # sehr sicher: Fingerabdruck auffrischen
-                self.store.add_embedding(person, embedding)
+                self.store.add_embedding(person, embedding, mic)
             if time.time() - person.last_seen > TOUCH_GAP_S:
                 self.store.touch(person)
             return Identity("known", person, match.score, embedding)
@@ -181,19 +209,19 @@ class PeopleService:
         ch.unknown = [*ch.unknown, embedding][-3:]
         return Identity("unknown", None, match.score, embedding)
 
-    def _learn(self, ch: Channel, embedding: list[float]) -> None:
+    def _learn(self, ch: Channel, embedding: list[float], mic: str) -> None:
         """Gerade angemeldet: Die nächsten Äußerungen in dieser Sitzung stammen sehr wahrscheinlich
         von derselben Person und verbessern ihren Fingerabdruck (eine einzige kurze Probe reicht
         nicht, um sie von anderen zu unterscheiden)."""
         if ch.learn_person is None or ch.learn_left <= 0:
             return
         person = self.store.get(ch.learn_person)
-        center = person.centroid() if person else None
-        if person is None or not person.consent_voice or center is None:
+        score = person.similarity(embedding) if person else None
+        if person is None or not person.consent_voice or score is None:
             ch.learn_person, ch.learn_left = None, 0
             return
-        if cosine(embedding, center) >= 0.35:  # grobe Plausibilität: klingt nicht völlig anders
-            self.store.add_embedding(person, embedding)
+        if score >= 0.35:  # grobe Plausibilität: klingt nicht völlig anders
+            self.store.add_embedding(person, embedding, mic)
         ch.learn_left -= 1
 
     # --- Fragen und Antworten ---
@@ -202,32 +230,43 @@ class PeopleService:
         """ "Hallo Roman!" beim ersten Erkennen nach längerer Pause (nur Sprache)."""
         if identity.status != "known" or identity.person is None:
             return None
-        ch = self.channel(key)
-        last = ch.greeted.get(identity.person.id)
+        last = self._greeted.get(identity.person.id)
         if last is not None and self._now() - last < GREET_GAP_S:
             return None
-        ch.greeted[identity.person.id] = self._now()
+        self._greeted[identity.person.id] = self._now()
         return f"Hallo {identity.person.name}! "
 
     def follow_up(self, key: str, identity: Identity) -> str | None:
-        """Eine Frage, die an die Antwort angehängt wird (oder None)."""
+        """Eine Frage, die an die Antwort angehängt wird (oder None).
+
+        Menschen fragen einander nicht ständig, wer sie sind. Jede Frage kommt deshalb höchstens
+        einmal am Tag und bei jedem weiteren Mal doppelt so spät (`PeopleStore.asked`)."""
         if not self.enabled:
             return None
         ch = self.channel(key)
         now = self._now()
         if ch.pending or now - ch.asked_at < ASK_GAP_S or now < ch.declined_until:
             return None
-        voice = key.startswith("voice:")
+        voice = is_voice(key)
+        wall = self._wall()
         if identity.status == "uncertain" and identity.person is not None:
+            question = f"confirm:{identity.person.id}"
+            if not self.store.may_ask(question, wall):
+                return None
+            self.store.asked(question, wall)
             ch.pending = Pending("confirm", identity.person.id, identity.embedding)
             ch.asked_at = now
             return f"Bist du {identity.person.name}?"
+        if not self.store.may_ask(ASK_NAME, wall):
+            return None
         if identity.status == "unknown" and self._ask_voice and self.encoder is not None:
+            self.store.asked(ASK_NAME, wall)
             ch.pending, ch.asked_at, ch.tries = Pending("name"), now, 0
             return "Übrigens, ich kenne deine Stimme noch nicht. Wie heißt du?"
         if self.speaker_for(key) is None and (self._ask_voice if voice else self._ask_chat):
             if voice and self.encoder is not None:
                 return None  # die Stimmerkennung läuft: sie entscheidet, ob gefragt wird
+            self.store.asked(ASK_NAME, wall)
             ch.pending, ch.asked_at, ch.tries = Pending("name"), now, 0
             return "Übrigens, mit wem spreche ich eigentlich? Wie heißt du?"
         return None
@@ -255,11 +294,11 @@ class PeopleService:
         if pending.kind == "name":
             return await self._answer_name(ch, key, text)
         if pending.kind == "consent":
-            return self._answer_consent(ch, text)
+            return self._answer_consent(ch, key, text)
         return await self._answer_confirm(ch, key, text)
 
     async def _answer_name(self, ch: Channel, key: str, text: str) -> str | None:
-        name = parse_name(text, asked=True)
+        name = DECLINE if is_abort(text) else parse_name(text, asked=True)
         if name not in (None, DECLINE) and not self._is_request(text):
             return await self._introduce(ch, key, str(name))  # auch "Roman": Name und Gerät
         if self._is_request(text):  # der Nutzer hat die Frage übergangen und etwas anderes gefragt
@@ -267,6 +306,7 @@ class PeopleService:
             return None
         if name == DECLINE:
             ch.pending, ch.declined_until = None, self._now() + 6 * 3600
+            self.store.asked(ASK_NAME, self._wall(), DECLINED_S)
             return "Alles klar, ich frage nicht weiter."
         if name is None:
             ch.tries += 1
@@ -289,8 +329,9 @@ class PeopleService:
                 await self._on_new(person)
         self._set(ch, person, "intro")
         self._last_intro = (person.id, self._now())
+        self.store.answered(ASK_NAME)
         self.store.touch(person)
-        if key.startswith("voice:") and ch.unknown and not person.consent_voice:
+        if is_voice(key) and ch.unknown and not person.consent_voice:
             ch.pending = Pending("consent", person.id)
             hello = (
                 f"Hallo {person.name}, schön dich kennenzulernen."
@@ -308,7 +349,7 @@ class PeopleService:
             else f"Hallo {person.name}, schön dich zu hören."
         )
 
-    def _answer_consent(self, ch: Channel, text: str) -> str | None:
+    def _answer_consent(self, ch: Channel, key: str, text: str) -> str | None:
         pending = ch.pending
         assert pending is not None and pending.person_id is not None
         person = self.store.get(pending.person_id)
@@ -325,10 +366,10 @@ class PeopleService:
             return "Okay, ich merke sie mir nicht."
         person.consent_voice = True
         for embedding in ch.unknown:
-            self.store.add_embedding(person, embedding)
+            self.store.add_embedding(person, embedding, mic_of(key))
         ch.unknown.clear()
         self.store.save()
-        ch.learn_person, ch.learn_left = person.id, 3
+        ch.learn_person, ch.learn_left = person.id, LEARN_TURNS
         return (
             "Danke, ich merke mir deine Stimme. Sprich gern noch ein paar Sätze mit mir, dann "
             "erkenne ich dich sicherer. Mit „Vergiss meine Stimme“ löschst du sie jederzeit."
@@ -356,8 +397,13 @@ class PeopleService:
             ch.pending = None
             self._set(ch, person, "intro")
             if pending.embedding:
-                self.store.add_embedding(person, pending.embedding)
+                self.store.add_embedding(person, pending.embedding, mic_of(key))
+                # Ein einziger Fingerabdruck reicht nicht: Die nächsten Sätze lernen mit, damit Cat
+                # die Stimme an diesem Mikrofon danach von selbst erkennt.
+                ch.learn_person, ch.learn_left = person.id, LEARN_TURNS
             self.store.touch(person)
+            if self._is_request(text):
+                return None  # "Ja, mach das Licht an": der Befehl darf nicht verloren gehen
             return f"Schön, {person.name}."
         self._reject(person, pending.embedding, ch)
         ch.pending = Pending("name")
@@ -422,6 +468,6 @@ class PeopleService:
         if person is None:
             return ""
         return (
-            f"Du sprichst gerade mit {person.name}. Sprich {person.name} gelegentlich mit dem "
-            "Namen an und beachte die Notizen über diese Person."
+            f"Du sprichst gerade mit {person.name}. Nenne den Namen nur selten und beachte die "
+            "Notizen über diese Person."
         )

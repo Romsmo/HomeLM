@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from cat.audit import AuditLog
 from cat.config import Settings
 from cat.devices.allowlist import parse_allowlist
 from cat.devices.confirm import ConfirmManager
-from cat.devices.service import DeviceService, RawState
+from cat.devices.service import DeviceService, RawState, Recent
 from cat.devices.tools import build_device_tools
 from cat.dialog import handle_user_text
 from cat.intents.fillers import FillerBank, user_phrase
@@ -165,7 +166,7 @@ async def test_a_correction_without_a_recent_command_does_nothing(tmp_path: Path
 
 async def test_a_correction_never_touches_doors(tmp_path: Path) -> None:
     service, backend, teach = make(tmp_path)
-    service.recent = [("tuer", "unlock", __import__("time").monotonic(), None)]
+    service.recent = [Recent("tuer", "unlock", time.monotonic(), None)]
     reply = await teach.intercept("Bitte schließen, meinte ich")
     assert backend.sent == [] and "vollständigen Befehl" in (reply or "")
 

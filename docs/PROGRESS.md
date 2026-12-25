@@ -646,3 +646,418 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Abnahme:** 797 Tests grün (20 neue in `tests/test_supervisor.py`), ruff sauber. Live gegen die echte Brücke und openHAB: "Welche Markisen gibt es und wie stehen sie?" beantwortet (3 s), "Mach den Lichterschmuck draussen an" von Claude auf "Lichterketten Betrieb" abgebildet und geschaltet (3 s, danach von mir wieder ausgeschaltet).
 
 **Grenzen:** Claude hat bei dem Live-Test nichts beigebracht (das Lehr-Feld ist seither im Prompt ausdrücklich erwähnt, live nicht erneut geprüft). Das Zusammenspiel in der Weboberfläche und per Sprache ist nicht von Hand geprüft. Jede Anfrage im Aufseher-Modus verbraucht Abo-Limit (Tageslimit 25 Fragen); der Gerätekatalog geht dabei an Anthropic (abschaltbar mit `CAT_CLAUDE_SUPERVISE=false`). Die Testmodelle (ca. 17 GB) liegen noch im Ollama-Volume. Rollback: Commits zurückdrehen und neu deployen, oder `CAT_CLAUDE_SUPERVISE=false`.
+
+## Phase 30: Echo Dot 5 als Satellit über techo5 (2026-12-22)
+
+**Anlass:** Der Nutzer hat einen Echo Dot der 5. Generation (ohne Uhr) gekauft und will ihn mit techo5 als Satellit nutzen.
+
+**Gebaut:** `backend/src/cat/esphome/` (Register, Verbindung, Gesprächsablauf, Audio, Einstellungen, Einrichtung per Kommandozeile), `api_esphome.py`, Einstellungen `CAT_ESPHOME` und `CAT_AUDIO_BASE_URL`, Anleitung `docs/echo-dot.md`. `VoiceSession` kann ein Sprachende von außen annehmen (`finish()`), weil das Gerät es selbst erkennt; wird eine Antwort abgebrochen, endet jetzt auch ihre Sprachausgabe (gilt auch für `/ws/voice`).
+
+**Entscheidungen**
+- **Cat spricht die ESPHome-Schnittstelle des Geräts**, statt techo5 zu verändern: Updates von techo5 bleiben so möglich, und andere ESPHome-Satelliten könnten denselben Weg nutzen.
+- Neue Abhängigkeit `aioesphomeapi`: die Bibliothek, mit der auch Home Assistant ESPHome-Geräte anspricht (Noise-Verschlüsselung, Protobuf). Selbst nachbauen wäre fehleranfälliger.
+- Audio-Adresse ohne Login, aber mit einmaliger 256-Bit-Zufallszahl, weil das Gerät keine Anmeldung kann (`docs/echo-dot.md`, Abschnitt Sicherheit).
+
+**Abnahme:** 832 Backend-Tests grün (35 neue in `tests/test_esphome.py`), ruff sauber. Ende-zu-Ende gegen eine simulierte Gegenstelle mit techo5s Protokoll- und Abspielcode, mit künstlicher Spracherkennung und Sprachausgabe. Dabei gefunden und behoben: Beim Ersatzweg lief eine abgebrochene Antwort in das nächste Gespräch weiter; bei langem Nachdenken nach einem kurzen Füllsatz konnte die Stille ausbleiben, die die Leitung offen hält.
+
+**Nicht bestanden, weil nicht prüfbar:** echter Echo Dot, Whisper und Piper mit diesem Gerät, Netzweg zwischen Container und Gerät. Nicht auf dem Server ausgerollt.
+
+**Offen (braucht den Nutzer):** Umbau des Geräts (USB-Kontakt an der Platine), feste IP, Schlüssel eintragen. "Hey Cat" für dieses Gerät müsste eigens trainiert werden.
+
+**Rollback:** `CAT_ESPHOME=false` und Backend neu erstellen, oder Commits zurückdrehen. `data/config/esphome.yaml` und `data/config/esphome-keys/` stören dann nicht.
+
+### Nachtrag: erster Betrieb am echten Gerät (2026-12-23)
+
+**Stand:** Der Echo Dot ist umgebaut (techo5 1.0.113), als `wohnzimmer-dot` eingetragen und mit Cat auf dem Server verbunden. Der Nutzer hat ihn dafür im Tunnel `ohtunnel` freigegeben (`/etc/ohtunnel.nft`, Sicherung `/etc/ohtunnel.nft.bak-20261223`).
+
+**Gefunden beim ersten Gespräch**
+- **Uhrzeit eine Stunde zurück:** Der Container lief in Weltzeit. Compose setzt jetzt `TZ` aus `CAT_TIMEZONE` (Standard `Europe/Berlin`).
+- **Lange Denkpause (30 s) mit drei Füllsätzen:** An der Frage "Wie spät ist es?" hingen vier Notizen aus dem Gedächtnis (1.749 Zeichen, auf dem Server nachgemessen, meist Zusammenfassungen früherer Gespräche). Das Modell brauchte 29 s dafür. Reine Uhrzeit- und Datumsfragen gehen jetzt ohne Notizen und Verlauf an das Modell, andere gesprochene Fragen mit höchstens zwei kurzen Auszügen (`only_asks_time`, `BRIEF_CHARS`).
+- **Vorwärmen nach Hintergrundaufgaben** wurde übersprungen, wenn die letzte Anfrage unter 4 Minuten zurücklag. Jetzt läuft es immer. Das war ein echter Fehler, aber nicht die Ursache der 30 s.
+- **Offen: RAM ist knapp.** Rund 840 MiB des Modells lagen im Swap; das kann Antworten zusätzlich bremsen.
+- "22:44 Uhr" wird vor der Sprachausgabe zu "22 Uhr 44".
+
+**Rollback:** Commit zurückdrehen und Backend neu bauen. Freigabe im Tunnel: Sicherung zurückkopieren und den Dienst `ohtunnel-nft` neu laden (sudo, nur der Nutzer).
+
+## Phase 31: Verwaltung im Browser (2026-12-22)
+
+**Auftrag:** "bau mir eine verwaltungs webanwendung, mit der ich alles verwalten und konfigurieren kann. orientiere dich an Home Assistant." Gelesen als: Satelliten und Cat selbst (Geräte, Räume, Szenarien, Einstellungen), als Teil der vorhandenen Oberfläche. Die Echo-Dot-Anbindung ist Phase 30.
+
+**Gebaut:** zehn Seiten unter `#/verwaltung/...` (`frontend/src/admin/`), Schnittstelle `api_admin.py`, Änderungen an Geräten (`devices/overrides.py`), Einstellungen (`settings_store.py`), Satelliten anlegen, umziehen, Durchsage und Zugang erneuern (`satellites.py`, `ws/voice.py`), Neustart. Bedienung und Grenzen: `docs/admin.md`.
+
+**Entscheidungen**
+- Änderungen liegen neben `devices.yaml` und `.env`, nicht darin: Beide bleiben von Hand gepflegt, und Zurücksetzen ist einfach.
+- Die Verwaltung wird erst beim Öffnen geladen, der Chat startet so schnell wie vorher.
+- Neue Abhängigkeit `@mdi/js` (Apache-2.0): die Symbole, die auch Home Assistant nutzt. Nur die verwendeten landen im Paket.
+- openHAB bleibt unverändert, darum sind Automationen nur lesbar und Szenarien nur startbar.
+
+**Abnahme**
+- Automatische Tests für Backend und Oberfläche grün, ruff und TypeScript sauber.
+- Alle Seiten im Browser gegen ein nachgestelltes openHAB durchgespielt, am PC und in Handybreite.
+- Zusammen mit dem Stand von Phase 30 geprüft: nachgestellten Echo Dot angelegt, verbunden und eingestellt.
+- Neustart geprüft: Der Prozess beendet sich, wird von einer Schleife statt Docker neu gestartet, und die Seite verbindet sich wieder.
+- **Nicht geprüft:** der echte Server, das echte openHAB, Neustart durch Docker, echte Satelliten.
+
+**Nachtrag (2026-12-23), mit Phase 30 zusammengeführt:** Echo Dots ziehen beim Umbenennen eines Raums mit, zählen in der Übersicht als Satelliten, und die Seite "Satelliten" zeigt nach wenigen Sekunden von selbst, wer verbunden ist.
+
+**Rollback:** Commits zurückdrehen und neu deployen. `overrides.json` und `settings.json` stören eine ältere Version nicht, sie werden dann ignoriert.
+
+## Phase 32: Alltagsfunktionen wie bei Alexa (2026-12-23)
+
+**Auftrag:** "Recherchiere was Alexa alles kann und gehe sicher, dass das cat auch kann und wenn nicht implementiere es." Gelesen als: alles, was ein Sprachassistent zu Hause sinnvoll kann. Was an Amazon-Diensten oder kostenpflichtigen Konten hängt, ist im Abgleich benannt und nicht nachgebaut. Routinen und eigene Skills sind Phase 33.
+
+**Gebaut:** Paket `assistant/`, Schnittstelle `api_assistant.py`, zwei Karten im Arbeitsraum (Timer, Listen), Klingeln mit Stopp-Knopf auch am Handy, Werkzeug `assistant` für das lokale Modell und Claude, Skill-Schritt `assistant`. Bedienung, Abgleich mit Alexa und Grenzen: `docs/assistant.md`.
+
+**Entscheidungen**
+- **Feste Satzmuster statt Modell.** Das weicht vom Grundsatz "keine vorgefertigten Befehlssätze" ab, der für Gerätebefehle weiter gilt. Grund: Ein Wecker muss exakt stimmen, und das Modell braucht auf dem Server viele Sekunden.
+- Der Echo Dot klingelt selbst (Timer-Ereignis der ESPHome-Schnittstelle). So wirken dort "Stopp", Aktivierungswort und Taste.
+- Nachrichten, Radio und Kalender sind ab Werk aus, weil sie Daten mit neuen Zielen austauschen.
+- Türen, Schlösser und Garagen lassen sich nicht zeitversetzt schalten. War Cat zur geplanten Zeit aus, wird nicht nachgeholt, nur gemeldet.
+- Keine neue Abhängigkeit.
+
+**Abnahme**
+- Automatische Tests für Backend und Oberfläche grün, ruff und TypeScript sauber. Der Echo Dot ist darin nachgestellt.
+- Kalender gegen einen echten CalDAV-Server (Radicale) geprüft: lesen, eintragen, wöchentlicher Termin, falsches Passwort.
+- Oberfläche im Browser geprüft, am PC und in Handybreite.
+- **Nicht geprüft:** echter Echo Dot, echte Sprache, Nextcloud, tagesschau.de und radio-browser.info (aus der Bauumgebung gesperrt), wie gut das lokale Modell das neue Werkzeug nutzt. Nicht auf dem Server ausgerollt.
+
+**Rollback:** `CAT_ASSISTANT=false` schaltet alles ab. Beim Zurückdrehen der Commits stören `data/clock.json`, `data/lists.json` und `data/do-not-disturb.json` nicht.
+
+## Phase 33: Skills mündlich beschreiben (2026-12-23)
+
+**Auftrag:** "baue Skills ein, die man anders als alexa auch mündlich beschreiben kann und die dann abgespeichert und bei Bedarf ausgeführt werden (also dass cat mündlich den wunsch nach einem skript aufnimmt und dieses wenn auch bei Nötigkeit mit claude baut und zur Verfügung stellt)". Gelesen als: Einfaches baut das lokale Modell, Claude kommt nur dazu, wenn es nicht reicht. Alexas Routinen (Uhrzeit und Gerätezustand als Auslöser) gehören dazu.
+
+**Gebaut:** Paket `skills/`, Schnittstelle `api_skills.py`, Seite "Skills" in der Verwaltung. Bedienung, Grenzen und Aufbau: `docs/skills.md`.
+
+**Entscheidungen**
+- Feste Schritte statt freiem Code: Cat kann vorlesen, was wirklich passiert, und jede Schaltung läuft durch den Gerätedienst. Python gibt es nur zum Rechnen in der Sandbox.
+- Immer vorlesen und fragen, weil die Spracherkennung sich verhören kann.
+- Der Prompt des lokalen Modells für normale Anfragen ist unverändert. Skills erkennt Cat vorher am Satz, das kostet keine Token.
+- Ein Bau zählt als eine Frage im Tageslimit von Claude, das Limit selbst ist unverändert.
+
+**Abnahme**
+- Automatische Tests für Backend und Oberfläche grün, ruff und TypeScript sauber. Modelle, Geräte und Sandbox sind darin nachgestellt.
+- Seite im Browser geprüft, am PC und in Handybreite.
+- **Nicht geprüft:** wie gut das echte lokale Modell und Claude die Pläne schreiben, wie lange der Bau auf dem Server dauert, echte Geräte, echte Sprache. Das geht erst auf dem Server.
+
+**Rollback:** `CAT_SKILLS=false` schaltet alles ab. Beim Zurückdrehen der Commits stört `data/skills.json` nicht.
+
+## Phase 34: Befehle an den Echo selbst (2026-12-24)
+
+**Auftrag:** "fixe, dass befehle, die nur den jeweiligen Echo betreffen wie lauter, leiser, stopp, pause, aus,... direkt ausgeführt werden und auf den sateliten gehen und nicht direkt an die ki [...] außerdem sollen solche befehle, die nicht standard sind von der ki verstanden werden und dann auch wieder zum echo zurückgehen als ausgeführte aktion".
+
+**Gebaut:** `assistant/echo_words.py` und `echo_talk.py`, Werkzeug `echo` für das lokale Modell (Kurzzeile `E|Befehl`) und Claude. Bedienung und Grenzen: `docs/assistant.md`.
+
+**Entscheidungen**
+- Lautstärke läuft vor allen Rückfragen, "Leiser" wird also nie als Name verstanden.
+- "Stopp" hält einen Rollladen an, der in den letzten 75 Sekunden losgefahren ist, sonst den Ton.
+- Nach dem Aktivierungswort zählt Sprache schon ab 0,12 s (vorher 0,3 s), damit ein kurzes "Aus" nicht als Geräusch gilt.
+- Der Prompt des lokalen Modells ist um zwei Sätze länger.
+
+**Abnahme**
+- Automatische Tests grün, vom Ton des nachgestellten Echo Dot bis zum Befehl an ihn.
+- **Nicht geprüft:** echter Echo Dot, und wie zuverlässig das echte lokale Modell freie Formulierungen übersetzt (das Modell ist in der Bauumgebung nicht erreichbar).
+
+**Rollback:** Commit zurückdrehen, es gibt keine neuen Daten.
+
+## Phase 35: Gedächtnis und natürlichere Gespräche (2026-12-24)
+
+**Auftrag:** Cat klüger und natürlicher machen, seltener nach der Person fragen, "Revidiere das" und "Brich das ab" verstehen, ein Kurz- und Langzeitgedächtnis nach dem Vorbild menschlicher Gespräche bauen.
+
+**Ursachen (aus den Protokollen des Servers, nur gelesen):** Das Modell sah geschaltete Runden nicht und behauptete "Revidiert.", ohne zu schalten. Es ahmte die Frage "Bist du Roman?" nach. Der Echo Dot galt nicht als Mikrofon und bekam bei jeder Verbindung einen neuen Kanal.
+
+**Gebaut**
+- Kurz- und Langzeitgedächtnis: `docs/memory.md` (mit Quellen).
+- Stimme und Nachfragen: `docs/people.md`.
+- Geräte an Art und Ort finden: `docs/devices.md`.
+- Gespräch: Selbstkorrektur im Satz ("Mach das Licht an, äh nein, aus"), "ach, doch nicht" am Satzende, Berichtigung danach ("Nein, hoch!"), "noch etwas heller", "Und morgen?" nach dem Wetter, sofortige Antwort auf "Danke" und "Hallo", beim Sprechen wechselnde Bestätigungen statt immer "Okay".
+
+**Entscheidungen**
+- Rückgängig und Abbrechen laufen fest vor dem Modell: Sie müssen stimmen und dürfen nicht nur behauptet werden.
+- Älteres als 10 Minuten nimmt Cat nur nach Rückfrage zurück.
+- Verblasste Notizen werden nicht gelöscht.
+- Eine Websuche ist nicht eingebaut, weil sie Fragen an ein neues Ziel sendet. Das braucht eine Freigabe.
+- Keine neue Abhängigkeit, keine neue Einstellung.
+
+**Abnahme**
+- Automatische Tests grün, darunter die Sätze und Stimmwerte vom 24.12., ruff sauber. Geräte, Modell und Stimme sind darin nachgestellt.
+- **Nicht geprüft:** echter Server, echter Echo Dot, echte Rollläden, wie gut das lokale Modell die Zeile "Eben im Gespräch" nutzt und vorhandene Titel wiederverwendet. Die erste Fassung (hinter Caddy, mit Passwort) lief ab 24.12.2026, 19:16 Uhr, auf dem Server, `install.sh` nimmt ihren Caddy-Block wieder heraus.
+
+**Rollback:** Commits zurückdrehen. `usage.json` und die neuen Felder in `people.json` stören eine ältere Version nicht. Eine ältere Version schreibt `people.json` aber ohne `mics` und `asked` zurück.
+
+## Phase 36: Quick-Response und Python-Skripte (2026-12-24)
+
+**Auftrag:** Cat dreistufig machen: zuerst feste Sätze mit Aktion und Antwort wie bei Alexa, dann das lokale Modell, dann Claude. Dazu eine eigene Seite in der Verwaltung mit Claude-Chat und einfache Python-Skripte ohne Rechte mit Übergabewerten für Quick-Response und Skills.
+
+**Gebaut**
+- Quick-Response: `docs/quick.md`. Python-Skripte: `docs/scripts.md`.
+- Skills lassen sich in der Verwaltung auch anlegen und bearbeiten (`docs/skills.md`).
+- Die Sandbox schaut öfter nach neuen Aufträgen, ein kurzes Skript braucht dadurch etwa 0,15 statt bis zu 0,5 Sekunden.
+
+**Entscheidungen**
+- Die Anweisung vom 2026-10-17 "keine vorgefertigten Befehlssätze" ist damit ersetzt.
+- Geräte schaltet die erste Stufe nur, wenn jedes Wort verstanden ist. Türen, Schlösser und Garagen nie.
+- Das Modell schreibt neue Formulierungen nur im Leerlauf dazu, damit niemand darauf wartet.
+- Skripte laufen in der vorhandenen Sandbox, es gibt keinen neuen Container und keine neue Abhängigkeit.
+
+**Abnahme**
+- Automatische Tests, ruff und TypeScript grün. Verwaltung im Browser am PC- und Handyformat durchgespielt, mit nachgestellten Geräten und nachgestelltem Claude.
+- Erkennung mit 312 Geräten und 200 eigenen Satzmustern: höchstens 5 ms in der Bauumgebung. Skripte liefen mit dem echten Sandbox-Programm (ohne Container), eine Endlosschleife bricht nach 15 Sekunden ab.
+- Auf dem Server seit 24.12.2026 (ede01f6, mit Phase 35 und 38): 33 von 40 schaltbaren Geräten am Namen erkannt, keins verwechselt, höchstens 24 ms. Skript in der Sandbox: 0,1 s. Nichts geschaltet. Sicherung `~/homelm-backup-20261224-1525`, Images `homelm-backend:rollback-20261224-1525` und `homelm-sandbox:rollback-20261224-1525`.
+- Offen: Einige Lampen stehen doppelt in Cat ("... Farbe" und "... OnOff Only"), "Welche Lichter sind an?" nennt sie deshalb zweimal. Bei Markisen heißt "schließen" herunterfahren.
+- **Nicht geprüft:** echtes Schalten, Sprechen über den Echo, echtes Claude im Chat, Qualität der Formulierungen des lokalen Modells.
+
+**Rollback:** Commits zurückdrehen oder `CAT_QUICK=false`. Skills mit dem Schritt "Python-Skript" kennt eine ältere Version nicht, vorher `data/skills.json` sichern. `quick.json` und `scripts.json` stören sie nicht.
+
+## Phase 37: Musik-Player als eigene Anwendung (2026-12-24)
+
+**Auftrag:** Apple Music (Abo) als Player in openHAB, notfalls über einen simulierten Web-Player mit Anmeldung per Apple-ID und Code. Ausgabe per AirPlay auf dem Yamaha oder auf dem Echo, einstellbar, auch so, dass der Echo nur zum Sprechen da ist. Danach: "trenn den Apple music player von Cat. es soll einzeln sein." Zuletzt: keine Domain, nur per IP und Port im Heimnetz, ohne Passwort.
+
+**Gebaut:** eigene Anwendung in `music-player/` mit eigener Webseite und eigenen Daten. Sie läuft ohne Cat und erscheint in openHAB als Player. Cat hat nur noch eine Fernbedienung (`cat/music/`, Musikkarte). Der erste Aufbau als Teil von Cat ist ersetzt.
+
+**Entscheidungen**
+- Echter Chrome mit Apples Webseite, weil Apple für Linux nichts anderes anbietet und der Kopierschutz unangetastet bleibt.
+- Eigenes Compose-Modul in `/srv/docker`. Port nur an `192.168.0.10` und `127.0.0.1`, nichts in Caddy.
+- Ohne Passwort und Token (Anweisung des Nutzers): Wer im Heimnetz ist, darf alles. Der Player prüft weiter den Namen im Aufruf und die Herkunft, damit keine fremde Webseite ihn bedient.
+- Der Player kennt Anlagen und Standardausgabe, Cat fragt sie ab. Einstellungen gibt es nur an einer Stelle.
+- Den Ton für den Echo reicht Cat weiter, weil der Echo so nur eine Adresse braucht.
+- Kein Java-Add-on für openHAB: Das vorhandene HTTP-Binding reicht.
+- Abhängigkeiten nur im Player: `aiohttp`, `pyatv` (AirPlay, Version festgenagelt, weil innere Klassen benutzt werden), `rapidfuzz`.
+
+**Abnahme**
+- Automatische Tests für Player, Backend und Oberfläche grün.
+- Kette in der Bauumgebung: Webseite im Browser, echter Chrome mit **nachgebauter** Apple-Seite, Ton per AirPlay an shairport-sync 4.3.7. Der Testton kam unverfälscht an.
+- Auf dem Server: Image gebaut (1,94 GB), Probelauf ohne Anmeldung. Apples Seite lädt, der Yamaha antwortet aus dem Docker-Netz, Chrome braucht rund 345 MB, in der Spitze 483 MB. Grenze deshalb 700 MB.
+- Dabei gefunden: pyatv kündigt rohes PCM widersprüchlich an, shairport-sync machte daraus Rauschen. Der Player sendet jetzt ALAC.
+- **Nicht geprüft:** echte Apple-Seite und Anmeldung mit Code, echter Yamaha, echter Echo, echtes openHAB. AirPlay 2 und "AirPlay 1 mit Prüfung" liefen gegen keinen Empfänger. Die erste Fassung (hinter Caddy, mit Passwort) lief ab 24.12.2026, 19:16 Uhr, auf dem Server, `install.sh` nimmt ihren Caddy-Block wieder heraus.
+
+**Nachtrag: suchen und auswählen.** Auftrag: "in openhab/ cat jede Playlist/ song spielen/ suchen", als Widget "Apple Music Player" auf einer Seite "Apple_Player".
+- Player: Suche mit bis zu 12 Treffern je Art, alle eigenen Playlists (alle Seiten von Apple). openHAB bekommt die Trefferliste als JSON in einem Item, weil das HTTP-Binding nur abfragen kann.
+- Cat: Suche in der Musikkarte, "Such Lieder von Queen", "Spiel Nummer zwei", "Welche Playlists habe ich?".
+- Geprüft an einem echten openHAB 4.2.2 mit HTTP-Binding in der Bauumgebung, Apple-Seite nachgebaut. Dabei gefunden: openHAB schreibt "&" unverschlüsselt in die Adresse.
+- Widget und Seite fügt der Nutzer in der Oberfläche ein, dafür braucht es die Rechte eines Administrators.
+- Auf dem Server seit 24.12.2026, 19:58 Uhr (295284c): Player und Cat laufen, das Thing in openHAB ist online. Sicherung `~/homelm-backup-20261224-195659`, Image `homelm-backend:rollback-20261224-195659`. Noch offen: Ton auf dem Yamaha, Suche mit dem echten Apple-Konto, Speicher beim Abspielen.
+- Widget und Seite sind in der Main UI eingerichtet und funktionieren (Nutzer, 25.12.2026).
+
+**Rollback:** Cat: `CAT_MUSIC_URL` leeren und neu starten. Player: siehe `music-player/README.md`.
+
+## Phase 38: Familienkalender über openHAB (2026-12-24)
+
+**Auftrag:** "Binde meinen Familienkalender in Openhab ein und gib dann Cat darüber zugriff zum lesen und schreiben". Gelesen als: Die Nextcloud hinter der Website bekommt openHAB als Teilnehmer, und Cat geht über openHAB, nicht direkt. Eingebunden ist der gemeinsame Kalender "Familie", nicht die persönlichen.
+
+**Gebaut:** Regel, Items und Einrichtungsskript in `openhab/`, Transport und Sätze in `assistant/`. Bedienung, Einrichtung und Grenzen: `docs/kalender.md`.
+
+**Entscheidungen**
+- Regel in openHABs eingebauter Sprache (Rules DSL), kein Add-on. Das iCalendar-Binding kann nur lesen.
+- Die Regel ist ein enger Briefkasten für genau einen Kalender. Das Verstehen und Ändern der Termine bleibt in Cat, wo es Tests hat.
+- App-Passwort über Nextclouds Login Flow v2: niemand tippt oder sieht es.
+- Löschen erst nach "ja", Serien ändert Cat nicht.
+
+**Abnahme**
+- Von Cat bis zur Nextcloud mit den echten Programmen geprüft (openHAB 4.2.2 und Nextcloud 33 als Container in der Bauumgebung): lesen, Serie, eintragen, verschieben, löschen, Zugang per Link, mit der Gruppe geteilter Kalender, fehlender Zugang, verbotene Anfragen. Dazu automatische Tests mit nachgestelltem openHAB.
+- Auf dem Server seit 24.12.2026 (db8e250): Regel meldet "ok", Cat liest den Kalender über openHAB. Sicherung `~/homelm-backup-20261224-1235`, Image `homelm-backend:rollback-20261224-1235`.
+- **Nicht geprüft:** Schreiben auf dem Server, echte Sprache.
+
+**Rollback:** `CAT_CALENDAR_OPENHAB=false`, Rest in `docs/kalender.md`.
+
+## Phase 39: Neue Stimme Supertonic (2026-12-24)
+
+**Auftrag:** Bessere Stimme als Thorsten. CosyVoice fiel weg, weil es eine Grafikkarte braucht. Nach Hörproben: "Supertonic, Mann 2 mach den".
+
+**Gebaut:** `voice/supertonic.py`, Auswahl in der Verwaltung. Beschreibung und Messwerte: `docs/voice.md`.
+
+**Entscheidungen**
+- `sherpa-onnx` mit dem int8-Modell statt des Pakets `supertonic`: Prüfsumme und Quelle liegen fest (GitHub), wenig Speicher. Neue Abhängigkeiten: `sherpa-onnx`, `num2words`.
+- Piper bleibt geladen, damit Cat nie stumm ist.
+- Ton mit 22050 Hz wie bisher, damit sich für Echo und Satelliten nichts ändert.
+- `mem_limit` von Cat 1920 statt 1536 MB.
+
+**Abnahme**
+- Automatische Tests grün, dazu das echte Modell zusammen mit Piper in einem Prozess. Eine Spracherkennung verstand Uhrzeit, Datum, Minusgrade und Tausender richtig.
+- Tempo auf dem Server gemessen, in einem eigenen Container.
+- Auf dem Server seit 24.12.2026 (d00b976): Stimme `supertonic-mann-2` geladen, Echo und openHAB verbunden, Cat belegt 1,1 GiB, danach 1,5 GB verfügbar. Sicherung `~/homelm-backup-20261224-191036`, Image `homelm-backend:rollback-20261224-191036`.
+- **Nicht geprüft:** Klang am Echo Dot, Tempo während das lokale Modell rechnet.
+
+**Rollback:** In der Verwaltung "Piper" wählen und Cat neu starten. Vor einer älteren Version die Einstellungen "Sprachausgabe" und "Supertonic-Stimme" zurücksetzen: Sie kennt die beiden in `settings.json` nicht und schaltet dann die Gerätesteuerung auf "nur lesen".
+
+## Phase 40: Fehlerhilfe mit Claude (2026-12-24)
+
+**Auftrag:** "bau [...] noch einen claude chat in die verwaltung von cat ein, womit man fehler beheben kann". Gelesen als: Claude findet die Ursache selbst und repariert, was sich in Cat einstellen lässt, nach Bestätigung.
+
+**Gebaut:** Paket `doctor/`, Seite "Fehlerhilfe", Log-Datei `data/cat.log`. Beschreibung: `docs/doctor.md`. Der Chat der Quick-Responses und dieser teilen sich `claude/chat.py` und `ClaudeChat.tsx`.
+
+**Entscheidungen**
+- Claude bekommt keine Shell und keinen Zugriff auf den Server. Es bittet Cat um Einblicke, und Cat hat eine feste Liste von Reparaturen.
+- Programmfehler behebt es nicht selbst, sondern schreibt einen Bericht. Auf dem Server läuft nur, was der Nutzer freigibt.
+- Kein neuer Container und keine Änderung an der Brücke.
+
+**Abnahme**
+- Automatische Tests grün. Im Browser am PC- und Handyformat mit nachgestellter Brücke: fragen, nachsehen, übernehmen, Bericht.
+- Erste Probe mit echtem Claude (24.12.2026, 62988d1): Statt JSON kamen als Text ausgeschriebene Werkzeugaufrufe, und Cat zeigte sie als Antwort. Seitdem weist Cat so etwas ab und fragt neu.
+- Zweite Probe (fc9ba5b, leerer Datenordner): Beide Testfragen sinnvoll beantwortet, eine mit passender Reparatur, eine mit Fundstellen im Code.
+- Auf dem Server seit 24.12.2026, 21:06 Uhr (fc9ba5b): healthy, openHAB verbunden. Sicherung `~/homelm-backup-20261224-210240`. Ganz ohne Fehlerhilfe: Image `homelm-backend:rollback-20261224-205217`.
+- **Nicht geprüft:** die Seite im Browser auf dem Server, Reparaturen an echten Daten.
+
+**Rollback:** Älteres Image starten. `data/cat.log` und `data/doctor-chat.json` stören es nicht.
+
+## Phase 41: Drei Stufen, erste Stufe so umfangreich wie Alexa (2026-12-24)
+
+**Auftrag:** Alle Alexa-Befehle zusammentragen, die erste Stufe ohne KI mindestens gleichwertig machen, danach lokales Modell und Claude, alles in einem Chat mit gemeinsamem Kontext.
+
+**Gebaut:** Paket `reflex/`, Farben und relative Befehle für Geräte, Rückfragen, mehrere Befehle in einem Satz, Verlauf für Stufe 2 und 3, vorgezogene Texterkennung. Plan, Aufbau, Messung: `docs/reflex.md`. Alle Befehle: `docs/befehle.md`.
+
+**Entscheidungen**
+- Bausteine statt Satzliste, und nichts Statistisches: Dafür fehlen Trainingsdaten, und ein falsch geratener Schaltbefehl ist schlimmer als ein paar Sekunden Modell.
+- "Mach das Licht an" ohne Raum fragt nach, statt das Modell raten zu lassen. "Rollos runter" meint alle.
+- Schaltbefehle warten nicht mehr auf die Rückmeldung des Geräts. Meldet openHAB beim Senden einen Fehler, sagt Cat das weiterhin sofort.
+- Keine neuen Abhängigkeiten.
+
+**Abnahme**
+- Katalog: 348 von 360 Sätzen auf der erwarteten Stufe (vorher 200), der Rest braucht Musikanlage oder gelernte Stimmen. Der Katalog läuft als Test mit.
+- Stufe 1 in der Bauumgebung mit 190 Geräten: 1 bis 11 ms.
+- **Nicht geprüft:** echte Geräte (auch Farben an echten Lampen), echte Sprache, Tempo auf dem Server, Antwortqualität des lokalen Modells mit dem längeren Verlauf.
+
+**Geklärt:** "Markisen schließen = ausfahren" (Nutzer, 24.12.2026), öffnen ist einfahren.
+
+**Auf dem Server seit 24.12.2026, 22:41 Uhr** (Freigabe des Nutzers: "ja publishe den Umbau."), zuerst Commit f14e3be. Container gesund, openHAB (469 Geräte) und Echo verbunden, keine Fehler im Log, ohne Anmeldung 401. Speicher verfügbar vorher 1333 MB, nachher 1281 MB. Sicherung `/home/catscastle/homelm-backup-20261224-223932`, Image `homelm-backend:rollback-20261224-223932`.
+
+**Fund an der echten Geräteliste (nur gelesen, nichts geschaltet), danach behoben:** "Mach das Licht an" traf ohne Rückfrage "Lichterketten Betrieb", weil die unscharfe Suche nur die Art kannte; jetzt fragt Cat nach. "Alle Lichter aus" nahm auch "Zeitschaltung Weihnachtsbeleuchtung" mit; Hilfsschalter (Zeitschaltung, Automatik, Status, Szenario) zählen nicht mehr als Licht.
+
+**Korrektur auf dem Server seit 24.12.2026, 22:50 Uhr** (Commit 29ef0af, Freigabe des Nutzers: "ja"). Gesund, openHAB und Echo verbunden, beide Sätze im laufenden Container nur lesend bestätigt. Speicher verfügbar danach 1940 MB. Rückweg: Image `homelm-backend:rollback-20261224-224900` (Stand f14e3be) samt `/home/catscastle/homelm-backup-20261224-224900`; ganz vor den Umbau führt der Stand `20261224-223932`. Weiter ungeprüft: echtes Schalten, echtes Gespräch und Tempo am Echo.
+
+**Rollback:** Älteres Image starten, Daten bleiben verträglich. Einzeln: `CAT_VOICE_EARLY=false`, Bereiche unter Quick-Response abschalten.
+
+## Phase 42: Musik beim Sprechen leiser, abschaltbar (2026-12-24)
+
+**Auftrag:** "mach, dass man ausschalten kann dass er die Musik beim sprechen leiser macht"
+
+**Gebaut:** Schalter "Musik beim Sprechen leiser" in der Verwaltung (Gruppe Musik, gilt sofort), dazu der Satz "Mach die Musik beim Sprechen nicht mehr leiser". Gilt für Anlage und Echo, Beschreibung: `docs/music.md`. Der Musik-Player bleibt unverändert.
+
+**Entscheidungen**
+- Am Echo regelt das Gerät selbst. Cat stellt dessen Regler "Music ducking" auf 0 und später zurück. Laut Quelltext von techo5 heißt 0: gar nicht leiser. Am Echo ausgelesen: Wert -15, Bereich -40 bis -3. Deshalb schickt Cat erst -3, dann 0 (die erste Fassung auf dem Server, 47e2be6, blieb bei -3).
+- Nebenbei behoben: Lagen zwei Gespräche kurz hintereinander, konnte die Musik im zweiten zu früh wieder laut werden.
+
+**Abnahme:** Automatische Tests grün, Player und Echo nachgestellt. **Nicht geprüft:** echter Echo, echter Yamaha.
+
+**Auf dem Server seit 24.12.2026, 23:49 Uhr** (47e2be6, Freigabe des Nutzers: "ja"): gesund, openHAB (469 Geräte) und Echo verbunden, keine Fehler im Log. Der Schalter steht auf an. Sicherung `~/homelm-backup-20261224-234704`, Image `homelm-backend:rollback-20261224-234704`.
+
+**Rollback:** Vor einer älteren Version die Einstellung zurücksetzen und beim Echo prüfen, dass "Music ducking" wieder den alten Wert hat. Eine ältere Version kennt `music_duck` in `settings.json` nicht und schaltet dann die Gerätesteuerung auf "nur lesen".
+
+## Phase 43: So schnell wie möglich (2026-12-25)
+
+**Auftrag:** "Gehe das komplette System von vorne bis hinten selbstständig durch und mach alles so effizient und schnell wie möglich [...] Stufe 1 (primär) und stufe 2 so qualitativ gut, effizient und vor allem so schnell wie möglich!"
+
+**Vorher gemessen** (Server, 16 echte Äußerungen seit dem Umbau, ab dem letzten Wort): feste Befehle 4,2 s bis zum ersten Ton, davon 1,1 s Pause, 2,2 s Texterkennung, 0,9 s Stimme. Lokales Modell: Antwort ab etwa 20 s, weil Hintergrundaufgaben Cats gelesene Anweisungen aus dem Modell verdrängten.
+
+**Gebaut** (Einzelheiten: `docs/voice.md`)
+- Satzende sofort bei vollständigen Befehlen, schnelle Spracherkennung mit Gegenprobe, kürzeres Whisper-Fenster, vorbereitete Antworten in Cats Stimme, Modelle warmhalten, Piper erst bei Bedarf.
+- Lokales Modell: Alle Hintergrundaufgaben beginnen mit denselben Anweisungen wie Cat (`llm/shared.py`), sie werden also nicht neu gelesen. Der erste Satz wird gesprochen, sobald er steht. Das Aktivierungswort weckt das Modell.
+- Stufe 1 versteht mehr: Wetter an anderen Orten (sagt ehrlich, dass Cat nur das Wetter am Haus kennt, vorher riet das Modell), Dachrollo, typische Hörfehler.
+
+**Runden** (nachgesprochene Sätze auf dem Server mit `scripts/latency_bench.py`, letztes Wort bis erster Ton, Einzelmessungen)
+
+| Satz | vor Runde 1 | Runde 1 (01:12) | Runde 2 (02:06) | Runde 3 (09:45) |
+|---|---|---|---|---|
+| Wie spät ist es? | 3,12 s | 1,45 s | 1,71 s | 1,32 s |
+| Timer auf 12 Minuten | 2,92 s | 1,78 s | 1,29 s | 1,45 s |
+| Lauter | 2,92 s | 1,40 s | 1,38 s | 1,38 s |
+| Danke | 2,81 s | 1,31 s | 0,39 s | 0,37 s |
+| Milch auf die Liste | 3,19 s | 1,31 s | 0,49 s | 0,54 s |
+| Hauptstadt von Australien (Modell) | 8,46 s | 10,06 s | 6,62 s | 3,65 s |
+| Himmel blau (Modell) | 12,93 s | 11,71 s | 11,06 s | 7,59 s |
+
+- Runde 3 lädt Whisper nur noch bei Bedarf: Spitze im Messlauf 1369 statt 1886 MB.
+- Runde 4: Umständliche Wünsche laufen ohne Modell (`reflex/rephrase.py`: "Mach doch endlich mal das Licht an, man sieht ja nix", "Es wäre super, wenn das Rollo halb zu wäre", "Kannst du mich in einer Viertelstunde an die Pizza erinnern?"). Hängt eine Bedingung oder Einschränkung daran ("aber nur kurz", "wenn ich gehe"), entscheidet weiter das Modell. Übliche Timer-Antworten sind vorgesprochen.
+
+- Runde 4 gemessen (10:20): Wie spät 1,08 s, Timer 0,49 s, Lauter 0,92 s, Danke 0,44 s. Fünf Kerne mit je drei Threads machen die Stimme 28 Prozent schneller.
+- Runde 5, "ich habe das Gefühl, dass nahezu alles aufs Modell geht": Das stimmte. Von 48 erkannten Sätzen seit dem 24.12. 21 Uhr gingen 36 ans Modell oder an Claude. Darauf die Anweisung: "es soll alles auf grundebene mindestens so gut wie Alexa sein und dann wenn alexa nicht mehr weiterwissen würde mit dem Modell reingrätschen".
+
+**Runde 5, freie Formulierungen** (Testhaus, ohne Sprache; "neu" heißt: Sätze vor dem Nachbessern noch nie geprüft)
+
+| Reihe | Sätze | beim ersten Versuch am Modell | nach dem Nachbessern |
+|---|---|---|---|
+| Alltag 1 und 2 | 347 | 42 von 174 (nur Reihe 1 gemessen) | 23 |
+| typische Alexa-Sätze | 200 | 37 | 6 |
+| Alltag neu | 171 | 41 | 6 |
+| Alltag neu | 143 | 27 | 5 |
+| bewusst sehr frei | 60 | 28 | 7 |
+| Alltag neu, letzte Reihe | 40 | 6 | 0 |
+
+- Ehrlich gelesen: Bei Sätzen, die niemand vorher geprüft hat, landete zuletzt noch etwa jeder siebte beim Modell. 68 Gegenproben (Wissensfragen, Erzählungen, Bedingungen) bleiben beim Modell und schalten nichts.
+- `reflex/rephrase.py` liefert jetzt mehrere Fassungen (`rephrasings`): Regeln, einfacher gebaut, ohne Füllwörter. Kosten: im Mittel rund 1 ms auf dem Entwicklungsrechner.
+- Neu ohne Modell: "Wann regnet es" (stündliche Werte desselben Wetterdienstes), Frost, Wind, Luftfeuchte, mehrere Tage, "alle Lichter aus außer", zwei Timer, Wecker früher oder später, geplantes Schalten mehrerer Geräte, Lied von vorn, Zufall, Dauerschleife, offene Fenster (nur lesen), Jahreszeiten.
+- Behobene Fehler: "Milch auf die Liste setzen" legte eine Liste "Setzen" an, "Tu Bananen auf die Liste" strich sie, "Mach Musik" hielt sie an, "Schneit es morgen" antwortete mit Regen, "Weck mich am Wochenende" galt nur für einen Tag, "Lass das Licht an" fragte nach dem Licht.
+- Behauptet das lokale Modell ohne Schaltvorgang "Licht im Wohnzimmer an", fällt das jetzt auf (`intents/claims.py`).
+
+- Eingespielt am 25.12. um 12:22 Uhr (d419ac2): von den 48 echten Sätzen versteht Stufe 1 jetzt 20 statt 12, der Rest ist vor allem Gespräch, Mitgehörtes und Wissen. Gemessen: Danke 0,4 s, Uhrzeit 1,1 s, Wetter morgen 1,6 s. Sicherung 20261225-121917.
+- Danach: Eine Musikanlage gilt als ein Gerät (`quick/house.py`). "Yamaha aus" schaltet nur den Betrieb, "Yamaha lauter" regelt ihre Lautstärke, auch ohne Musik von Cat, höchstens 50 Prozent auf Ansage.
+- Eingespielt um 12:33 Uhr (2294079), mit der echten Geräteliste geprüft, ohne zu schalten. Sicherung 20261225-123132 (Stand d419ac2). Offen: der Absenkungswert am Echo ist nicht abgelesen. In `/srv/homelm/bench/probe7` liegen Kopien von Cats Daten, die weg können.
+
+**Vergleich der Anweisungen für das lokale Modell** (Antworten wie gewünscht): kurz 38 von 44, gelenkt 38 (vier Gerätefehler), gesprächig 36. `compact` bleibt. Gemma 4 E2B schaffte 17 bis 22 von 36, qwen3 29. Bekannte Schwäche: qwen3 erfindet Fakten.
+
+**Entscheidungen**
+- Alles bleibt auf dem Server (Nutzer: "ok dann lassen wir das" zum Rechnen auf dem Echo, "nein der kommt als helfer nicht in frage" zum PC).
+- Parakeet statt Whisper: schneller und genauer. Whisper bleibt als Ersatz, wird aber nur bei Bedarf geladen.
+- Keine neue Abhängigkeit, ein neues Modell (640 MB auf der Platte). Die Prüfsumme ist selbst berechnet, nicht mit einer veröffentlichten verglichen.
+
+**Sicherungen auf dem Server:** `homelm-backend:rollback-<Zeit>` und `~/homelm-backup-<Zeit>`: 20261225-005918 (Stand 47e2be6), 20261225-015525 (c63385d), 20261225-092646 (71dbaef), 20261225-100305 (cbc28dd), 20261225-103733 (30baf5b).
+
+**Rollback:** Einzeln `CAT_LOCAL_PROMPT=compact`, `CAT_CPUS=3.0`, `CAT_STT_FAST=false`, `CAT_VOICE_EARLY=false`. Ganz: älteres Image starten, die Daten bleiben verträglich.
+
+## Phase 44: Internet, Standort und die Befehle aus sieben Artikeln (2026-12-25)
+
+**Auftrag:** Alle Befehle aus sieben Artikeln über Alexa sollen gehen, Cat soll den Standort kennen, googeln und das Ergebnis zusammenfassen, danach direkt online.
+
+**Gebaut**
+- Paket `web/` (`docs/web.md`): Standort, Entfernungen, Wetter an anderen Orten, Pollenflug, Lexikon, Zahlen und Alter, Bundesliga, Websuche über das Claude-Abo.
+- Brücke: eigene Betriebsart nur mit `WebSearch`. Dabei behoben: Ohne Eingangsordner verlor Claude die Lesewerkzeuge für das Gedächtnis.
+- Quiz, Stadt Land Fluss, Geschichten, Lieder, Sprüche, "Was hast du gehört", Verlauf löschen (mit Rückfrage), Müllabfuhr aus dem Kalender.
+- Sätze, die die Musik fälschlich für sich hielt ("Spiel ein Tierquiz"), laufen richtig.
+
+**Gemessen** (Testhaus, gestellte Dienste): Von 262 Sätzen aus den Artikeln gingen vorher 155 ans Modell, jetzt 34 (Übersetzungen, Rezepte, offene Fragen, Türen, Szenen, Geräte, die es im Testhaus nicht gibt). 68 Gegenproben: 63 bleiben beim Modell, 5 beantwortet Stufe 1 richtig.
+
+**Geht nicht, Cat sagt es ehrlich:** Anrufe, Nachrichten und Drop-In, Bestellungen, Netflix und Fire TV, Podcasts und Hörbücher, Bluetooth, Handy suchen, Vorspulen im Lied, Wecken mit Musik, Flüstermodus, Routen mit Live-Verkehr.
+
+**Eingespielt** am 25.12. um 13:13 Uhr (fa848af), Sicherung 20261225-131027. Mit echten Diensten geprüft: Lexikon, Wikidata, Bundesliga, Wetter in Hamburg, Pollen, Nachrichten, Radiosuche. Dabei gefunden und danach behoben:
+- Die alte Brücke kann nicht suchen und erfand Ergebnisse samt Quelle. Cat verwirft jetzt jede Antwort, für die Claude kein Werkzeug benutzt hat. Der Neustart der Brücke braucht `sudo` (`claude.env`), das macht der Nutzer.
+- Wikimedia bremst bei vielen schnellen Anfragen (HTTP 429): einmal kurz warten, dann noch ein Versuch. Leere Treffer werden nicht gemerkt.
+- "Rhein" fand zuerst den Familiennamen, "Sankt Augustin" heißt beim Dienst "St. Augustin", "leichter Regen" bei 3 Prozent widersprach sich.
+- Name und Koordinaten des Wohnorts passen auf dem Server nicht zusammen. "Ich wohne in ..." berichtigt das jetzt auch bei gleichem Namen.
+- Nachbesserungen eingespielt um 13:23 Uhr (ee93549), Sicherung 20261225-132149. Brücke vom Nutzer um 14:54 Uhr neu gestartet.
+- **Websuche abgenommen:** 11 von 11 Suchen mit Antwort, 9 bis 13 s. Stichproben (DAX, Bundeskanzler, Sonnenfinsternis, ARD-Programm) gegengeprüft und richtig. `haiku` bleibt: im Schnitt 10,6 statt 11,5 s, und `sonnet` hängte Bemerkungen über Anweisungen in den Suchergebnissen an.
+- Offen: Der Nutzer muss den Wohnort einmal ansagen, die Koordinaten passen nicht zum Namen. Wikidata bremst nach mehreren schnellen Fragen etwa 30 bis 40 s.
+
+## Phase 45: Natürlich sprechen (2026-12-25)
+
+**Rückmeldung des Nutzers:** "Er sagt statt am zweiten 'am zwei (dann lange pause) oktober'", "Und beim Jahr auch sperrig".
+
+**Ursache:** Der Zerteiler hielt den Punkt in "2. Oktober" für ein Satzende und schickte "am 2." allein zur Stimme. Jahreszahlen liefen als "eintausendneunhundert...".
+
+**Gebaut:** `voice/spoken.py` für alle Wege (feste Antworten, Modell, Claude, Websuche, Durchsagen): Datum mit Beugung, Jahre, Uhrzeiten, Bereiche, Spielstände, Geld, Einheiten, Abkürzungen, Brüche, Telefonnummern, "1 Minute" als "eine Minute". Der Text im Chat bleibt, wie er war.
+
+## Phase 46: Von selbst nachschlagen (2026-12-25)
+
+**Auftrag:** "Er soll fragen nach dingen die er nicht kennt an die Ki geben und dann entscheiden (wenns anders geht auch ohne ki) dass er dann googelt", der Suchwunsch soll "irgendwo in der Anfrage kommen". Das Tageslimit bleibt bei 25.
+
+**Gebaut:** `web/curious.py` (klare Faktenfragen gleich in die Suche), `web/wish.py` (Suchwunsch überall im Satz, "Dann google das"), Übergabe aus dem Modell an die Suche statt an Claudes Gedächtnis. Regeln: `docs/web.md`.
+
+**Eingespielt** am 25.12. um 15:22 Uhr (03fc979), Sicherung 20261225-152058. Phase 45 lief schon ab 15:18 Uhr (17f552c), Sicherung 20261225-151531: längste Pause mitten im Satz 0,04 bis 0,22 s in sechs Sätzen. Das Rücklesen durch die Spracherkennung fehlt (zu wenig Speicher im Container).
+**Abnahme im Chat:** drei von drei Suchen richtig ausgelöst (Haizähne von selbst, "google das mal" am Satzende, "Dann google das"), zwei Gegenproben ohne Suche. Offen: Bei "weiches Ei" und "Warum ist das Internet so langsam" gab das lokale Modell an Claude ab, das kostet je eine Frage vom Tageslimit. Füllsatz "sehe schnell bei Weiches nach", einmal "agy:" vor einer Antwort des lokalen Modells.
+
+## Phase 47: Kalender im Alltag, zwei Zwischensprüche weg (2026-12-25)
+
+**Auftrag:** "Streiche die Zwischenphrasen Kurz ich denke und gleich im kopf", im Kalender allgemein fragen, was noch ansteht, Ereignisse hinzufügen, fragen, wann ein bestimmtes Ereignis ist.
+
+**Gebaut**
+- `assistant/calendar_talk.py` (ersetzt die Satzmuster in `caldav.py`): offene Fragen (zwei Wochen, sonst der nächste Termin danach), Zeiträume, freies Eintragen mit Dauer und über mehrere Tage, "Wann ist ...?" mit ähnlichen Titeln. Alles ohne Modell, Sätze in `docs/kalender.md`.
+- Behoben: "Trag Friseur morgen um 15 Uhr ein" landete um 15:01 Uhr ("ein" als Minute). Bei "Wie heißt der Termin?" kam die Uhrzeit mit in den Titel. "Um drei" beim Eintragen ist jetzt 15 Uhr.
+- Das Jahr sagt Cat nur noch dazu, wenn der Tag mehr als 300 Tage weg ist.
+- Füllsätze mit "denken", "Kopf" und "Gedanke" gesperrt, auch schon gespeicherte und selbst geschriebene. Ein Gerätename im Füllsatz muss ein Hauptwort aus der Frage sein ("bei Weiches nach"). "agy:" vor Antworten des lokalen Modells wird abgeschnitten.
+
+**Gemessen** (Testhaus mit nachgestelltem Kalender): Von 89 Fragen gingen vorher 65 ans Modell, jetzt 12 (Gegenproben und das mehrdeutige "Was kommt noch?"). Von 52 Sätzen zum Eintragen vorher 21, jetzt 4 zu Recht.
+
+**Eingespielt** am 25.12. um 15:43 Uhr (e0431cc), Sicherung und Image `20261225-154128`. Lesend geprüft über den Chat: fünf Kalenderfragen in 0,2 bis 0,5 s ohne Modell. Acht gestrichene Füllsätze sind aus der laufenden Liste verschwunden, darunter "Kurz, ich denke." und "Kurz im Kopf.". Offen: Das Eintragen ist nur im Testhaus geprüft, nicht im echten Kalender, und Antworten mit mehreren Terminen kamen live noch nicht vor.
+
+**Nachbesserung (Rückmeldung des Nutzers):** Ein Essen in einem Gasthof stand im Kalender, Cat fand es nicht (Name hier geändert). Verstanden wurde "Brandel", die Suche verlangte jedes Wort im Titel, und das lokale Modell behauptete dann ungeprüft, der Termin stehe nicht im Kalender. Jetzt vergleicht die Suche auch den Klang, Ort und Beschreibung, "Essen im Brandl" findet auch "Brandl", halbe Treffer nennt Cat als solche. "Schau im Kalender, wann ..." wird verstanden. Behauptet das Modell etwas über den Kalender, ohne nachzusehen, sagt Cat stattdessen, dass es die Frage nicht verstanden hat.
+
+**Eingespielt** am 25.12. um 15:55 Uhr (e997f55), Sicherung und Image `20261225-155354`. Drei Fragen nach dem Termin, auch mit verhörtem Namen, im Chat richtig beantwortet (0,2 bis 0,8 s, ohne Modell). Am Echo nicht gesprochen geprüft.

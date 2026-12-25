@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -13,6 +14,7 @@ log = logging.getLogger("cat.audit")
 _SENSITIVE = ("token", "password", "passwort", "secret", "key", "authorization")
 MAX_TEXT = 300
 MAX_DEPTH = 4
+TAIL = 1024 * 1024  # so viel vom Ende des Protokolls wird gelesen
 
 
 def redact(value: Any, depth: int = 0) -> Any:
@@ -67,3 +69,23 @@ class AuditLog:
         except OSError:
             # Das Log darf den Betrieb nicht stoppen, der Fehler steht aber im Server-Log.
             log.exception("Audit-Log nicht schreibbar: %s", self._path)
+
+
+def read_tail(path: Path) -> list[dict[str, Any]]:
+    """Die letzten Einträge, neueste zuerst. Kaputte Zeilen werden übersprungen."""
+    try:
+        with path.open("rb") as fh:
+            size = fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, size - TAIL))
+            raw = fh.read()
+    except FileNotFoundError:
+        return []
+    rows = []
+    for line in reversed(raw.splitlines()):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue  # angeschnittene erste Zeile
+        if isinstance(entry, dict):
+            rows.append(entry)
+    return rows

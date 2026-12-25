@@ -1,15 +1,17 @@
 import json
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from cat.agent.responder import build_responder
-from cat.agent.router import RoutedResponder
+from cat.agent.router import NOT_LOOKED, RoutedResponder, only_asks_time
 from cat.claude.bridge import ClaudeResult
 from cat.claude.budget import ClaudeBudget
 from cat.claude.text import FOOTER_PREFIX
 from cat.config import Settings
+from cat.dialog import handle_user_text
 from cat.llm.base import LLMError, TextDelta, ToolCall
 from cat.state import AppState
 from cat.ws.protocol import ChatMessage, ProviderState, StageShow
@@ -24,7 +26,7 @@ class FakeClaude:
         self.prompts: list[str] = []
         self.systems: list[str] = []
 
-    async def ask(self, prompt: str, system: str) -> ClaudeResult:
+    async def ask(self, prompt: str, system: str, memory: bool = True) -> ClaudeResult:
         self.prompts.append(prompt)
         self.systems.append(system)
         return self._results.pop(0)
@@ -293,3 +295,142 @@ async def test_warm_up_runs_once_while_the_model_is_hot(tmp_path: Path) -> None:
     assert "Du bist Cat" in system and "ask_claude" in names
     await env.responder.warm(idle_s=0.0)  # type: ignore[union-attr]
     assert len(provider.warmed) == 2
+
+
+async def test_a_plain_time_question_stays_short_for_the_model(tmp_path: Path) -> None:
+    """Am Echo Dot kosteten Notizen und Verlauf bei "Wie spät ist es?" 29 s Wartezeit."""
+    provider = FakeProvider([TextDelta("Es ist 22 Uhr 44.")])
+    env = Env(tmp_path, provider, None, 10)
+    env.state.memory.remember("Uhr", "Die spät gekaufte Uhr steht im Flur.", "allgemein")
+    history = [
+        ChatMessage(id="1", role="user", text="Erzähl mir etwas", ts=0.0),
+        ChatMessage(id="2", role="assistant", text="Eine lange Geschichte.", ts=0.0),
+        ChatMessage(id="3", role="user", text="Wie spät ist es?", ts=0.0),
+    ]
+    reply = [d async for d in env.responder.reply(history, spoken=True, room="Wohnzimmer")]
+    assert "".join(reply) == "Es ist 22 Uhr 44."
+    seen = provider.calls[0]["messages"]
+    assert len(seen) == 1 and "Aktuelle Zeit" in seen[0]["content"]
+    assert "Erinnerungen" not in seen[0]["content"]
+
+
+def test_only_pure_time_questions_count_as_such() -> None:
+    for text in ("Wie spät ist es?", "Welcher Tag ist heute?", "Cat, sag mir bitte die Uhrzeit"):
+        assert only_asks_time(text), text
+    for text in ("Welche Termine habe ich heute?", "Wann kommt Oma?", "Was ist das?"):
+        assert not only_asks_time(text), text
+
+
+async def test_the_model_knows_what_das_refers_to_but_not_yesterdays_talk(make) -> None:  # type: ignore[no-untyped-def]
+    env = make([TextDelta("Ein Rollladen.")], claude=FakeClaude())
+    now = time.time()
+
+    def row(role: str, text: str, ts: float, tooled: bool = False) -> ChatMessage:
+        return ChatMessage(id=str(ts), role=role, text=text, ts=ts, tooled=tooled)  # type: ignore[arg-type]
+
+    history = [
+        row("user", "Wer war Goethe?", now - 90000),
+        row("assistant", "Ein Dichter.", now - 89990),
+        row("user", "Fahr das Treppenrollo runter", now - 20, True),
+        row("assistant", "Okay, Treppenrollo fährt runter.", now - 18, True),
+        row("user", "Was ist das?", now),
+    ]
+    "".join([d async for d in env.responder.reply(history)])
+    sent = str(env.provider.calls[0]["messages"])
+    assert "Eben im Gespräch" in sent and "Treppenrollo" in sent
+    assert "Goethe" not in sent
+
+
+async def test_the_next_question_starts_with_what_was_prepared(tmp_path: Path) -> None:
+    """Alles vor der Frage ist schon gelesen: Verlauf, Raum und die letzten Runden stehen vorn."""
+
+    class Reader(FakeProvider):
+        ready: list[Any] = []
+
+        async def warm(self, system: str, tools: list[Any], messages: Any = None) -> None:
+            self.ready.append(messages)
+
+    provider = Reader([TextDelta("Weil er blau ist.")], [TextDelta("Canberra ist es.")])
+    env = Env(tmp_path, provider, None, 10)
+    env.state.responder = env.responder
+    await handle_user_text(env.state, "Warum ist der Himmel blau?", "Küche", spoken=True)
+    await env.responder.prepare("Küche")  # type: ignore[union-attr]
+    await env.responder.prepare("Küche")  # type: ignore[union-attr]
+    assert len(provider.ready) == 1  # nichts Neues: nicht noch einmal rechnen
+    await handle_user_text(
+        env.state, "Was ist die Hauptstadt von Australien?", "Küche", spoken=True
+    )
+    *before, last = provider.ready[0]
+    *history, question = provider.calls[-1]["messages"]
+    assert history[: len(before)] == before and len(history) == len(before)
+    assert question["content"].startswith(last["content"].rstrip())
+    assert question["content"].endswith("Was ist die Hauptstadt von Australien?")
+
+
+async def test_start_waits_for_the_local_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nach dem Hochfahren des Servers ist Ollama oft später bereit als Cat."""
+    answers = [False, False, True]
+
+    async def warm(self: object, idle_s: float = 0) -> bool:
+        return answers.pop(0)
+
+    monkeypatch.setattr(RoutedResponder, "warm", warm)
+    await RoutedResponder.warm_at_start(object.__new__(RoutedResponder), retry_s=0)
+    assert answers == []
+
+
+class SearchingClaude(FakeClaude):
+    """Kann auch im Internet suchen, merkt sich die Suchen getrennt."""
+
+    def __init__(self) -> None:
+        super().__init__(ok("Aus dem Gedächtnis."))
+        self.searches: list[str] = []
+
+    async def ask(self, prompt: str, system: str, memory: bool = True, **more: Any) -> ClaudeResult:
+        if not more.get("web"):
+            return await super().ask(prompt, system, memory)
+        assert not memory
+        self.searches.append(prompt)
+        return ClaudeResult(True, text="Durch Luftdruck.\nQuelle: dwd.de", turns=2)
+
+
+async def test_facts_the_model_does_not_know_are_searched(make) -> None:  # type: ignore[no-untyped-def]
+    claude = SearchingClaude()
+    env = make([TextDelta("Das weiß ich leider nicht.")], claude=claude)
+    env.state.web.enabled = True
+    assert await env.ask("Wie entsteht Wind?") == "Durch Luftdruck. Quelle: dwd.de."
+    assert len(claude.searches) == 1 and claude.prompts == [] and env.budget.used_today == 1
+
+
+async def test_the_model_may_complete_a_follow_up(make) -> None:  # type: ignore[no-untyped-def]
+    claude = SearchingClaude()
+    call = ToolCall("1", "ask_claude", {"question": "Wie alt ist Angela Merkel?"})
+    env = make([call], claude=claude)
+    env.state.web.enabled = True
+    await env.ask("Und wie alt ist sie?")
+    assert "Angela Merkel" in claude.searches[0]
+
+
+async def test_tasks_still_go_to_claude_itself(make) -> None:  # type: ignore[no-untyped-def]
+    claude = SearchingClaude()
+    env = make([TextDelta("Das kann ich leider nicht.")], claude=claude)
+    env.state.web.enabled = True
+    await env.ask("Schreib mir ein Gedicht über den Winter")
+    assert claude.searches == [] and len(claude.prompts) == 1
+
+
+async def test_senseless_label_is_cut_off(make) -> None:  # type: ignore[no-untyped-def]
+    said = "Hagel entsteht in hohen Gewitterwolken aus Wassertropfen."
+    env = make([TextDelta(f"agy: {said}")], claude=FakeClaude())
+    assert await env.ask("Wie entsteht Hagel?") == said
+    said = "Zwei Schritte: erst rühren, dann backen."
+    assert await make([TextDelta(said)], claude=FakeClaude()).ask("Wie backe ich das?") == said
+
+
+async def test_model_may_not_guess_what_the_calendar_says(make) -> None:  # type: ignore[no-untyped-def]
+    guess = "Hallo Roman! Das Essen im Brandel steht nicht im Kalender."
+    env = make([TextDelta(guess)], claude=FakeClaude())
+    assert await env.ask("Und das Essen, wann war das gleich?") == NOT_LOOKED
+    said = "Der gregorianische Kalender gilt nicht überall."
+    env = make([TextDelta(said)], claude=FakeClaude())
+    assert await env.ask("Welcher Kalender gilt wo?") == said
