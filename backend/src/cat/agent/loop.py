@@ -240,11 +240,12 @@ class Agent:
         """Der gleichbleibende Anfang jeder Anfrage: Systemprompt und Werkzeuge."""
         return self._system_prompt(), self._registry.schemas(self._hidden)
 
-    async def warm(self) -> None:
-        """Lässt den Anbieter Systemprompt und Werkzeuge vorab verarbeiten (falls er das kann)."""
+    async def warm(self, messages: list[Message] | None = None) -> None:
+        """Lässt den Anbieter Systemprompt, Werkzeuge und den Anfang des Gesprächs vorab
+        verarbeiten (falls er das kann)."""
         warm = getattr(self._provider, "warm", None)
         if warm is not None:
-            await warm(*self.prefix())
+            await warm(*self.prefix(), *([messages] if messages else []))
 
     async def _execute(self, call: ToolCall, ctx: ToolContext, user_text: str = "") -> str:
         """Führt ein Werkzeug aus und protokolliert jeden Aufruf (auch Fehlschläge)."""

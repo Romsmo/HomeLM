@@ -11,7 +11,9 @@ Läuft mit altem und neuem Stand, für den Vergleich nacheinander starten:
 
 import asyncio
 import inspect
+import logging
 import os
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -34,6 +36,8 @@ SENTENCES = (
     "Was steht auf der Einkaufsliste?",
     "Was ist die Hauptstadt von Australien?",
     "Warum ist der Himmel blau?",
+    "Wer hat das Telefon erfunden?",
+    "Was kann ich heute Abend kochen?",
 )
 FRAME_S = 0.032
 
@@ -81,6 +85,8 @@ async def one(state: AppState, pcm: bytes) -> None:
 
 
 async def main() -> None:
+    logging.getLogger("cat.llm").setLevel(logging.INFO)
+    logging.getLogger("cat.llm").addHandler(logging.StreamHandler(sys.stdout))
     data = Path(tempfile.mkdtemp())
     os.symlink("/models", data / "models")
     settings = Settings(data_dir=data, voice=True)  # type: ignore[call-arg]
@@ -97,7 +103,7 @@ async def main() -> None:
         spoken.append(resample(raw, tts.sample_rate, SAMPLE_RATE).rstrip(b"\0"))
     for pcm in spoken:
         await one(state, bytes(SAMPLE_RATE) + pcm)
-        await asyncio.sleep(1)
+        await asyncio.sleep(9)  # so lange dauert auch im Alltag mindestens die nächste Frage
 
 
 if __name__ == "__main__":

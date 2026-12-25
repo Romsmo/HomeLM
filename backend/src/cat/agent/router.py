@@ -20,6 +20,7 @@ import time
 from collections.abc import AsyncIterator
 
 from cat.agent.context import (
+    CONVERSATION_GAP_S,
     FOLLOW_UP_CHARS,
     current_conversation,
     is_follow_up,
@@ -44,7 +45,7 @@ from cat.claude.text import (
     split_html,
 )
 from cat.intents.text import tokenize
-from cat.llm.base import LLMError, ToolSchema
+from cat.llm.base import LLMError, Message, ToolSchema
 from cat.stage.tools import show_html
 from cat.state import AppState
 from cat.ws.protocol import ChatMessage
@@ -129,6 +130,17 @@ def ctx_device_related(state: AppState, question: str) -> bool:
     return state.devices.mentions_device(question)
 
 
+def _messages(history: list[ChatMessage]) -> list[Message]:
+    """Ohne Geräte-Runden: Das Modell soll Werkzeuge nutzen, nicht frühere Antworten kopieren.
+    Kurzer Verlauf: Lange frühere Antworten (z. B. von Claude) sind für das kleine Modell nur
+    Prompt-Zeit."""
+    return to_llm_messages(
+        [(m.role, m.model_text or m.text) for m in history if not m.tooled],
+        limit=8,
+        max_chars=280,
+    )
+
+
 class RoutedResponder:
     """Responder für den Lokal-zuerst-Modus (Protokoll `state.Responder`)."""
 
@@ -147,6 +159,7 @@ class RoutedResponder:
         self._budget = budget
         self.budget = budget  # für die Verwaltung: Verbrauch und Tageslimit
         self._last_use = 0.0
+        self._prepared: object = None  # der zuletzt vorgelesene Anfang, siehe prepare()
         # Aufseher-Modus (claude/supervisor.py): wird nach dem Bau gesetzt (er braucht den Router).
         self.supervisor: Supervisor | None = None
 
@@ -158,7 +171,42 @@ class RoutedResponder:
         await self._agent.warm()
 
     def prefix(self) -> tuple[str, list[ToolSchema]]:
+        """Für Nebenaufgaben (llm/shared.py). Sie verdrängen das vorgelesene Gespräch."""
+        self._prepared = None
         return self._agent.prefix()
+
+    async def prepare(self, room: str | None, idle_s: float = 60.0) -> None:
+        """Alles vorlesen, was vor der nächsten gesprochenen Frage schon feststeht: Anweisungen,
+        Verlauf, Raum. Auf dem Server kostet jedes Token rund 25 ms, und so bleibt der Frage
+        nur noch ihr eigener Text."""
+        rows = self._state.chat
+        fresh = bool(rows) and time.time() - rows[-1].ts <= CONVERSATION_GAP_S
+        history = current_conversation(list(rows)) if fresh else []
+        messages = _messages([*history, ChatMessage(id="", role="user", text="?", ts=time.time())])
+        head = self._lead(history, True, room)
+        messages[-1] = {"role": "user", "content": f"[{head}\n\n"}
+        idle = time.monotonic() - self._last_use
+        if messages == self._prepared and idle < idle_s:
+            return
+        self._prepared = messages
+        self._last_use = time.monotonic()
+        await self._agent.warm(messages)
+
+    def _lead(
+        self, before: list[ChatMessage], spoken: bool, room: str | None, follow_up: bool = False
+    ) -> str:
+        """Der Teil des Kontexts, der nicht von der Frage abhängt. Er steht immer vorn."""
+        if follow_up:  # bei einer Rückfrage mehr Runden und ausführlicher
+            just_now = recent_exchanges(before, 4, latest_chars=FOLLOW_UP_CHARS)
+        else:
+            just_now = recent_exchanges(before, 2)
+        parts = (
+            SPOKEN_HINT if spoken else "",
+            room_hint(room) if room else "",
+            self._state.devices.last_device_hint(),
+            just_now,
+        )
+        return "\n\n".join(p for p in parts if p)
 
     def _available(self) -> bool:
         return self._claude is not None and self._budget is not None and not self._budget.blocked()
@@ -196,20 +244,16 @@ class RoutedResponder:
         back = refers_back(question)
         if not back:
             history = current_conversation(history)
-        # Runden der ersten Stufe: wenige, bei einer Rückfrage dazu mehr und ausführlicher
-        if is_follow_up(question):
-            just_now = recent_exchanges(history[:-1], 4, latest_chars=FOLLOW_UP_CHARS)
-        else:
-            just_now = recent_exchanges(history[:-1], 1 if ctx.device_related else 2)
-        hint = "\n".join(p for p in (self._state.devices.last_device_hint(), just_now) if p)
+        self._prepared = None
+        lead = self._lead(history[:-1], spoken, room, is_follow_up(question))
         if ctx.device_related:
             # Geräteanfragen brauchen weder Uhrzeit noch Erinnerungen: Jedes Token davon kostet
             # auf der CPU Prompt-Zeit (ca. 130 bis 500 Token je Sekunde), und die Uhrzeit am
             # Anfang der Nutzernachricht verhindert, dass Ollama deren Anfang wiederverwendet.
-            extra = "\n\n".join(p for p in (room_hint(room) if room else "", hint) if p)
+            extra = lead
         elif only_asks_time(question):
             history = history[-1:]
-            extra = "\n\n".join(p for p in (build_context(), SPOKEN_HINT if spoken else "") if p)
+            extra = "\n\n".join(p for p in (SPOKEN_HINT if spoken else "", build_context()) if p)
         else:
             memory = await asyncio.to_thread(
                 self._state.memory.context_for,
@@ -223,21 +267,14 @@ class RoutedResponder:
             extra = "\n\n".join(
                 p
                 for p in (
+                    lead,
                     build_context() if asks_time(question) else "",
-                    room_hint(room) if room else "",
-                    hint,
                     self._state.people.context_line(speaker),
                     memory,
-                    SPOKEN_HINT if spoken else "",
                 )
                 if p
             )
-        # Ohne Geräte-Runden: Das Modell soll Werkzeuge nutzen, nicht frühere Antworten kopieren.
-        # Kurzer Verlauf: lange frühere Antworten (z. B. von Claude) sind für das kleine Modell
-        # nur Prompt-Zeit.
-        messages = to_llm_messages(
-            [(m.role, m.text) for m in history if not m.tooled], limit=8, max_chars=280
-        )
+        messages = _messages(history)
         shown = False
         head = ""  # Anfang der Antwort, solange noch nicht klar ist, ob es eine Absage ist
         deciding = self._available()

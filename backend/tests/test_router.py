@@ -11,6 +11,7 @@ from cat.claude.bridge import ClaudeResult
 from cat.claude.budget import ClaudeBudget
 from cat.claude.text import FOOTER_PREFIX
 from cat.config import Settings
+from cat.dialog import handle_user_text
 from cat.llm.base import LLMError, TextDelta, ToolCall
 from cat.state import AppState
 from cat.ws.protocol import ChatMessage, ProviderState, StageShow
@@ -338,3 +339,28 @@ async def test_the_model_knows_what_das_refers_to_but_not_yesterdays_talk(make) 
     sent = str(env.provider.calls[0]["messages"])
     assert "Eben im Gespräch" in sent and "Treppenrollo" in sent
     assert "Goethe" not in sent
+
+
+async def test_the_next_question_starts_with_what_was_prepared(tmp_path: Path) -> None:
+    """Alles vor der Frage ist schon gelesen: Verlauf, Raum und die letzten Runden stehen vorn."""
+
+    class Reader(FakeProvider):
+        ready: list[Any] = []
+
+        async def warm(self, system: str, tools: list[Any], messages: Any = None) -> None:
+            self.ready.append(messages)
+
+    provider = Reader([TextDelta("Weil er blau ist.")], [TextDelta("Canberra ist es.")])
+    env = Env(tmp_path, provider, None, 10)
+    await handle_user_text(env.state, "Warum ist der Himmel blau?", "Küche", spoken=True)
+    await env.responder.prepare("Küche")  # type: ignore[union-attr]
+    await env.responder.prepare("Küche")  # type: ignore[union-attr]
+    assert len(provider.ready) == 1  # nichts Neues: nicht noch einmal rechnen
+    await handle_user_text(
+        env.state, "Was ist die Hauptstadt von Australien?", "Küche", spoken=True
+    )
+    *before, last = provider.ready[0]
+    *history, question = provider.calls[-1]["messages"]
+    assert history[: len(before)] == before and len(history) == len(before)
+    assert question["content"].startswith(last["content"].rstrip())
+    assert question["content"].endswith("Was ist die Hauptstadt von Australien?")

@@ -26,6 +26,7 @@ log = logging.getLogger("cat.dialog")
 OnDelta = Callable[[str], Awaitable[None]]
 LOCK_WAIT_S = 30.0
 LOCK_GRACE_S = 0.5
+PREPARE_AFTER_S = 6.0  # dann ist auch eine längere Antwort meist gesprochen
 
 
 class EchoResponder:
@@ -251,6 +252,20 @@ async def handle_user_text(
         return Reply(assistant.text, first_output)
     finally:
         state.run_lock.release()
+        if spoken:
+            state.spawn(_prepare_next(state, room))
+
+
+async def _prepare_next(state: AppState, room: str | None) -> None:
+    """Das Gespräch nach der Antwort in Ruhe vorlesen, damit die nächste Frage schneller dran ist.
+    Spricht inzwischen wieder jemand, gehört ihm die Rechenzeit."""
+    prepare = getattr(state.responder, "prepare", None)
+    if prepare is None:
+        return
+    now = state.activity_gen
+    await asyncio.sleep(PREPARE_AFTER_S)
+    if state.activity_gen == now and not state.run_lock.locked():
+        await prepare(room)
 
 
 def _history(state: AppState, text: str) -> list[ChatMessage]:

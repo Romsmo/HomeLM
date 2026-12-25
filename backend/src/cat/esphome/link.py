@@ -171,8 +171,8 @@ class DeviceLink:
         log.info("Satellit %s: Gespräch (Wake-Word %s)", self.device.id, wake or "keins")
         # Während noch gesprochen wird, das Modell bereit machen: Nach einer Ruhe muss der Server es
         # sonst erst wieder in den Speicher holen, wenn die Frage schon da ist.
-        if warm := getattr(self._state.responder, "warm", None):
-            self._state.spawn(warm(idle_s=60.0))
+        if prepare := getattr(self._state.responder, "prepare", None):
+            self._state.spawn(prepare(self.device.room))
         self._state.music.talking(True)  # Musik an der Anlage leiser, sonst versteht Cat nichts
         self._turn = turn
         self._turn_task = self._spawn(self._converse(turn))

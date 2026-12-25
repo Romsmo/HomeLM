@@ -99,3 +99,12 @@ Ausschalten: Bereiche in der Verwaltung unter Quick-Response, alles mit `CAT_QUI
 - Alexa: [Just ASK, Aufbau des Skills Kit](https://arxiv.org/abs/1711.00549), [Auswahl der besten Deutung](https://arxiv.org/abs/1804.08064), [Umschreiben im Zusammenhang](https://www.amazon.science/publications/unified-contextual-query-rewriting)
 - Befehlslisten: [homeandsmart.de](https://www.homeandsmart.de/alle-wichtigen-alexa-befehle-im-ueberblick-443227), [Home Assistant: eingebaute Sätze](https://www.home-assistant.io/voice_control/builtin_sentences/)
 - Satzmuster von Home Assistant (nur zum Messen, nicht übernommen): [OHF-Voice/intents](https://github.com/OHF-Voice/intents)
+
+## Stufe 2 schneller: vorlesen, bevor gefragt wird (Phase 43)
+
+Das lokale Modell liest auf dem Server rund 40 neue Token je Sekunde. Was schon gelesen ist, kostet fast nichts, aber nur, solange der Anfang der Anfrage gleich bleibt. Deshalb:
+
+- Alles, was nicht von der Frage abhängt (Anweisungen, Verlauf, Hinweis zum Vorlesen, Raum, die letzten Runden), steht vorn. Uhrzeit, Notizen und die Frage kommen danach.
+- Sechs Sekunden nach einer gesprochenen Antwort und beim Aktivierungswort liest Cat diesen Anfang schon einmal vor (`RoutedResponder.prepare`). Hat sich nichts geändert, geschieht nichts.
+- Nebenaufgaben beginnen mit denselben Anweisungen (`llm/shared.py`).
+- Cat spricht, sobald der erste Satz feststeht.
