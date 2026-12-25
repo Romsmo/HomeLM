@@ -245,6 +245,8 @@ class DeviceService:
         bei Markisen nach". Allgemeine Wörter wie "Zimmer" zählen nicht."""
         for match in re.finditer(r"[A-Za-zÄÖÜäöüß]{4,}", text):
             word = match.group(0)
+            if not word[0].isupper() or not match.start():
+                continue  # "ein weiches Ei" ist keine Weiche, "Rolle" am Satzanfang kein Rollo
             stem = fold(word)[:5]
             if stem in self._stems and stem not in _GENERIC_STEMS:
                 return word[0].upper() + word[1:]

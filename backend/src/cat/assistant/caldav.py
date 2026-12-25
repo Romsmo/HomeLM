@@ -14,9 +14,6 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
-from cat.assistant import timeparse as tp
-from cat.assistant.words import flat, tidy
-
 _DAV = "{DAV:}"
 _CAL = "{urn:ietf:params:xml:ns:caldav}"
 STAMP = "%Y%m%dT%H%M%SZ"
@@ -189,18 +186,21 @@ class Calendar:
         kept = [e for e in kept if not (e.end and e.end <= start and e.start < start)]
         return sorted(kept, key=lambda e: (e.start, not e.all_day, e.title))
 
-    async def add(self, title: str, start: datetime, all_day: bool) -> None:
+    async def add(
+        self, title: str, start: datetime, all_day: bool, end: datetime | None = None
+    ) -> None:
+        """`end`: das Ende, bei ganztägigen Terminen der letzte Tag. Sonst eine Stunde, ein Tag."""
         urls = await self._calendars()
         wanted = [u for u in urls if self._target and self._target in u]
         if not urls or (self._target and not wanted):
             raise CalendarError("Ich finde keinen Kalender, in den ich eintragen kann.")
         uid = str(uuid.uuid4())
         if all_day:
-            days = (start.strftime("%Y%m%d"), (start + timedelta(days=1)).strftime("%Y%m%d"))
-            times = [f"DTSTART;VALUE=DATE:{days[0]}", f"DTEND;VALUE=DATE:{days[1]}"]
+            after = (end or start) + timedelta(days=1)
+            times = [f"DTSTART;VALUE=DATE:{start:%Y%m%d}", f"DTEND;VALUE=DATE:{after:%Y%m%d}"]
         else:
             begin = start.astimezone(UTC)
-            finish = begin + timedelta(hours=1)
+            finish = end.astimezone(UTC) if end else begin + timedelta(hours=1)
             times = [f"DTSTART:{begin.strftime(STAMP)}", f"DTEND:{finish.strftime(STAMP)}"]
         lines = [
             "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HomeLM//Cat//DE", "BEGIN:VEVENT",
@@ -223,112 +223,3 @@ class Calendar:
 
     async def delete(self, event: Event, etag: str) -> None:
         await self._call("DELETE", event.url, "", **({"If-Match": etag} if etag else {}))
-
-
-# --- Fragen und Eintragen ---
-
-_READ = re.compile(
-    r"^(?:was (?:steht|habe ich|haben wir|liegt|ist)\b.*\b(?:an|vor|kalender|termine?|geplant|los)\b.*|"
-    r"(?:welche|was fur) termine?\b.*|(?:habe ich|haben wir|gibt es)\b.*\btermine?\b.*|"
-    r"(?:wann|was) ist (?:mein|unser) (?:nachster|nachstes) (?:termin|kalendereintrag)|"
-    r"(?:mein|unser) nachster termin|(?:lies|zeig|sag|nenn)\b.*\b(?:termine?|kalender)\b.*|"
-    r"(?:meine |unsere )?termine\b.*)$"
-)
-_READ_WORDS = frozenset(
-    """was steht stehen habe ich haben wir liegt ist an vor im in meinem meinen unserem unseren dem
-    kalender termin termine geplant los welche fur es gibt noch so alles denn wann mein meine unser
-    unsere nachster nachstes nachsten nachste kalendereintrag lies zeig sag nenn mir uns die den
-    einen heutigen diese woche wochenende auf der am und kommende kommenden tage tagen""".split()
-)
-# "Schau, was demnächst in meinem Kalender ansteht": die nächsten zwei Wochen
-_SOON = re.compile(
-    r"\b(?:demnachst|bald|in nachster zeit|die nachsten tage|in den nachsten tagen)\b"
-)
-_SOON_WORDS = frozenset("schau guck sieh mal bitte ansteht kommt sagst du kannst nach".split())
-_ADD = re.compile(
-    r"^(?:(?:trag|trage|schreib|schreibe|setz|setze|fug|fuge|nimm|mach|mache|erstelle?|leg|lege)\s+"
-    r"(?:(?:mir|uns|bitte|mal|einen|den)\s+)*)(?P<rest>.*\b(?:kalender|termin)\b.*)$"
-)
-_ADD_NOISE = re.compile(
-    r"\b(?:in (?:den|meinen|unseren) kalender|im kalender|(?:zum|zu meinem|zu unserem|meinem) kalender|"
-    r"(?:einen |den |neuen )*termin(?: (?:fur|namens|mit dem (?:titel|namen)))?|"
-    r"(?:ein|an|hinzu)$)"
-)
-
-
-def plain_calendar(text: str) -> str:
-    """ "Familienkalender" heißt für die Satzmuster einfach "Kalender"."""
-    return re.sub(r"(?i)\bfamilien-? ?kalender\b", "Kalender", text)
-
-
-def asks_calendar(text: str, now: datetime) -> tuple[date, date, bool] | None:
-    """(erster Tag, letzter Tag, nur der nächste Termin) oder None."""
-    plain = " ".join(flat(plain_calendar(text)).replace(",", " ").split())
-    if _SOON.search(plain) and re.search(
-        r"\b(?:termine?|kalender|(?:steht|liegt) an|ansteht)\b", plain
-    ):
-        if set(re.findall(r"[a-z]+", _SOON.sub(" ", plain))) <= _READ_WORDS | _SOON_WORDS:
-            return now.date(), now.date() + timedelta(days=14), False
-    if not _READ.match(plain):
-        return None
-    when = tp.parse_when(plain, now)
-    rest = set(re.findall(r"[a-z]+", tp.cut(plain, when.spans)))
-    if not rest <= _READ_WORDS or when.repeat or when.hour is not None:
-        return None
-    today = now.date()
-    if "nachst" in plain and "termin" in plain and "woche" not in plain and when.day is None:
-        return today, today + timedelta(days=60), True
-    if "wochenende" in plain:
-        first = today + timedelta(days=max(0, 5 - today.weekday()))
-        return first, first + timedelta(days=6 - first.weekday()), False
-    if "woche" in plain:
-        monday = today - timedelta(days=today.weekday())
-        if "nachste" in plain or "kommende" in plain:
-            monday += timedelta(days=7)
-        return max(today, monday), monday + timedelta(days=6), False
-    if when.day is None and not {"termin", "termine", "kalender"} & rest and not when.part:
-        return None  # "Was steht an?" ohne Tag und Kalender: lieber das Modell
-    day = when.day or today
-    return day, day, False
-
-
-def wants_event(text: str, now: datetime) -> tuple[str, tp.When] | None:
-    """(Titel, Zeitangabe) für "Trag morgen um 15 Uhr Zahnarzt in den Kalender ein"."""
-    text = plain_calendar(text)
-    found = _ADD.match(flat(text))
-    if not found:
-        return None
-    rest = text[found.start("rest") :]
-    when = tp.parse_when(flat(rest), now)
-    left = tp.cut(rest, when.spans)
-    spans = [m.span() for m in _ADD_NOISE.finditer(flat(left))]
-    return tidy(tp.cut(left, spans)), when
-
-
-def say_event(event: Event, now: datetime) -> str:
-    """ "Zahnarzt am Freitag um 10 Uhr" """
-    day = event.start.date()
-    when = tp.say_day(day, now.date()) if event.all_day else tp.say_moment(event.start, now)
-    return f"{event.title} {when}"
-
-
-def say_events(events: list[Event], first: date, last: date, only_next: bool, now: datetime) -> str:
-    today = now.date()
-    if only_next:
-        coming = [e for e in events if e.start > now]
-        if not coming:
-            return "In den nächsten zwei Monaten steht nichts im Kalender."
-        event = coming[0]
-        when = tp.say_day(event.start.date(), today)
-        clock = "" if event.all_day else f" um {tp.say_time(event.start)}"
-        return f"Dein nächster Termin ist {when}{clock}: {event.title}."
-    span = tp.say_day(first, today) if first == last else "in dieser Zeit"
-    if not events:
-        return f"{span[0].upper()}{span[1:]} steht nichts im Kalender."
-    rows = []
-    for event in events[:8]:
-        clock = "ganztägig" if event.all_day else f"um {tp.say_time(event.start)}"
-        day = "" if first == last else f"{tp.say_day(max(event.start.date(), first), today)} "
-        rows.append(f"{day}{clock} {event.title}")
-    more = f" und {len(events) - 8} weitere" if len(events) > 8 else ""
-    return f"{span[0].upper()}{span[1:]} steht an: {'; '.join(rows)}{more}."

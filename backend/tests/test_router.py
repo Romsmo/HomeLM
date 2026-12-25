@@ -417,3 +417,11 @@ async def test_tasks_still_go_to_claude_itself(make) -> None:  # type: ignore[no
     env.state.web.enabled = True
     await env.ask("Schreib mir ein Gedicht über den Winter")
     assert claude.searches == [] and len(claude.prompts) == 1
+
+
+async def test_senseless_label_is_cut_off(make) -> None:  # type: ignore[no-untyped-def]
+    said = "Hagel entsteht in hohen Gewitterwolken aus Wassertropfen."
+    env = make([TextDelta(f"agy: {said}")], claude=FakeClaude())
+    assert await env.ask("Wie entsteht Hagel?") == said
+    said = "Zwei Schritte: erst rühren, dann backen."
+    assert await make([TextDelta(said)], claude=FakeClaude()).ask("Wie backe ich das?") == said

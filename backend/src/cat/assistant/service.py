@@ -10,13 +10,21 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 
 from cat.agent.tools import Tool, ToolContext, ToolError
-from cat.assistant import caldav, calendar_edit, calendar_openhab, quick, weather_talk
+from cat.assistant import (
+    caldav,
+    calendar_edit,
+    calendar_openhab,
+    calendar_talk,
+    quick,
+    weather_talk,
+)
 from cat.assistant import timeparse as tp
 from cat.assistant.clock import SNOOZE_S, Clock, Entry
 from cat.assistant.house_talk import HouseTalk
@@ -70,7 +78,7 @@ _BRIEFING = re.compile(
 )
 
 _WASTE = re.compile(
-    r"^(?:welche|was fur eine) (?:mull)?tonne (?:ist|kommt|wird|muss)\b.*|^wann (?:kommt|ist|wird) (?:die |der |das )?"
+    r"^(?:welche|was fur eine) (?:mull)?tonne (?:ist|kommt|wird|muss)\b.*|^(?:wann )?(?:kommt|ist|wird) (?:heute |morgen |ubermorgen |wieder |denn )*(?:die |der |das )?"
     r"(?:nachste )?(?:mullabfuhr|mull|restmull|biotonne|biomull|papiertonne|altpapier|gelbe (?:tonne|sack)|gelber sack|(?:gelbe |schwarze |blaue |braune )?tonne)\b.*|"
     r"^wann (?:muss|mussen) (?:die |der )?.*\b(?:tonne|mull|sack)\b.*\b(?:raus|rausgestellt|abgeholt)\b.*$"
 )
@@ -401,14 +409,13 @@ class AssistantService:
         if listed := await lists.handle(turn.text):
             return unclear if listed[1] else None
         now = clock.now()
-        if event := caldav.wants_event(turn.text, now):
-            title, when = event
-            timed = tp.resolve(when, now, guess_evening=True) is not None and not when.repeat
-            return None if title and timed else unclear
+        if event := calendar_talk.wants_event(turn.text, now):
+            timed = _event_start(event, now) is not None and not event.when.repeat
+            return None if event.title and timed else unclear
         known = (
             _REPEAT.match(turn.plain)
             or _BRIEFING.match(turn.plain)
-            or caldav.asks_calendar(turn.text, now)
+            or calendar_talk.asks_calendar(turn.text, now)
             or weather_talk.asks_weather(turn.text, now)
             or weather_talk.elsewhere(turn.text, now)
             or asks_news(turn.text)
@@ -505,7 +512,7 @@ class AssistantService:
 
     async def _calendar(self, turn: Turn) -> Done | None:
         now = self.clock.now()
-        if wanted := caldav.wants_event(turn.text, now):
+        if wanted := calendar_talk.wants_event(turn.text, now):
             if self.calendar is None:
                 return Done(_NO_CALENDAR, "calendar")
             if not self.calendar.writable:
@@ -514,24 +521,42 @@ class AssistantService:
                     "CAT_CALDAV_WRITE=true in der .env.",
                     "calendar",
                 )
-            return await self._add_event(*wanted)
+            return await self._add_event(wanted)
         if _WASTE.match(turn.plain):
             return await self._waste(now)
         if done := await self._edit_event(turn, now):
             return done
-        span = caldav.asks_calendar(turn.text, now)
-        if span is None or _BRIEFING.match(turn.plain):
+        asked = calendar_talk.asks_calendar(turn.text, now)
+        if asked is None or _BRIEFING.match(turn.plain):
             return None
         if self.calendar is None:
             return (
                 Done(_NO_CALENDAR, "calendar") if re.search("termin|kalender", turn.plain) else None
             )
-        first, last, only_next = span
+        if not asked.sure and self.clock.of("switch") and "geplant" in turn.plain:
+            return None  # "Was ist geplant?" meint dann die geplanten Schaltungen
         try:
-            events = await self.calendar.events(first, last)
+            events = await self._events_for(asked, now)
+            if asked.who:
+                events = [e for e in events if asked.who in flat(e.title)]
+                if not events and not asked.sure:
+                    return None
+            if asked.open and not events:
+                far = replace(asked, last=now.date() + timedelta(days=365), nearest=1)
+                later = await self._events_for(far, now)
+                later = [e for e in later if asked.who in flat(e.title)]
+                if later:
+                    event = calendar_talk.say_event(later[0], now)
+                    text = f"In den nächsten zwei Wochen steht nichts an. Danach kommt {event}."
+                    return Done(text, "calendar")
         except caldav.CalendarError as exc:
             return Done(str(exc), "calendar")
-        return Done(caldav.say_events(events, first, last, only_next, now), "calendar")
+        return Done(calendar_talk.say_events(events, asked, now), "calendar")
+
+    async def _events_for(self, asked: calendar_talk.Asked, now: datetime) -> list[caldav.Event]:
+        assert self.calendar is not None
+        events = await self.calendar.events(asked.first, asked.last)
+        return calendar_talk.coming(events, now) if asked.coming else events
 
     async def _waste(self, now: datetime) -> Done:
         """ "Welche Tonne ist dran?": die nächste Abholung aus Kalender und Erinnerungen."""
@@ -562,31 +587,35 @@ class AssistantService:
         when = tp.say_day(day, now.date())
         return Done(f"{when[0].upper()}{when[1:]}: {names}.", "calendar")
 
-    async def _add_event(self, title: str, when: tp.When) -> Done:
+    async def _add_event(self, event: calendar_talk.Wanted) -> Done:
         assert self.calendar is not None
         now = self.clock.now()
+        title, when = event.title, event.when
         if when.repeat:
             return Done("Wiederkehrende Termine kann ich nicht eintragen.", "calendar")
-        moment = tp.resolve(when, now, guess_evening=True)
-        if not title or moment is None:
+        start = _event_start(event, now)
+        if not title or start is None:
 
             async def more(answer: Turn) -> Done | None:
-                later = tp.parse_when(answer.plain, now)
-                if title and later.empty:
+                told = calendar_talk.read_event(answer.text, now)
+                if title and told.when.empty:
                     return None
-                name = title or answer.text
-                return await self._add_event(name, when if later.empty else later)
+                timed = event if told.when.empty else told
+                return await self._add_event(replace(timed, title=title or told.title))
 
             question = "Wann ist der Termin?" if title else "Wie heißt der Termin?"
             return Done(question, "ask", more)
-        all_day = when.hour is None and when.delta is None and not when.part
-        title = title[:1].upper() + title[1:]
+        moment, all_day = start
+        end: datetime | None = moment + event.length if event.length else None
+        if event.last and event.last > moment.date():
+            end = tp.at(event.last, moment.hour, moment.minute, now)
+            all_day = True
         try:
-            await self.calendar.add(title, moment, all_day)
+            await self.calendar.add(title, moment, all_day, end)
         except caldav.CalendarError as exc:
             return Done(str(exc), "calendar")
-        day = tp.say_day(moment.date(), now.date()) if all_day else tp.say_moment(moment, now)
-        return Done(f"Okay, {title} steht {day} im Kalender.", "calendar_add")
+        text = calendar_talk.say_added(title, moment, all_day, end, now)
+        return Done(text, "calendar_add")
 
     async def _edit_event(self, turn: Turn, now: datetime) -> Done | None:
         """Verschieben oder löschen."""
@@ -639,7 +668,7 @@ class AssistantService:
                     return None
                 return await self._pick_event([*words, *rest], when.day or day, to, True)
 
-            rows = join([caldav.say_event(e, now) for e in hits[:4]], "oder")
+            rows = join([calendar_talk.say_event(e, now) for e in hits[:4]], "oder")
             return Done(f"Welchen meinst du: {rows}?", "ask", which)
         event = hits[0]
         try:
@@ -651,7 +680,9 @@ class AssistantService:
                 changed = calendar_edit.move(raw, event, start, all_day)
                 await self.calendar.replace(event, changed, etag)
                 moved = caldav.Event(start, event.title, all_day)
-                return Done(f"Okay, verschoben: {caldav.say_event(moved, now)}.", "calendar_move")
+                return Done(
+                    f"Okay, verschoben: {calendar_talk.say_event(moved, now)}.", "calendar_move"
+                )
         except caldav.CalendarError as exc:
             return Done(str(exc), "calendar")
 
@@ -668,21 +699,27 @@ class AssistantService:
                 return Done(str(exc), "calendar")
             return Done(f"Okay, {event.title} ist gelöscht.", "calendar_delete")
 
-        return Done(f"Soll ich {caldav.say_event(event, now)} löschen?", "ask", confirm)
+        return Done(f"Soll ich {calendar_talk.say_event(event, now)} löschen?", "ask", confirm)
 
     async def _when_is(self, turn: Turn) -> Done | None:
         """ "Wann ist der Zahnarzt?" Steht nichts Passendes im Kalender, ist das Modell dran."""
-        words = calendar_edit.asks_when(turn.text)
-        if self.calendar is None or not words:
-            return None
         now = self.clock.now()
-        try:
-            events = await self.calendar.events(now.date(), now.date() + timedelta(days=365))
-        except caldav.CalendarError:
+        which = calendar_talk.asks_when(turn.text, now)
+        if self.calendar is None or not which:
             return None
-        coming = [e for e in events if e.all_day or e.start > now]
-        hits = calendar_edit.matching(coming, words)
-        return Done(f"{caldav.say_event(hits[0], now)}.", "calendar") if hits else None
+        today, year = now.date(), timedelta(days=365)
+        try:
+            if which.past:
+                events = await self.calendar.events(today - year, today)
+                events = [e for e in reversed(events) if e.start <= now]
+            else:
+                events = await self.calendar.events(today, today + year)
+                events = [e for e in events if e.all_day or e.start > now]
+        except caldav.CalendarError as exc:
+            return Done(str(exc), "calendar") if which.sure else None
+        if hits := calendar_talk.about(events, which.words):
+            return Done(calendar_talk.say_when(hits, which, now), "calendar")
+        return Done("Dazu steht nichts im Kalender.", "calendar") if which.sure else None
 
     # --- Tagesüberblick ---
 
@@ -696,7 +733,8 @@ class AssistantService:
             try:
                 events = await self.calendar.events(now.date(), now.date())
                 coming = [e for e in events if e.all_day or e.start > now - timedelta(minutes=30)]
-                parts.append(caldav.say_events(coming, now.date(), now.date(), False, now))
+                today = calendar_talk.Asked(now.date(), now.date())
+                parts.append(calendar_talk.say_events(coming, today, now))
             except caldav.CalendarError as exc:
                 parts.append(str(exc))
         parts += self.time.today()
@@ -769,6 +807,16 @@ class AssistantService:
             handler=run,
             risk="low",
         )
+
+
+def _event_start(event: calendar_talk.Wanted, now: datetime) -> tuple[datetime, bool] | None:
+    """(Beginn, ganztägig), None ohne brauchbare Zeit."""
+    when = event.when
+    all_day = when.hour is None and when.delta is None and not when.part
+    if all_day and when.day is not None and not when.repeat:
+        return tp.at(when.day, 9, 0, now), True  # auch heute, die Uhrzeit zählt nicht
+    moment = tp.resolve(when, now, guess_evening=True)
+    return None if moment is None else (moment, all_day)
 
 
 _NO_CALENDAR = "Es ist kein Kalender eingerichtet. Wie das geht, steht in docs/assistant.md im Abschnitt Kalender."

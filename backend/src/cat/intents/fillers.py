@@ -40,7 +40,7 @@ DESCRIPTIONS = {
     "lookup": "gerade nachsieht, wie etwas im Haus steht",
     "control": "gerade einen Schaltbefehl ausführt",
     "memory": "sich etwas merkt",
-    "think": "kurz über eine Frage nachdenkt",
+    "think": "sich eine Antwort überlegt",
     "claude": "eine schwierigere Frage nachschlägt und das etwas länger dauert",
 }
 BUILTIN: dict[str, tuple[str, ...]] = {
@@ -67,7 +67,7 @@ BUILTIN: dict[str, tuple[str, ...]] = {
     "think": (
         "Lass mich kurz überlegen.",
         "Hm, einen Moment.",
-        "Moment, ich denke kurz nach.",
+        "Sekunde, ich überlege.",
         "Gleich, ich überlege kurz.",
     ),
     "claude": (
@@ -86,6 +86,9 @@ _WAIT_WORDS = frozenset(
 _PARTICIPLE = re.compile(r"^(?:\w+ge\w+|ge\w{3,})t$")
 # Neu geschriebene Sätze kommen seltener dran als die geprüften Vorgaben.
 GENERATED_WEIGHT = 0.35
+# Vom Nutzer gestrichen (2026-12-25): "Kurz, ich denke ..." und "gleich im Kopf", auch in anderen
+# Worten. Gilt für Vorgaben, selbst geschriebene und schon gespeicherte Sätze.
+_UNWANTED = re.compile(r"\b(?:nach)?denk\w*|\bkopf\w*|\bgedanken?\b")
 MAX_WORDS = 9
 MAX_CHARS = 70
 PER_CATEGORY_TARGET = 14  # so viele Sätze je Kategorie, dann wächst die Liste nicht weiter
@@ -110,6 +113,10 @@ class Filler:
         }
 
 
+def unwanted(text: str) -> bool:
+    return bool(_UNWANTED.search(fold(text)))
+
+
 def valid_phrase(text: str) -> str | None:
     """Gibt den bereinigten Satz zurück, wenn er als Füllsatz taugt, sonst None."""
     clean = " ".join(text.strip().strip("-*•\"„“' ").split())
@@ -127,7 +134,7 @@ def valid_phrase(text: str) -> str | None:
         return None
     if "{" in clean and "{topic}" not in clean:
         return None
-    if claims_action(clean):
+    if unwanted(clean) or claims_action(clean):
         return None  # keine Ergebnisse behaupten ("Das Licht ist aus.")
     if any(w in fold(clean) for w in ("http", "www", "ergebnis", "fertig", "erledigt")):
         return None
@@ -197,7 +204,9 @@ class FillerBank:
                     int(row.get("uses", 0)),
                     float(row.get("last_used") or 0.0),
                 )
-                if filler.category in CATEGORIES:
+                if filler.category in CATEGORIES and not (
+                    filler.source != "user" and unwanted(filler.text)
+                ):
                     self._items[fold(filler.text)] = filler
             self._banned = {str(b) for b in raw.get("banned", [])}
         except FileNotFoundError:

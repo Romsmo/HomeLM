@@ -881,7 +881,7 @@ async def test_calendar(house: House) -> None:
         assert not [r for r in sent if r.method == "PUT"]
         calendar.writable = True
         assert await house.say("Trag morgen um 15 Uhr Friseur in den Kalender ein") == (
-            "Okay, Friseur steht morgen um 15 Uhr im Kalender."
+            "Okay, eingetragen: Friseur morgen um 15 Uhr."
         )
         put = sent[-1]
         assert (

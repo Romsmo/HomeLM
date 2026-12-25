@@ -13,9 +13,6 @@ _DROP = re.compile(
 )
 _DROP_END = re.compile(r"\s+(?:ab|raus|heraus|weg)$")
 _MOVE = re.compile(r"^(?:verschieb\w*|verleg\w*|schieb\w*)\s+(?P<what>.+)\s+auf\s+(?P<to>.+)$")
-_WHEN_IS = re.compile(
-    r"^wann (?:ist|sind|habe ich|haben wir|hat \w+)\s+(?P<what>(?!mein nachst|unser nachst).+)$"
-)
 _FILLER = frozenset(
     """den die das der dem des ein eine einen einem mein meine meinen meinem unser unsere unseren
     unserem termin termine terminen kalender familienkalender kalendereintrag eintrag aus im in vom von am beim bei
@@ -54,12 +51,6 @@ def wants_move(text: str, now: datetime) -> tuple[list[str], date | None, tp.Whe
     what = tp.parse_when(found["what"], now)
     words = name_words(tp.cut(found["what"], what.spans))
     return words, what.day, to, bool(_CALENDAR.search(plain))
-
-
-def asks_when(text: str) -> list[str] | None:
-    """Die Wörter des Titels für "Wann ist der Zahnarzt?"."""
-    found = _WHEN_IS.match(" ".join(flat(text).split()))
-    return (name_words(found["what"]) or None) if found else None
 
 
 def matching(events: list[Event], words: list[str]) -> list[Event]:

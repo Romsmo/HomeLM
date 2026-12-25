@@ -67,6 +67,9 @@ HEAD_CHARS = 120
 _FIRST_SENTENCE = re.compile(r"\s*\S.{18,}?[^\d\s][.!?](?:\s|$)", re.DOTALL)
 
 
+# Das kleine Modell setzt selten ein sinnloses "agy:" vor die Antwort. Ein deutscher Satz
+# beginnt nie mit einem kleingeschriebenen Wort und Doppelpunkt.
+_LABEL = re.compile(r"^\s*(?:[a-z]{2,12}|Cat|Assistent|Antwort):\s+")
 _TIME_WORDS = frozenset(
     "uhr uhrzeit spaet zeit datum heute morgen gestern uebermorgen wochentag woche monat jahr "
     "wann tag tage stunde stunden minute minuten".split()
@@ -309,6 +312,7 @@ class RoutedResponder:
                 if len(head) < HEAD_CHARS and not begun:
                     continue
                 deciding = False
+                head = _LABEL.sub("", head)
                 if looks_like_refusal(head):
                     break  # Absage: Claude übernimmt, der Text wird nicht gezeigt
                 shown = True
@@ -316,6 +320,7 @@ class RoutedResponder:
             else:
                 if deciding and head.strip():
                     deciding = False
+                    head = _LABEL.sub("", head)
                     if not looks_like_refusal(head):
                         shown = True
                         yield head

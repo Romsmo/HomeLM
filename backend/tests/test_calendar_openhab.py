@@ -107,7 +107,7 @@ async def test_read_and_add(house: House, oh: OpenHab) -> None:  # noqa: F811
     )
     assert oh.reply == ""  # nichts bleibt in openHAB stehen
     long = "Elternabend in der Grundschule mit anschließender Besprechung über die Klassenfahrt"
-    assert f"{long} steht am Montag um 19 Uhr" in str(
+    assert f"{long} am Montag um 19 Uhr" in str(
         await house.say(f"Trag am Montag um 19 Uhr {long} in den Kalender ein")
     )
     method, name, etag, text = oh.asked[-1]
@@ -149,9 +149,11 @@ async def test_called_family_calendar(house: House, oh: OpenHab) -> None:  # noq
     assert await house.say("Was steht morgen im Familienkalender?") == (
         "Morgen steht an: um 10 Uhr Zahnarzt."
     )
-    assert await house.say("Was steht im Familienkalender?") == "Heute steht nichts im Kalender."
+    assert await house.say("Was steht heute im Familienkalender?") == (
+        "Heute steht nichts im Kalender."
+    )
     assert await house.say("Trag morgen um 15 Uhr Friseur in den Familienkalender ein") == (
-        "Okay, Friseur steht morgen um 15 Uhr im Kalender."
+        "Okay, eingetragen: Friseur morgen um 15 Uhr."
     )
     assert await house.say("Lösch den Friseur aus dem Familienkalender") == (
         "Soll ich Friseur morgen um 15 Uhr löschen?"
@@ -168,11 +170,11 @@ async def test_move_keeps_everything_else(house: House, oh: OpenHab) -> None:  #
     assert text.count("DTSTART") == 1
     assert oh.asked[-1][2] == '"1"'  # nur, wenn ihn niemand inzwischen geändert hat
     assert await house.say("Verschieb Oma auf den 2. Januar") == (
-        "Okay, verschoben: Oma am Samstag, dem 2. Januar 2027."
+        "Okay, verschoben: Oma am Samstag, dem 2. Januar."
     )
     assert "DTEND;VALUE=DATE:20270103" in oh.files["oma.ics"]
     assert await house.say("Verschieb den Termin Oma auf 16 Uhr") == (
-        "Okay, verschoben: Oma am Samstag, dem 2. Januar 2027 um 16 Uhr."
+        "Okay, verschoben: Oma am Samstag, dem 2. Januar um 16 Uhr."
     )
     assert "DTEND:20270102T160000Z" in oh.files["oma.ics"]
 

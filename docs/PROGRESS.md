@@ -1043,3 +1043,15 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Eingespielt** am 25.12. um 15:22 Uhr (03fc979), Sicherung 20261225-152058. Phase 45 lief schon ab 15:18 Uhr (17f552c), Sicherung 20261225-151531: längste Pause mitten im Satz 0,04 bis 0,22 s in sechs Sätzen. Das Rücklesen durch die Spracherkennung fehlt (zu wenig Speicher im Container).
 **Abnahme im Chat:** drei von drei Suchen richtig ausgelöst (Haizähne von selbst, "google das mal" am Satzende, "Dann google das"), zwei Gegenproben ohne Suche. Offen: Bei "weiches Ei" und "Warum ist das Internet so langsam" gab das lokale Modell an Claude ab, das kostet je eine Frage vom Tageslimit. Füllsatz "sehe schnell bei Weiches nach", einmal "agy:" vor einer Antwort des lokalen Modells.
+
+## Phase 47: Kalender im Alltag, zwei Zwischensprüche weg (2026-12-25)
+
+**Auftrag:** "Streiche die Zwischenphrasen Kurz ich denke und gleich im kopf", im Kalender allgemein fragen, was noch ansteht, Ereignisse hinzufügen, fragen, wann ein bestimmtes Ereignis ist.
+
+**Gebaut**
+- `assistant/calendar_talk.py` (ersetzt die Satzmuster in `caldav.py`): offene Fragen (zwei Wochen, sonst der nächste Termin danach), Zeiträume, freies Eintragen mit Dauer und über mehrere Tage, "Wann ist ...?" mit ähnlichen Titeln. Alles ohne Modell, Sätze in `docs/kalender.md`.
+- Behoben: "Trag Friseur morgen um 15 Uhr ein" landete um 15:01 Uhr ("ein" als Minute). Bei "Wie heißt der Termin?" kam die Uhrzeit mit in den Titel. "Um drei" beim Eintragen ist jetzt 15 Uhr.
+- Das Jahr sagt Cat nur noch dazu, wenn der Tag mehr als 300 Tage weg ist.
+- Füllsätze mit "denken", "Kopf" und "Gedanke" gesperrt, auch schon gespeicherte und selbst geschriebene. Ein Gerätename im Füllsatz muss ein Hauptwort aus der Frage sein ("bei Weiches nach"). "agy:" vor Antworten des lokalen Modells wird abgeschnitten.
+
+**Gemessen** (Testhaus mit nachgestelltem Kalender): Von 89 Fragen gingen vorher 65 ans Modell, jetzt 12 (Gegenproben und das mehrdeutige "Was kommt noch?"). Von 52 Sätzen zum Eintragen vorher 21, jetzt 4 zu Recht.

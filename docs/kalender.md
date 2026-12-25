@@ -15,10 +15,17 @@ Cat kennt also weder Adresse noch Passwort der Nextcloud. Was Cat einträgt, ers
 | Sagen | Was passiert |
 |---|---|
 | "Welche Termine habe ich morgen?", "Welche Termine haben wir nächste Woche?" | vorlesen |
-| "Wann ist der Zahnarzt?" | sucht den Titel im nächsten Jahr |
-| "Trag am Montag um 15 Uhr Friseur in den Kalender ein" | eintragen, eine Stunde lang, ohne Uhrzeit ganztägig |
+| "Was steht noch an?", "Was haben wir noch vor?", "Gibt es noch Termine?" | die nächsten zwei Wochen, steht dort nichts, der nächste Termin danach |
+| "Was steht im Januar an?", "… bis Mittwoch?", "… in den nächsten drei Wochen?", "Bin ich am Samstag frei?" | der genannte Zeitraum |
+| "Wann ist der Zahnarzt?", "Wann muss ich zum Zahnarzt?", "Wann findet das Turnier statt?", "Wie lange noch bis zum Turnier?" | sucht den Titel im nächsten Jahr, "Fußballturnier" findet auch "Turnier Fußball" |
+| "Wann war die Impfung?" | sucht im letzten Jahr |
+| "Trag am Montag um 15 Uhr Friseur ein", "Neuer Termin: Friseur am Montag um 15 Uhr", "Am Samstag kommt Oma, trag das ein" | eintragen, eine Stunde lang, ohne Uhrzeit ganztägig |
+| "Trag am Samstag von 14 bis 18 Uhr Grillen ein", "… für zwei Stunden", "… vom 3. bis 10. August" | eintragen mit Dauer oder über mehrere Tage |
+| "Füge einen Termin hinzu" | fragt nach Name und Zeit |
 | "Verschieb den Zahnarzt auf Dienstag", "Verschieb den Friseurtermin auf 17 Uhr" | verschieben, Ort und Erinnerungen bleiben |
 | "Lösch den Termin Zahnarzt", "Sag den Zahnarzttermin ab" | fragt nach und löscht erst nach "ja" |
+
+"Um drei" ohne Zusatz meint beim Eintragen 15 Uhr, für die Nacht "um drei Uhr früh" sagen. Alle Sätze laufen ohne Sprachmodell. Fragt jemand nach etwas, das nicht im Kalender steht ("Wann ist Goethe geboren?"), gehen Modell und Internet weiter wie bisher.
 
 Serientermine liest Cat, ändert sie aber nicht. Hat jemand den Termin inzwischen geändert, überschreibt Cat nichts.
 
@@ -59,5 +66,6 @@ Braucht kein Add-on in openHAB, keinen Neustart von openHAB und keine Änderung 
 | `openhab/familienkalender.items` | die Items |
 | `openhab/kalender-zugang.sh` | App-Passwort über Nextclouds Login Flow v2 holen |
 | `assistant/calendar_openhab.py` | HTTP-Transport über die Items `Familienkalender_Anfrage` und `_Antwort` |
+| `assistant/calendar_talk.py` | Sätze verstehen: Fragen, Eintragen, "Wann ist …?", und die Antworten |
 | `assistant/calendar_edit.py` | verschieben und löschen |
 | `assistant/caldav.py` | lesen und eintragen, unverändert auch direkt per CalDAV nutzbar (`docs/assistant.md`) |

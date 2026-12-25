@@ -428,7 +428,9 @@ def say_day(moment: date, today: date) -> str:
     if 0 < ahead < 7:
         return f"am {DAY_NAMES[moment.weekday()]}"
     text = f"am {DAY_NAMES[moment.weekday()]}, dem {moment.day}. {MONTH_NAMES[moment.month - 1]}"
-    return text if moment.year == today.year else f"{text} {moment.year}"
+    # Das Jahr sagt man erst dazu, wenn der Tag sonst mit dem in diesem Jahr zu verwechseln wäre.
+    near = moment.year == today.year or 0 < ahead < 300
+    return text if near else f"{text} {moment.year}"
 
 
 def say_moment(moment: datetime, now: datetime) -> str:

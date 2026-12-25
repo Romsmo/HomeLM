@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from cat.agent.context import recent_exchanges
-from cat.assistant import weather_talk
+from cat.assistant import caldav, weather_talk
 from cat.claude.bridge import ClaudeResult
 from cat.claude.text import build_prompt, looks_like_refusal
 from cat.devices.discovery import GroupTerm
@@ -112,6 +112,25 @@ def fill(sentence: str) -> str:
 ROWS = [row for rows in catalogue().values() for row in rows if row["id"] not in ELSEWHERE]
 
 
+class TwoEvents(caldav.Calendar):
+    """Ein Kalender mit zwei Terminen, der alles annimmt."""
+
+    def __init__(self, now: datetime) -> None:
+        self.writable = True
+        day = now + timedelta(days=9)
+        self._events = [caldav.Event(day, t, False, url=t) for t in ("Zahnarzt", "Friseur")]
+
+    async def events(self, first: date, last: date) -> list[caldav.Event]:
+        return self._events
+
+    async def add(self, *_: Any) -> None: ...
+
+    async def replace(self, *_: Any) -> None: ...
+
+    async def load(self, event: caldav.Event) -> tuple[str, str]:
+        return f"BEGIN:VEVENT\r\nSUMMARY:{event.title}\r\nEND:VEVENT", ""
+
+
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: str(r["id"]))
 async def test_catalogue_is_understood(row: dict[str, Any], tmp_path: Path) -> None:
     """Jeder Beispielsatz landet auf der Stufe, die docs/befehle.md verspricht."""
@@ -119,6 +138,9 @@ async def test_catalogue_is_understood(row: dict[str, Any], tmp_path: Path) -> N
         env = await make(tmp_path / str(index))
         if before := row.get("davor"):
             await env.say(fill(before))
+        if row.get("braucht") == "Kalender":
+            assistant = env.state.assistant
+            assistant.calendar = TwoEvents(assistant.clock.now())
         env.provider.calls.clear()
         answer = await env.say(fill(sentence))
         assert answer, sentence

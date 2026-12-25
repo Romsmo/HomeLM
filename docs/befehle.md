@@ -2,7 +2,7 @@
 
 Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catalogue.yaml`. Bitte nicht von Hand ändern.
 
-105 Funktionen mit 457 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
+106 Funktionen mit 472 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
 
 **Woher:** Amazon veröffentlicht keine vollständige Liste. Die Funktionen sind aus öffentlichen Übersichten der deutschen Alexa-Befehle und aus der Satzsammlung von Home Assistant zusammengetragen, die Sätze selbst formuliert (Quellen: `docs/reflex.md`).
 
@@ -97,9 +97,10 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 
 | Funktion | Beispiele | Stufe | Herkunft |
 |---|---|---|---|
-| Termine abfragen | Was steht heute im Kalender?<br>Welche Termine habe ich morgen?<br>Was ist mein nächster Termin?<br>Habe ich am Freitag Termine? | sofort, braucht Kalender | Alexa |
+| Termine abfragen | Was steht noch an?<br>Was haben wir noch vor?<br>Was steht nächste Woche an?<br>Was steht im Januar an?<br>Bin ich am Samstag frei?<br>Was steht heute im Kalender?<br>Welche Termine habe ich morgen?<br>Was ist mein nächster Termin?<br>Habe ich am Freitag Termine? | sofort, braucht Kalender | Alexa |
+| Fragen, wann ein bestimmtes Ereignis ist | Wann ist der Zahnarzt?<br>Wann habe ich den Termin beim Zahnarzt?<br>Um wie viel Uhr ist der Zahnarzt?<br>Wie viele Tage sind es noch bis zum Zahnarzt? | sofort, braucht Kalender | Alexa |
 | Müllabfuhr (aus dem Kalender) | Welche Tonne ist nächste Woche dran?<br>Wann kommt die Müllabfuhr? | sofort | Alexa |
-| Termine eintragen, verschieben, löschen | Trag morgen um 15 Uhr Friseur in den Kalender ein<br>Verschieb den Termin Friseur auf Montag<br>Lösch den Termin Friseur | sofort, braucht Kalender | Alexa |
+| Termine eintragen, verschieben, löschen | Trag morgen um 15 Uhr Friseur in den Kalender ein<br>Füge am Montag um 18 Uhr Chorprobe hinzu<br>Neuer Termin: Konzert am 5. Januar um 20 Uhr<br>Am Samstag kommt Oma, trag das ein<br>Trag am Samstag von 14 bis 18 Uhr Grillen ein<br>Trag Urlaub vom 3. bis 10. August ein<br>Füge einen Termin hinzu<br>Verschieb den Termin Friseur auf Montag<br>Lösch den Termin Friseur | sofort, braucht Kalender | Alexa |
 | Tagesüberblick | Was steht heute an?<br>Gib mir meinen Tagesüberblick | sofort | Alexa |
 
 ## Lautstärke und Ton

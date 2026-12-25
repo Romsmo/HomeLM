@@ -384,10 +384,24 @@ Kalender:
     quelle: a
     braucht: Kalender
     say:
+      - Was steht noch an?
+      - Was haben wir noch vor?
+      - Was steht nächste Woche an?
+      - Was steht im Januar an?
+      - Bin ich am Samstag frei?
       - Was steht heute im Kalender?
       - Welche Termine habe ich morgen?
       - Was ist mein nächster Termin?
       - Habe ich am Freitag Termine?
+  - id: kalender_wann
+    titel: Fragen, wann ein bestimmtes Ereignis ist
+    quelle: a
+    braucht: Kalender
+    say:
+      - Wann ist der Zahnarzt?
+      - Wann habe ich den Termin beim Zahnarzt?
+      - Um wie viel Uhr ist der Zahnarzt?
+      - Wie viele Tage sind es noch bis zum Zahnarzt?
   - id: muellabfuhr
     titel: Müllabfuhr (aus dem Kalender)
     quelle: a
@@ -400,6 +414,12 @@ Kalender:
     braucht: Kalender
     say:
       - Trag morgen um 15 Uhr Friseur in den Kalender ein
+      - Füge am Montag um 18 Uhr Chorprobe hinzu
+      - "Neuer Termin: Konzert am 5. Januar um 20 Uhr"
+      - Am Samstag kommt Oma, trag das ein
+      - Trag am Samstag von 14 bis 18 Uhr Grillen ein
+      - Trag Urlaub vom 3. bis 10. August ein
+      - Füge einen Termin hinzu
       - Verschieb den Termin Friseur auf Montag
       - Lösch den Termin Friseur
   - id: ueberblick
