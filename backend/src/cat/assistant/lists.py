@@ -11,7 +11,7 @@ MAX_ITEMS, MAX_LISTS, MAX_TEXT = 300, 40, 120
 
 _NAME = (
     r"(?P<list>einkaufs?\s?-?\s?liste|einkaufszettel|einkaufsliste|"
-    r"(?:to\s?-?\s?do|aufgaben)s?\s?-?\s?liste|liste\s+(?!hinzu|an|ein|auf|vor|leer|runter)[\w-]+|"
+    r"(?:to\s?-?\s?do|aufgaben)s?\s?-?\s?liste|liste\s+(?!hinzu|an|ein|auf|vor|leer|runter|raus|weg|setzen|schreiben|packen|tun|nehmen|streichen|loschen|drauf|dazu|bitte|noch)[\w-]+|"
     r"[a-z][\w-]*liste)"
 )
 _THE = r"(?:(?:die|der|das|den|dem|meine[rnm]?|unsere[rnm]?|eine[rnm]?)\s+)?"
@@ -25,13 +25,16 @@ _VERB_DEL = r"(?:streiche?|losche?|losch|entferne?|nimm|hake?|hak|mach|mache|tu)
 _ADD = (
     re.compile(rf"^{_VERB_ADD}\s+(?P<items>.+?)\s+(?:mit\s+)?{_TO}(?:\s+(?:hinzu|drauf|dazu))?$"),
     re.compile(rf"^{_VERB_ADD}\s+{_TO}\s*[:,]?\s*(?P<items>.+?)(?:\s+(?:hinzu|drauf|dazu))?$"),
+    re.compile(rf"^{_TO}\s*[:,]\s*(?P<items>.+)$"),
     re.compile(
         rf"^(?P<items>.+?)\s+{_TO}(?:\s+(?:hinzu|drauf|dazu|setzen|schreiben|hinzufugen|packen|tun))?$"
     ),
 )
 _REMOVE = (
     re.compile(
-        rf"^{_VERB_DEL}\s+(?P<items>.+?)\s+{_FROM}(?:\s+(?:runter|weg|raus|ab|streichen|loschen))?$"
+        # "Tu Bananen auf die Liste" trägt ein, erst "runter" oder "weg" macht daraus ein Streichen
+        r"^(?!(?:tu|mach|mache|nimm)\b.*\b(?:auf|in)\b(?!.*\b(?:runter|weg|raus|ab)$))"
+        rf"{_VERB_DEL}\s+(?P<items>.+?)\s+{_FROM}(?:\s+(?:runter|weg|raus|ab|streichen|loschen))?$"
     ),
     re.compile(
         rf"^(?P<items>.+?)\s+(?:von|aus)\s+{_THE}{_NAME}\s+(?:streichen|loschen|entfernen|nehmen)$"

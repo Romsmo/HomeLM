@@ -2,7 +2,7 @@
 
 Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catalogue.yaml`. Bitte nicht von Hand ändern.
 
-84 Funktionen mit 367 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
+89 Funktionen mit 386 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
 
 **Woher:** Amazon veröffentlicht keine vollständige Liste. Die Funktionen sind aus öffentlichen Übersichten der deutschen Alexa-Befehle und aus der Satzsammlung von Home Assistant zusammengetragen, die Sätze selbst formuliert (Quellen: `docs/reflex.md`).
 
@@ -66,6 +66,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Timer mit Namen | Stell einen Nudel-Timer auf 8 Minuten<br>Stelle einen Timer für die Pizza auf 12 Minuten<br>Timer Eier 6 Minuten | sofort | Alexa, Home Assistant |
 | Restzeit | Wie lange läuft der Timer noch?<br>Wie viel Zeit ist noch auf dem Timer?<br>Welche Timer laufen?<br>Wie lange noch?<br>Restzeit<br>*nach „Stell einen Timer auf 10 Minuten“* | sofort | Alexa, Home Assistant |
 | Pausieren, verlängern, löschen | Pausiere den Timer<br>Verlängere den Timer um 5 Minuten<br>Füge 2 Minuten zum Timer hinzu<br>Verkürze den Timer um eine Minute<br>Stopp den Timer<br>Lösch alle Timer<br>Timer abbrechen<br>*nach „Stell einen Timer auf 10 Minuten“* | sofort | Alexa, Home Assistant |
+| Zwei Timer auf einmal | Stell zwei Timer, einen auf 5 und einen auf 10 Minuten<br>Kannst du in 5 Minuten klingeln | sofort | Alexa |
 
 ## Wecker
 
@@ -74,6 +75,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Wecker stellen | Weck mich morgen um 7 Uhr<br>Stell einen Wecker für halb acht<br>Wecker auf 6 Uhr 30<br>Weck mich in einer Stunde<br>Stelle einen Wecker für Samstag um 9 Uhr | sofort | Alexa |
 | Wiederkehrende Wecker | Weck mich jeden Werktag um 6 Uhr<br>Stelle einen Wecker für jeden Montag um 7<br>Wecker am Wochenende um 9 Uhr | sofort | Alexa |
 | Abfragen, ändern, löschen | Wann klingelt mein Wecker?<br>Welche Wecker sind gestellt?<br>Auf wie viel Uhr steht mein Wecker?<br>Lösch den Wecker um 7 Uhr<br>Wecker aus<br>Verschieb den Wecker auf 8 Uhr<br>*nach „Weck mich morgen um 7 Uhr“* | sofort | Alexa |
+| Früher oder später wecken | Stell den Wecker eine halbe Stunde früher<br>Weck mich eine Stunde später<br>Ist ein Wecker gestellt?<br>*nach „Weck mich morgen um 7 Uhr“* | sofort | Alexa |
 
 ## Erinnerungen
 
@@ -112,6 +114,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 |---|---|---|---|
 | Musik starten | Spiel Musik<br>Spiel Queen<br>Spiel Bohemian Rhapsody von Queen<br>Spiel meine Playlist Sport<br>Spiel das Album Thriller<br>Spiel entspannte Musik | sofort, braucht Musik | Alexa, Home Assistant |
 | Pause, weiter, nächstes Lied | Pause<br>Weiter<br>Nächstes Lied<br>Voriges Lied<br>Musik aus<br>Stopp die Musik<br>Überspringen | sofort, braucht Echo | Alexa, Home Assistant |
+| Von vorn, gemischt, Dauerschleife | Spiel das Lied noch mal<br>Von vorne<br>Zufallswiedergabe an<br>Zufallswiedergabe aus<br>Spiel das Lied in Dauerschleife<br>Wiederholung aus | sofort, braucht Musik | Alexa |
 | Musik beim Sprechen leiser, an oder aus | Mach die Musik beim Sprechen nicht mehr leiser<br>Mach die Musik beim Sprechen wieder leiser | sofort, braucht Musik | Cat |
 | Was läuft gerade? | Was läuft gerade?<br>Wer singt das?<br>Wie heißt das Lied? | sofort, braucht Musik | Alexa |
 | Radio | Spiel Radio<br>Spiel WDR 2<br>Radio aus | sofort, braucht Radio | Alexa |
@@ -130,6 +133,8 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 |---|---|---|---|
 | Wetter jetzt und später | Wie ist das Wetter?<br>Wie wird das Wetter morgen?<br>Wetter am Wochenende<br>Wie warm ist es draußen?<br>Wie wird es heute?<br>Wie viel Grad hat es draußen? | sofort, braucht Wetter | Alexa, Home Assistant |
 | Regen, Schnee, Schirm | Regnet es heute?<br>Brauche ich einen Regenschirm?<br>Schneit es morgen?<br>Wird es morgen regnen?<br>Soll ich einen Schirm mitnehmen? | sofort, braucht Wetter | Alexa |
+| Wann es regnet oder aufhört | Wann regnet es?<br>Wann hört es auf zu regnen?<br>Bleibt es heute trocken? | sofort, braucht Wetter | Alexa |
+| Frost, Wind, Jacke, nächste Tage | Gibt es morgen Frost?<br>Wie stark ist der Wind?<br>Wie hoch ist die Luftfeuchtigkeit?<br>Brauche ich heute eine Jacke?<br>Wie wird das Wetter die nächsten Tage? | sofort, braucht Wetter | Alexa |
 | Sonnenaufgang und Sonnenuntergang | Wann geht die Sonne unter?<br>Wann ist Sonnenaufgang?<br>Wann wird es dunkel? | sofort, braucht Wetter | Alexa |
 | Wetter an anderen Orten | Wie ist das Wetter in Hamburg? | sofort | Alexa |
 

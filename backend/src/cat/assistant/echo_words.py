@@ -12,9 +12,11 @@ from cat.assistant.words import NUM, number
 
 Action = Literal[
     "step", "scale", "level", "ask", "mute", "unmute", "stop", "pause", "play",
-    "next", "previous", "mic_off", "bass", "treble", "bass_step", "treble_step", "clearer",
+    "next", "previous", "restart", "shuffle_on", "shuffle_off", "repeat_one", "repeat_off", "mic_off", "bass", "treble", "bass_step", "treble_step", "clearer",
 ]  # fmt: skip
 
+# Kann nur der Musik-Player, der Echo selbst nicht
+MUSIC_ONLY = frozenset(("restart", "shuffle_on", "shuffle_off", "repeat_one", "repeat_off"))
 EVERYWHERE = "*"
 STEP = 0.1  # "lauter" und "leiser", wie eine Stufe von 0 bis 10
 BIG_STEP = 0.3
@@ -113,6 +115,7 @@ _TONE_DOWN = re.compile(
 
 # Vollständige Sätze: Hier zählt jedes Wort. "Mach das aus" ist nicht "Aus", es meint ein Gerät.
 _SOUND = r"(?:(?:den |deinen )?ton |dich |die musik |das radio |den echo )"
+_SHUFFLE = r"(?:die |den )?(?:zufallswiedergabe|zufallsmodus|shuffle|zufallige reihenfolge)"
 _EXACT: tuple[tuple[re.Pattern[str], Action, float, bool], ...] = (
     (re.compile(r"^laut$|^(?:mach|sprich|rede) laut$"), "step", STEP, False),
     (re.compile(r"^leise$|^(?:mach|sprich|rede) leise$"), "step", -STEP, False),
@@ -183,6 +186,48 @@ _EXACT: tuple[tuple[re.Pattern[str], Action, float, bool], ...] = (
             r"(?:lied|song|titel|track|stuck)$|^(?:ein )?lied zuruck$"
         ),
         "previous",
+        0,
+        False,
+    ),
+    (
+        re.compile(
+            r"^(?:spiele? |fang )?(?:das |dieses )?(?:lied |song |stuck )?(?:(?:noch(?: ?mal| einmal)?|wieder) )?von (?:vorne?|anfang(?: an)?)$|"
+            r"^spiele? (?:das |dieses )(?:lied |song |stuck )?noch(?: ?mal| einmal)?$|"
+            r"^(?:das |dieses )(?:lied |song )noch(?: ?mal| einmal)?$|"
+            r"^wiederhole? (?:das |dieses |den )(?:lied|song|titel)$"
+        ),
+        "restart",
+        0,
+        False,
+    ),
+    (
+        re.compile(
+            rf"^(?:(?:schalte?|mache?|stelle?) )?{_SHUFFLE} (?:an|ein)$|^mische? (?:die )?(?:musik|lieder|playlist)$"
+        ),
+        "shuffle_on",
+        0,
+        False,
+    ),
+    (
+        re.compile(rf"^(?:(?:schalte?|mache?|stelle?) )?{_SHUFFLE} (?:aus|ab)$"),
+        "shuffle_off",
+        0,
+        False,
+    ),
+    (
+        re.compile(
+            r"^(?:(?:schalte?|mache?|stelle?) )?(?:die )?(?:wiederholung|dauerschleife) (?:an|ein)$|"
+            r"^(?:spiele? )?(?:das |dieses )?(?:lied |song )?(?:in |auf )(?:dauerschleife|endlosschleife|schleife|wiederholung)$"
+        ),
+        "repeat_one",
+        0,
+        False,
+    ),
+    (
+        re.compile(
+            r"^(?:(?:schalte?|mache?|stelle?|beende) )?(?:die )?(?:wiederholung|dauerschleife)(?: (?:aus|ab))$"
+        ),
+        "repeat_off",
         0,
         False,
     ),

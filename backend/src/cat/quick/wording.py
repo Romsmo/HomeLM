@@ -67,6 +67,12 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"\bauf (?:die )?(?:niedrigste|geringste|kleinste|minimale|dunkelste) (?:stufe|helligkeit)\b", "auf 5 hell"),
         (r"\bauf (?:die )?(?:hoechste|groesste|hellste) helligkeit\b", "auf 100 hell"),
         (r"\bbis auf\b", "ausser"),
+        (r"\bdas (?:grosse|normale|obere) licht\b", "das licht"),
+        # "Alle Lichter aus außer dem Flurlicht": die Richtung ans Ende
+        (r"^(?P<x>.+?) (?P<d>an|aus|zu|hoch|runter) (?:ausser|nur nicht) (?P<y>.+)$", r"\g<x> ausser \g<y> \g<d>"),
+        (r"^oeffne (?P<x>.+?) (?:zur haelfte|halb)$", r"fahr \g<x> auf 50 prozent"),
+        (r"\b(?:ein(?:en)? )?(?:klein(?:es|en)? )(?=(?:bisschen|wenig|tick)\b)", ""),
+        (r"\beinen tick\b", "etwas"),
         # Überall
         (
             r"\b(?:ueberall|im ganzen haus|in der ganzen wohnung|im gesamten haus)\b(.*?)\b"
@@ -130,7 +136,7 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"\b(?:ein )?(?:stueckchen|stueck|bisschen|wenig|etwas|weiter) (?:hoch|rauf|auf|hinauf|herauf|hoeher)(?: machen| fahren)?$", "hoeher"),
         (r"\b(?:ein )?(?:stueckchen|stueck|bisschen|wenig|etwas|weiter) (?:runter|herunter|zu|tiefer)(?: machen| fahren)?$", "tiefer"),
         # "Licht an in der Küche", "Das Licht im Flur kann aus"
-        (rf"^(?P<x>(?:\w+ )?(?:{_LIGHT}|rollos?|rollladen|rolllaeden|heizung)) (?P<d>an|aus|hoch|runter|zu|auf) (?P<r>(?:im|in|am) .+)$",
+        (rf"^(?P<x>(?:\w+ ){{0,2}}(?:{_LIGHT}|rollos?|rollladen|rolllaeden|heizung)) (?P<d>an|aus|hoch|runter|zu|auf) (?P<r>(?:im|in|am) .+)$",
          r"\g<x> \g<r> \g<d>"),
         (r"^(?P<x>.+) (?:kann|koennen|soll|sollen|darf) (?:jetzt |wieder )*(?P<d>an|aus|hoch|runter|zu)(?: gehen)?$", r"mach \g<x> \g<d>"),
         # Farbe

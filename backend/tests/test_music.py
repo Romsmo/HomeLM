@@ -455,6 +455,20 @@ async def test_the_music_can_have_any_name(home: Home) -> None:
     assert echo.calls == []
 
 
+async def test_from_the_top_shuffled_and_on_repeat(home: Home) -> None:
+    home.echo("Wohnzimmer")
+    assert await home.say("Zufallswiedergabe an") == "Gerade läuft keine Musik."
+    await home.say("Spiel Queen")
+    for text, answer in (
+        ("Spiel das Lied noch mal", "Okay, von vorn."),
+        ("Zufallswiedergabe an", "Okay, gemischt."),
+        ("Zufallswiedergabe aus", "Okay, der Reihe nach."),
+        ("Spiel das Lied in Dauerschleife", "Okay, das Lied läuft in Dauerschleife."),
+        ("Wiederholung aus", "Okay, ohne Wiederholung."),
+    ):
+        assert await home.say(text) == answer
+
+
 def test_a_little_music() -> None:
     assert parse_wish("Mach die Musik wieder an", []) is None  # heißt "weiter"
     assert parse_wish("Spiel mal ein bisschen Weihnachtsmusik", []) == Wish("Weihnachtsmusik")

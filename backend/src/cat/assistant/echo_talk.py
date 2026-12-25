@@ -7,7 +7,14 @@ import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from cat.assistant.echo_words import EVERYWHERE, STEP, EchoCommand, about_music, parse_echo
+from cat.assistant.echo_words import (
+    EVERYWHERE,
+    MUSIC_ONLY,
+    STEP,
+    EchoCommand,
+    about_music,
+    parse_echo,
+)
 from cat.assistant.speakers import Speakers, same_room
 from cat.assistant.turn import Done, Turn
 from cat.assistant.words import german
@@ -80,6 +87,8 @@ class EchoTalk:
             return done
         if amp:
             return None
+        if command.action in MUSIC_ONLY:
+            return Done("Gerade läuft keine Musik.", "media_skip") if self._music.enabled else None
         if command.vague and not sure:
             device = self._find(command.room or turn.room, named=bool(command.room))
             if command.room != EVERYWHERE and device is None:

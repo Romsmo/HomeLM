@@ -3,6 +3,7 @@
 Ergänzt `assistant/quick.py` (Uhrzeit, Rechnen, Umrechnen). Nur Text rein, Text raus.
 """
 
+import calendar
 import math
 import random
 import re
@@ -253,10 +254,30 @@ def about_numbers(plain: str, text: str) -> str | None:
     return None
 
 
+_DATE_OF = re.compile(r"^welches datum ist (?P<d>.+)$")
+_DAYS_IN = re.compile(rf"^wie viele tage hat (?:der (?:monat )?)?(?P<m>{'|'.join(tp.MONTHS)})$")
+
+
+def _days_in(plain: str, now: datetime) -> str | None:
+    found = _DAYS_IN.match(plain)
+    if found is None:
+        return None
+    month = tp.MONTHS.index(found["m"]) + 1
+    if month == 2:
+        return "Der Februar hat 28 Tage, im Schaltjahr 29."
+    return f"Der {tp.MONTH_NAMES[month - 1]} hat {calendar.monthrange(now.year, month)[1]} Tage."
+
+
 def answer(text: str, now: datetime) -> str | None:
     """`text` ohne Anrede und Satzzeichen am Ende."""
     text = " ".join(text.split())
     plain = flat(text)
     if len(plain) > 160 or len(plain) != len(text):
         return None
-    return about_dates(plain, now) or about_numbers(plain, text)
+    if (asked := _DATE_OF.match(plain)) and (day := tp.find_date(asked["d"], now.date())):
+        moment = day[0]
+        return (
+            f"{tp.DAY_NAMES[moment.weekday()]} ist der {moment.day}. "
+            f"{tp.MONTH_NAMES[moment.month - 1]}."
+        )
+    return _days_in(plain, now) or about_dates(plain, now) or about_numbers(plain, text)

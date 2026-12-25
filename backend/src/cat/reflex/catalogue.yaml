@@ -279,6 +279,12 @@ Timer:
       - Stopp den Timer
       - Lösch alle Timer
       - Timer abbrechen
+  - id: timer_zwei
+    titel: Zwei Timer auf einmal
+    quelle: a
+    say:
+      - Stell zwei Timer, einen auf 5 und einen auf 10 Minuten
+      - Kannst du in 5 Minuten klingeln
 
 Wecker:
   - id: wecker_stellen
@@ -308,6 +314,14 @@ Wecker:
       - Lösch den Wecker um 7 Uhr
       - Wecker aus
       - Verschieb den Wecker auf 8 Uhr
+  - id: wecker_verschieben
+    titel: Früher oder später wecken
+    quelle: a
+    davor: Weck mich morgen um 7 Uhr
+    say:
+      - Stell den Wecker eine halbe Stunde früher
+      - Weck mich eine Stunde später
+      - Ist ein Wecker gestellt?
 
 Erinnerungen:
   - id: erinnern
@@ -436,6 +450,17 @@ Musik und Radio:
       - Musik aus
       - Stopp die Musik
       - Überspringen
+  - id: musik_reihenfolge
+    titel: Von vorn, gemischt, Dauerschleife
+    quelle: a
+    braucht: Musik
+    say:
+      - Spiel das Lied noch mal
+      - Von vorne
+      - Zufallswiedergabe an
+      - Zufallswiedergabe aus
+      - Spiel das Lied in Dauerschleife
+      - Wiederholung aus
   - id: musik_leiser
     titel: Musik beim Sprechen leiser, an oder aus
     quelle: c
@@ -507,6 +532,24 @@ Wetter:
       - Schneit es morgen?
       - Wird es morgen regnen?
       - Soll ich einen Schirm mitnehmen?
+  - id: regen_wann
+    titel: Wann es regnet oder aufhört
+    quelle: a
+    braucht: Wetter
+    say:
+      - Wann regnet es?
+      - Wann hört es auf zu regnen?
+      - Bleibt es heute trocken?
+  - id: wetter_mehr
+    titel: Frost, Wind, Jacke, nächste Tage
+    quelle: a
+    braucht: Wetter
+    say:
+      - Gibt es morgen Frost?
+      - Wie stark ist der Wind?
+      - Wie hoch ist die Luftfeuchtigkeit?
+      - Brauche ich heute eine Jacke?
+      - Wie wird das Wetter die nächsten Tage?
   - id: sonne
     titel: Sonnenaufgang und Sonnenuntergang
     quelle: a

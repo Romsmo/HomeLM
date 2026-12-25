@@ -21,7 +21,7 @@ from cat.intents.text import awning_terms, intent_kind, is_abort
 from cat.people.parse import parse_yes_no
 from cat.reflex import facts, games, help
 from cat.reflex.chatter import Chatter
-from cat.reflex.rephrase import rephrase
+from cat.reflex.rephrase import rephrasings
 from cat.reflex.split import split
 from cat.skills.speech import match_start
 from cat.stage.tools import show_markdown
@@ -39,7 +39,7 @@ _THANKS = re.compile(
 )
 _NEED = re.compile(
     r"^(?:wir|ich) (?:brauchen?|brauch|benotigen?)(?: (?:noch|auch|wieder|mehr|dringend|unbedingt))* "
-    r"(?P<x>[\w-]+(?: (?:und )?[\w-]+){0,4})$|^(?P<y>[\w-]+) (?:ist|sind) (?:alle|leer|aus gegangen|ausgegangen)$"
+    r"(?P<x>[\w-]+(?: (?:und )?[\w-]+){0,4})$|^(?:(?:das|die|der) )?(?P<y>[\w-]+) (?:ist|sind) (?:(?:fast|bald) )?(?:alle|leer|aus gegangen|ausgegangen)$"
 )
 # "Ich brauche Ruhe", "ich brauche einen Schirm": nichts zum Einkaufen
 _NOT_GOODS = re.compile(
@@ -47,9 +47,19 @@ _NOT_GOODS = re.compile(
     r"wecker|termin|antwort|info\w*|musik|warme|liebe|dass|zu|nicht|keine?n?|akku|batterie|lichter|lampen|"
     r"rollos?|das|es|sie|er)\b"
 )
+_ALL_OFF = re.compile(
+    r"^(?:(?:mache?|schalte?|stelle?) )?(?:bitte )?(?:alles|alle gerate) aus(?:schalten|machen)?$"
+)
+_BOUGHT = re.compile(
+    r"^(?P<x>[\w-]+(?: [\w-]+)?) (?:habe ich|haben wir|ist) (?:schon )?(?:gekauft|besorgt|eingekauft|da)$|"
+    r"^(?:streiche?|nimm) (?:(?:die|den|das) )?(?P<z>[\w-]+(?: [\w-]+)?)(?: wieder)?(?: (?:runter|raus|weg|herunter))?$|"
+    r"^(?:ich habe|wir haben) (?P<y>[\w-]+(?: [\w-]+)?) (?:schon )?(?:gekauft|besorgt|eingekauft)$"
+)
 _FEELS = re.compile(
-    r"^(?:(?:mir ist|uns ist|ich finde es|es ist|ist es)|(?:hier|da) ist es)(?: (?:hier|mir|so|zu|viel|ganz schon|echt|etwas))* "
+    r"^(?:(?:mir ist(?: es)?|uns ist(?: es)?|ich finde es|es ist|ist es)|(?:hier|da) ist es)(?: (?:hier|mir|so|zu|viel|ganz schon|echt|etwas))* "
     r"(?P<how>kalt|kuhl|dunkel|duster|warm|heis|hell)(?: (?:hier|(?:im|in der|in) (?P<room>.+)))*$|"
+    r"^(?:hier |(?:im|in der) (?P<room2>[\w-]+) )ist es (?:mir |zu |viel |so |echt |etwas )*(?P<how3>kalt|kuhl|dunkel|duster|warm|heis|hell)$|"
+    r"^(?:die|das|der) (?P<room3>[\w-]+) ist (?:mir )?zu (?P<how4>kalt|dunkel|duster|warm|heis|hell)$|"
     r"^(?:mir|uns) ist (?:es )?(?P<how2>kalt|warm|heis)$|^ich friere$"
 )
 _GET_UP = re.compile(
@@ -102,6 +112,11 @@ class Reflex:
             self._asked[channel] = (time.monotonic() + ASK_TTL_S, done.ask)
         return done.text
 
+    def _take(self, channel: str) -> Callable[[Turn], Awaitable[Done | None]] | None:
+        """Die eben gestellte Rückfrage, damit eine weitere Antwort sie mitnehmen kann."""
+        asked = self._asked.pop(channel, None)
+        return asked[1] if asked else None
+
     async def _pending(self, turn: Turn) -> Answer | None:
         """Die Antwort auf eine eigene Rückfrage. Passt der Satz nicht dazu, ist sie vergessen."""
         asked = self._asked.pop(turn.channel, None)
@@ -145,8 +160,7 @@ class Reflex:
             return found
         if not state.quick.enabled or len(text) > MAX_CHARS or is_explicit_request(text):
             return None
-        other = rephrase(turn.text)
-        if other and other != turn.text:
+        for other in rephrasings(turn.text):
             log.info("Umgeschrieben: %r -> %r", text, other)
             if found := await self._one(other, channel, room):
                 return Answer(found.text, f"{found.reader}+")
@@ -295,8 +309,9 @@ class Reflex:
             here = self._state.quick.room_in(part) or here
             wanted = room if self._clear(part, room) else here
             done = await self._one(part, channel, wanted)
-            if done is None and (other := rephrase(strip_lead(part))):
-                done = await self._one(other, channel, wanted)
+            for other in rephrasings(strip_lead(part)) if done is None else ():
+                if done := await self._one(other, channel, wanted):
+                    break
             line = done.text if done else f"„{part}“ habe ich nicht verstanden."
             if lines:
                 line = line.removeprefix("Okay, ")
@@ -311,12 +326,9 @@ class Reflex:
     async def _knows(self, part: str, room: str | None, again: bool = True) -> bool:
         """Versteht die erste Stufe diesen Teil sicher? Hat keine Wirkung."""
         state = self._state
-        if (
-            again
-            and (other := rephrase(strip_lead(part)))
-            and await self._knows(other, room, False)
-        ):
-            return True
+        for other in rephrasings(strip_lead(part)) if again else ():
+            if await self._knows(other, room, False):
+                return True
         if state.quick.find(part) or self._clear(part, room):
             return True
         if state.quick.needs_choice(part, room):
@@ -360,8 +372,9 @@ class Reflex:
         )
         if parts:
             return "Mehrere Befehle nacheinander", " / ".join(parts)
-        other = rephrase(clean)
-        if other and other != clean and await self._knows(other, None, False):
+        for other in rephrasings(clean):
+            if not await self._knows(other, None, False):
+                continue
             return "Umgangssprache", f"verstanden als „{other}“"
         return None
 
@@ -370,6 +383,8 @@ class Reflex:
     async def _offers(self, turn: Turn) -> Answer | None:
         """Sätze, bei denen nur noch ein Wort fehlt: "Wir brauchen Milch", "Erstelle eine Liste"."""
         plain = " ".join(turn.plain.split())
+        if _ALL_OFF.match(plain):
+            return self._offer(turn, "Soll ich alle Lichter ausschalten?", "Mach alle Lichter aus")
         if _RESCAN.match(plain):
             return Answer(await self._rescan(), "rescan")
         if found := _GET_UP.match(plain):
@@ -394,6 +409,13 @@ class Reflex:
 
                 done = Done(f"Okay. Was soll auf die Liste {name}?", "ask", fill_list)
                 return Answer(self._ask(turn.channel, done), "list")
+        if bought := _BOUGHT.match(plain):
+            group = next(g for g in "xyz" if bought[g])
+            goods = turn.text[bought.start(group) : bought.end(group)]
+            if flat(goods) in {flat(i) for i in lists.lists.get("Einkaufsliste", [])}:
+                return await self._one(
+                    f"Streich {goods} von der Einkaufsliste", turn.channel, turn.room
+                )
         found = _NEED.match(plain)
         if found is None or _NOT_GOODS.search(found["x"] or found["y"]):
             return None
@@ -431,8 +453,18 @@ class Reflex:
         quick = self._state.quick
         room = quick.room_in(turn.text) or turn.room
         if room is None:
-            return None
-        how = found["how"] or found["how2"] or "kalt"
+
+            async def with_room(answer: Turn) -> Done | None:
+                named = quick.room_in(answer.text)
+                offer = (
+                    self._comfort(found, Turn(turn.text, turn.channel, named)) if named else None
+                )
+                return Done(offer.text, "ask", self._take(turn.channel)) if offer else None
+
+            return Answer(
+                self._ask(turn.channel, Done("In welchem Raum?", "ask", with_room)), "offer"
+            )
+        how = found["how"] or found["how2"] or found["how3"] or found["how4"] or "kalt"
         if how in ("dunkel", "duster", "hell"):
             tries = ("Licht {} heller", "Licht {} an") if how != "hell" else ("Licht {} dunkler",)
         else:

@@ -378,7 +378,7 @@
 - id: bestellen
   area: grenzen
   say:
-    - "(bestell|bestelle|kauf|kaufe) [mir|uns] {text}"
+    - "(bestell|bestelle) [mir|uns] {text}"
     - "wo (ist|bleibt) mein[e] (paket|bestellung|lieferung|pizza)"
     - "wann kommt mein[e] (paket|bestellung|lieferung)"
   reply: ["Bestellen und Pakete verfolgen kann ich nicht. Ich kann es aber auf die Einkaufsliste setzen."]
@@ -453,3 +453,12 @@
   say:
     - "was wuenschst du dir [zu weihnachten|zum geburtstag]"
   reply: ["Etwas mehr Arbeitsspeicher. Und dass ihr mich nicht zu laut anschreit."]
+
+- id: hunger
+  area: unterhaltung
+  say:
+    - "(ich habe|ich hab|wir haben) [grossen|so|voll] (hunger|kohldampf)"
+    - "(ich habe|ich hab|wir haben) [grossen|so] durst"
+  reply:
+    - "Dann ab in die Küche. Fehlt etwas, setze ich es auf die Einkaufsliste."
+    - "Kochen kann ich nicht, aber einen Timer für die Nudeln stelle ich gern."

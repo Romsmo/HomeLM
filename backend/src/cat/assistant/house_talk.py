@@ -56,6 +56,8 @@ _OFF = re.compile(
     rf"^(?:(?:mache?|schalte?|stelle?|stoppe?|beende|halte?)\s+)?{_WHAT}(?:\s+(?:aus|ab|stopp?|stoppen|"
     r"beenden|ausschalten|ausmachen))?$"
 )
+# "Musik", "Mach Musik": Das heißt nicht aus
+_NO_ORDER = re.compile(r"^(?:(?:mache?|schalte?|stelle?) )?(?:das |die )?(?:radio|musik)$")
 _PAUSE = re.compile(
     rf"^(?:pausiere?\s+{_WHAT}|{_WHAT}\s+(?:pausieren|pause|anhalten)|halte?\s+{_WHAT}\s+an)$"
 )
@@ -281,7 +283,7 @@ class HouseTalk:
             device.choose(NOISE_LAYER, _NOISES[found["kind"]])
             self.echo.playing.add(device.device.id)
             return Done("Okay.", "media_noise")
-        if _OFF.match(plain) and plain not in ("radio", "musik", "das radio", "die musik"):
+        if _OFF.match(plain) and not _NO_ORDER.match(plain):
             if done := await self.music.transport(turn, EchoCommand("stop")):
                 return done
             self.echo.stop(self.echo.device(turn))

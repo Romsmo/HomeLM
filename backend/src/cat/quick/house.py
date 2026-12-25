@@ -45,6 +45,7 @@ _DOWN = frozenset(
 )
 # Neben einer Zahl erlaubt: 30 Prozent heißt bei Rollläden immer 30 Prozent geschlossen
 _TOWARDS = frozenset("hoch runter herunter schliessen schliesse schliess".split())
+_AS_IS = frozenset("an aus zu offen unten oben".split())
 _STOP = frozenset("stopp stop stoppe stoppen anhalten".split())
 # Verben ohne eigene Richtung
 _VERBS = frozenset(
@@ -187,6 +188,8 @@ class HouseParser:
             return None
         if _several_ways(words):
             return None
+        if words[0] in ("lass", "lasse", "lasst") and words[-1] in _AS_IS:
+            return SayAsk("Okay, ich lasse es so.")  # "Lass das Licht an" schaltet nichts
         read = _read_command(words)
         if read is None:
             return None
@@ -291,6 +294,8 @@ class HouseParser:
             if isinstance(self.fit([s], command, unit), SetAsk)
         ]
         if not options:
+            if room and kinds[0] in _LIGHTS and not self._of_kind(kinds[0], room):
+                return SayAsk(f"Im Raum {room} kenne ich kein Licht.")
             return None
         if room is None:
             recent = [s for s, _ in self._devices.last_group(LAST_S) if s in options]
@@ -419,7 +424,9 @@ class HouseParser:
         place: str | None,
         state: str | None,
         listing: Literal["which", "any", "count", "all", "left"] = "which",
-    ) -> StateAsk | None:
+    ) -> StateAsk | SayAsk | None:
+        if kind in _OPENINGS:
+            return self._openings(kind, place, state or "offen", listing)
         if state is None and kind not in _LIGHTS:
             return None
         room = self._room(place.split()) if place else None
@@ -431,6 +438,28 @@ class HouseParser:
         noun = {True: "Lichter", False: "Rollläden"}[kind in _LIGHTS]
         noun = "Markisen" if kind in _AWNINGS else noun
         return StateAsk(specs, _STATE[state or "an"], listing, noun)
+
+    def _openings(
+        self, kind: str, place: str | None, state: str,
+        listing: Literal["which", "any", "count", "all", "left"],
+    ) -> StateAsk | SayAsk | None:  # fmt: skip
+        """ "Ist irgendwo ein Fenster offen?" Nur lesen, geschaltet wird hier nichts."""
+        noun, stem = _OPENINGS[kind]
+        room = self._room(place.split()) if place else None
+        if _STATE[state] not in ("offen", "zu") or place and room is None:
+            return None
+        specs = [
+            s
+            for s in self._devices.listed_specs
+            if s.type in ("sensor", "door")
+            and re.search(rf"{stem}(?:en|kontakt|status|sensor)?\b", fold(s.name))
+            and room in (None, s.room)
+            and fold(self._devices.info(s).state or "") in _OPEN_STATES
+        ]
+        if not specs:
+            where = f" im Raum {room}" if room else ""
+            return SayAsk(f"Ich kenne{where} keine {noun}, die mir offen oder zu melden.")
+        return StateAsk(specs, _STATE[state], listing, noun)
 
     def _warm(self, place: str) -> StateAsk | SayAsk | None:
         room = self._room(tokenize(place))
@@ -519,7 +548,11 @@ class HouseParser:
         words = [w for w in words if w not in _NOISE and w not in _PLACE]
         key = "".join(words)
         rooms = {"".join(tokenize(s.room)): s.room for s in self._devices.listed_specs}
-        return rooms.get(key) or rooms.get(key.removesuffix("s"))  # "das Licht des Flurs"
+        short = key.removesuffix("zimmer")
+        for name in (key, key.removesuffix("s"), short, short.removesuffix("e"), f"{key}zimmer"):
+            if name and name in rooms:  # "des Flurs", "Badezimmer" heißt in openHAB "Bad"
+                return rooms[name]
+        return None
 
     def _of_kind(self, kind: str, room: str | None) -> list[DeviceSpec]:
         hidden = {t for s in self._devices.specs for t in s.twins}
@@ -658,6 +691,12 @@ _QUESTION_NOISE = frozenset(
 )
 
 
+# Gesprochenes Wort -> (Mehrzahl, Wortstamm im Gerätenamen)
+_OPENINGS = {
+    "fenster": ("Fenster", "fenster"), "fenstern": ("Fenster", "fenster"),
+    "tuer": ("Türen", "tuer"), "tueren": ("Türen", "tuer"),
+}  # fmt: skip
+_OPEN_STATES = frozenset(("open", "closed", "offen", "zu", "geschlossen"))
 _KINDS = _LIGHTS | _SHUTTERS | _AWNINGS | _HEATERS
 _NOUN = {
     "licht": "Licht", "lampe": "Lampe", "beleuchtung": "Licht", "heizung": "Heizung",
@@ -709,9 +748,15 @@ _QUESTIONS = tuple(
         (r"^(?P<x>(?:ist|sind|steht|stehen) .+ (?:an|aus|offen|zu|auf)) oder nicht$", r"\g<x>"),
         (r"^(?:ist|sind|steht|stehen) (?P<x>.+) (?:an|aus|offen|zu|auf) oder (?:an|aus|offen|zu|auf)$", r"wie weit ist \g<x>"),
         (r"^(?:ist|brennt) irgendwo (?:das )?licht(?: an)?$", "ist irgendein licht an"),
-        (r"^(?:ist|sind) irgendwo (rollos?|fenster|markisen?) ", r"ist irgendein \1 "),
+        (r"^(?:ist|sind) irgendwo (?:ein |eine |noch )*(rollos?|fenster|tuer|tueren|markisen?) ", r"ist irgendein \1 "),
         (r"^(?:welche temperatur (?:ist|hat|haben wir)|wie ?viel grad (?:sind|ist|hat|haben wir)"
          r"(?: es)?) (?=(?:im|in|am|auf) )", "wie warm ist es "),
+        (r"^(?:welche temperatur|wie ?viel grad) hat (?:das |die |der )?(?P<x>.+)$", r"wie warm ist es in \g<x>"),
+        (r"^wie (?:warm|kalt) ist (?:das|die) (?P<x>\w+)$", r"wie warm ist es in \g<x>"),
+        (r"^wie (?:ist|sind) (?P<x>.+) (?:eingestellt|gestellt)$", r"wie weit ist \g<x>"),
+        (r"^wie weit sind (?P<x>.+?)(?: (?:unten|oben|drausen|offen|zu))?$", r"wie weit ist \g<x>"),
+        (r"^wo (?:brennt|ist)(?: ueberall)? licht(?: an)?$", "welche lichter sind an"),
+        (r"^sind alle (?P<k>fenster|tueren) (?P<s>zu|geschlossen|offen)$", r"sind alle \g<k> \g<s>"),
         (r"^auf wie ?viel (?:grad|prozent) (?:steht|ist) ", "wie weit ist "),
         (r"^(?:was|wie) steht (?P<x>.+)$", r"wie weit ist \g<x>"),
         (r"^sag(?:e|en)? (?:mir )?ob (?P<x>.+) (?P<s>an|aus|offen|zu) (?P<v>ist|sind)$", r"\g<v> \g<x> \g<s>"),
@@ -780,6 +825,9 @@ def _read_command(words: list[str]) -> tuple[str, str, list[str]] | None:
         if not unit and not (leading and not after):
             continue  # "Lampe 2 an": Die Zahl gehört zum Namen
         left = rest[: at - 1 if leading else at] + rest[at + (2 if unit else 1) :]
+        if not unit:  # "Licht im Wohnzimmer auf dreißig"
+            unit = "grad" if set(left) & _HEATERS else unit
+            unit = "prozent" if set(left) & (_LIGHTS | _SHUTTERS | _AWNINGS) else unit
         # "Fahr das Rollo runter auf 30 Prozent" ist eindeutig, "öffne ... auf 30" nicht
         left = [w for w in left if w not in _TOWARDS]
         if set(left) & (_ON | _OFF | _UP | _DOWN | _STOP) or any(_number(w) for w in left):

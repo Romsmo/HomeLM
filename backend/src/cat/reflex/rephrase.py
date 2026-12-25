@@ -40,7 +40,13 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^(?:denk|denke) (?:bitte )?dran,? (?:mich |uns )(?P<x>.+?) zu erinnern$", r"Erinnere mich \g<x>"),
         (rf"^(?:vergiss nicht|denk dran|denke dran|denk daran),? mich (?P<x>{_TIME}\b.+)$", r"Erinnere mich \g<x>"),
         (rf"^(?:ich (?:muss|soll|darf)) (?P<t>{_TIME} .+?) nicht vergessen,? (?P<x>.+)$", r"Erinnere mich \g<t> daran, \g<x>"),
+        # "Kannst du mir die Uhrzeit sagen?" ohne "Kannst du mir"
+        (r"^(?P<x>.{3,}) (?:sagen|nennen|verraten)$", r"Sag mir \g<x>"),
+        (r"^(?P<x>.{3,}) vorlesen$", r"Lies \g<x> vor"),
+        (r"^(?P<x>.{3,}) (?P<v>erzahlen)$", r"Erzähl \g<x>"),
+        (r"^was kannst du (?:denn |so )*alles (?:machen|tun)$|^was kannst du (?:so |denn )*(?:machen|tun)$", "Was kannst du"),
         # Listen
+        (r"^was (?:steht|ist) (?:denn |so |noch |alles )+auf (?:der|meiner|unserer) liste$", "Was steht auf der Einkaufsliste"),
         (r"^(?!was|wie|wer|wo|wann|warum|welche|ist|sind|steht|hast|habe|haben)(?:(?:setz\w*|schreib\w*|pack\w*|tu\w*|fug\w*|nimm|mach\w*) )?(?P<x>.+?) (?:(?:auf|zu|in) (?:(?:die|der|meine|meiner|unsere|unserer) )?|zur |zum |meine[mr] |unsere[mr] )"
          r"(?:einkaufs ?liste|liste|einkauf)(?: (?:hinzu|drauf|dazu|setzen|schreiben|hinzufugen|erganzen))?$", r"Setz \g<x> auf die Einkaufsliste"),
         (r"^(?!was|wie|wer|wo|wann|warum|welche|ist|sind|steht|hast|habe|haben)(?:(?:losch\w*|streich\w*|nehme?|nimm|entfern\w*) )?(?P<x>.+?) (?:von|vom|aus) (?:(?:der|dem|meine[mr]|unsere[mr]) )?(?:einkaufs ?liste|liste|einkauf)"
@@ -48,7 +54,7 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^(?:notier\w*|vermerk\w*) (?P<x>.+?) (?:zum einkaufen|fur den einkauf)$", r"Setz \g<x> auf die Einkaufsliste"),
         (r"^was (?:steht|ist) (?:auf (?:der|meiner|unserer) liste|noch einzukaufen)$", "Was steht auf der Einkaufsliste"),
         (r"^was (?:brauchen wir|muss ich kaufen|mussen wir kaufen|fehlt noch)(?: noch)?(?: vom einkaufen)?$", "Was steht auf der Einkaufsliste"),
-        (r"^was (?:muss|soll) ich (?:heute )?(?:noch )?(?:erledigen|machen|tun)$", "Was steht auf der Aufgabenliste"),
+        (r"^was (?:muss|soll) ich (?:(?:heute |noch )+(?:erledigen|machen|tun)|erledigen)$", "Was steht auf der Aufgabenliste"),
         # Umständliche Wünsche und Kontrollfragen für Geräte
         (r"^es ware (?:super|schon|nett|toll|gut|klasse|prima),? wenn (?P<x>.+?) (?:ware|waren|ist|sind)$|"
          r"^ware (?:super|schon|nett|toll|gut|klasse|prima),? wenn (?P<y>.+?) (?:ware|waren|ist|sind)$", r"\g<x>\g<y>"),
@@ -65,7 +71,7 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^(?:spul\w*|spring\w*) (?:vor|weiter)$|^(?:das )?nachste$|^uberspring\w*$", "Nächstes Lied"),
         (r"^(?:das )?(?:vorige|letzte|vorherige)$", "Voriges Lied"),
         (r"^was (?:lauft|spielt)(?: da| gerade| hier| jetzt)* fur (?:ein lied|musik|ein song)$", "Was läuft gerade"),
-        (r"^(?:mach\w*|schalt\w*|stell\w*|stopp\w*) (?:die |das )?(?:musik |radio |wiedergabe )?(?P<x>in .+?) (?:(?:die |das )?(?:musik|radio|wiedergabe) )?(?:aus|ab)$",
+        (r"^(?:mach\w*|schalt\w*|stell\w*|stopp\w*) (?:die |das )?(?:musik |radio |wiedergabe )?(?P<x>in (?:\d|eine[rm]? |einund|zwei|drei|vier|funf|sech|sieb|acht|neun|zehn|elf|zwolf|andert).*?) (?:(?:die |das )?(?:musik|radio|wiedergabe) )?(?:aus|ab)$",
          r"Sleeptimer \g<x>"),
         (r"^(?:schlage?|empfiehl|empfehle?) (?:mir |uns )?(?:mal )?(?:etwas |ein paar )?(?P<x>.*(?:musik|lieder|songs?|playlist).*?) vor(?:,? und spiele? (?:sie|es|das|die))?(?: ab)?$",
          r"Spiele \g<x>"),
@@ -75,12 +81,99 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^mache? (?:mal )?(?P<x>(?:et)?was von .+|(?!die |das )[\w-]*(?:musik|lieder|songs)) (?:an|rein)$", r"Spiele \g<x>"),
         (r"^(?:ein |spiele? ein )?(?:anderes|neues) lied$|^(?:das|dieses) (?:lied|song) (?:gefallt mir nicht|mag ich nicht|ist (?:blod|doof|schlecht))$", "Nächstes Lied"),
         (r"^dreh (?:mal )?(?:richtig )?auf$", "Lauter"),
+        (r"^weiter (?:mit|zum) (?:dem )?nachsten (?:lied|song|titel)$", "Nächstes Lied"),
+        (r"^(?:hore?) (?:bitte )?auf (?:musik )?(?:zu spielen|damit|mit der musik)$", "Musik stopp"),
+        (r"^(?P<w>leiser|lauter|langsamer|schneller|deutlicher) (?:reden|sprechen)$", r"Sprich \g<w>"),
+        (r"^(?!ich|wir|lass|was (?!von)|wie|wo|mit|ein spiel)(?P<x>.+) (?:spielen|abspielen)$", r"Spiele \g<x>"),
+        (r"^(?:lege?|mache?) (?:mal |uns |mir |bitte )*(?:et)?was von (?P<x>.+) (?:auf|an|rein)$", r"Spiele was von \g<x>"),
+        (r"^wie (?:war|meinst du) das(?: noch ?mal)?$", "Wiederhole das"),
+        (r"^store? (?:mich|uns) nicht (?P<x>(?:bis|fur) .+)$", r"Nicht stören \g<x>"),
+        (r"^(?:ich mochte|ich will|lass mich) (?P<x>.+ )?nicht gestort werden$|^(?:bitte )?nicht storen(?: bitte)?$", r"Nicht stören \g<x>"),
+        (r"^mache? (?:mir |uns |mal |bitte )*musik$|^musik(?: bitte)?$", "Spiele Musik"),
+        (r"^spiele? (?:meine|eine|die|unsere) playlist$", "Welche Playlists habe ich"),
+        (r"^was (?:hore ich|horen wir|hore ich da|ist das fur (?:ein lied|musik))(?: (?:gerade|da|hier|jetzt))*$", "Was läuft gerade"),
+        (r"^(?:mache?|stelle?|drehe?) die musik auf (?P<x>.+)$", r"Lautstärke auf \g<x>"),
+        (r"^mache? (?:das |dieses )(?:lied|song|stuck) aus$", "Musik aus"),
+        (r"^(?:spiele? )?(?:noch ?mal|noch einmal) das (?:letzte|vorige) lied$", "Voriges Lied"),
+        (r"^wie laut (?:ist|lauft) (?:die |gerade die )?musik(?: gerade)?$", "Wie hoch ist die Lautstärke"),
+        (r"^(?:welches|was fur ein) album ist das$", "Was läuft gerade"),
+        (r"^sage? (?:mal |bitte )?durch[:,]? (?P<x>.{4,})$", r"Durchsage: \g<x>"),
+        (r"^wer ist (?:der|die) (?:sanger(?:in)?|band|kunstler(?:in)?)$|^wer (?:singt|spielt)(?: (?:da|hier|gerade))*$", "Was läuft gerade"),
+        (r"^(?P<x>(?:musik|(?:et)?was|lieder|songs?) von .+) (?:anmachen|auflegen|anstellen)$", r"Spiele \g<x>"),
+        (r"^(?P<x>in (?:\d|ein|zwei|drei|vier|funf|sech|sieb|acht|neun|zehn|elf|zwolf|andert).*?) (?:die |das )?(?:musik|radio) (?:aus|ausmachen|stoppen)$", r"Sleeptimer \g<x>"),
+        (r"^nein,? das (?:meinte|wollte) ich nicht$|^das (?:meinte|wollte) ich nicht$|^nicht das$", "Das war falsch"),
+        # Termine, Notizen, Erinnerungen
+        (r"^wie lange (?:muss|braucht|brauchen|mussen) (?:der|die|das) (?P<x>[\w-]+) noch$", r"Wie lange läuft der \g<x>-Timer noch"),
+        (r"^(?:mir |uns )?(?P<x>(?:in|nach) .+?) bescheid (?:geben|sagen)$", r"Stell einen Timer: \g<x>"),
+        (r"^(?:hast du|habe ich|gibt es) (?:schon |noch )?(?:einen|den) wecker(?: (?:fur )?(?:morgen|heute))?(?: (?:gestellt|fruh))?$", "Wann klingelt mein Wecker"),
+        (rf"^(?P<x>{_TIME} .+) eintragen$", r"Trag \g<x> in den Kalender ein"),
+        (r"^was habe ich (?P<t>heute|morgen|ubermorgen|am \w+) (?:alles |so )?(?:vor|zu tun|geplant)$", r"Welche Termine habe ich \g<t>"),
+        (r"^(?P<x>[\w-]+(?:,? (?:und )?[\w-]+){0,4}) (?:aufschreiben|notieren)$", r"Setz \g<x> auf die Einkaufsliste"),
+        (r"^(?:wir haben|es ist|ich habe) (?:fast |bald )(?:keine?n? )(?P<x>[\w-]+) mehr$|^(?:wir haben|es ist|ich habe) (?:nur noch wenig|kaum noch|wenig) (?P<y>[\w-]+)$", r"Wir brauchen \g<x>\g<y>"),
+        (r"^(?:wie (?:steht|weit ist|lauft)|was macht) (?P<x>(?:der|mein) [\w-]*timer)$", r"Wie lange läuft \g<x> noch"),
+        (r"^(?:klingelt|lautet) (?:morgen |heute |noch )*(?:ein|mein|der) wecker(?: (?:morgen|heute))?$|^(?:fur|auf) wann (?:ist|steht) (?:der|mein) wecker(?: gestellt)?$", "Wann klingelt mein Wecker"),
+        (rf"^vergiss nicht,? mich (?P<x>an .+?) (?P<t>{_TIME} .+?) zu erinnern$", r"Erinnere mich \g<t> \g<x>"),
+        (r"^(?:steht|liegt) (?P<t>heute|morgen|ubermorgen|am \w+) (?:noch )?(?:et)?was an$", r"Welche Termine habe ich \g<t>"),
+        (r"^neue aufgabe[:,]? (?P<x>.+)$", r"Setz \g<x> auf die Aufgabenliste"),
+        (r"^welche aufgaben (?:habe ich|gibt es|stehen|sind)(?: (?:noch|heute|an|offen))*$|^was (?:muss|soll) ich noch alles (?:machen|erledigen)$", "Was steht auf der Aufgabenliste"),
+        (r"^(?P<a>teile?|dividiere?) (?P<x>[\w,.]+) durch (?P<y>[\w,.]+)$", r"\g<x> durch \g<y>"),
+        (r"^multipliziere? (?P<x>[\w,.]+) mit (?P<y>[\w,.]+)$", r"\g<x> mal \g<y>"),
+        (r"^(?:in|nach) (?P<x>.+) (?:klingeln|bimmeln)$|^(?:klingle|klingel|bimmel) (?:in|nach) (?P<y>.+)$", r"Stell einen Timer auf \g<x>\g<y>"),
+        (rf"^ich (?:brauche?|will|mochte|hatte gerne?) (?:einen wecker )?(?P<x>{_TIME} .+?)(?: (?:geweckt werden|einen wecker))$|"
+         rf"^ich (?:brauche?|will|mochte|hatte gerne?) (?:einen wecker (?:fur )?)(?P<y>{_TIME} .+)$|"
+         rf"^ich (?:brauche?|will|mochte|hatte gerne?) (?P<d>heute |morgen |ubermorgen )einen wecker (?P<z>{_TIME} .+)$",
+         r"Weck mich \g<x>\g<y>\g<d>\g<z>"),
+        (rf"^sage? (?:mir|uns) (?P<t>{_TIME} .+?),? dass (?P<x>.+)$", r"Erinnere mich \g<t> daran, dass \g<x>"),
+        (rf"^ich (?:darf|will|sollte) (?P<t>{_TIME}(?: (?:fruh|vormittag|mittag|nachmittag|abend|nacht))?) (?P<x>.+) (?:nicht|bloss nicht|auf keinen fall) vergessen$",
+         r"Erinnere mich \g<t> an \g<x>"),
+        (r"^(?:merke? dir,? dass )?(?:ich|wir) (?:muss |mussen )?(?:noch |auch |unbedingt )*(?P<x>[\w-]+(?: (?:und )?[\w-]+){0,3}?) kaufen(?: (?:muss|mussen))?$",
+         r"Wir brauchen \g<x>"),
+        (r"^(?:habe? ich|haben wir) (?P<t>heute|morgen|ubermorgen|am \w+) (?:et)?was (?:vor|geplant)$|^(?:habe? ich|haben wir) (?P<u>heute|morgen|ubermorgen|am \w+) (?:einen )?termine?$",
+         r"Welche Termine habe ich \g<t>\g<u>"),
+        (r"^kaufe? (?:bitte |noch |mal )*(?!dir|mir|euch|doch|das |es )(?P<x>.+?)(?: ein)?$", r"Setz \g<x> auf die Einkaufsliste"),
+        (r"^was (?:fehlt|brauchen wir)(?: noch)? (?:zum|vom|fur den) einkauf(?:en)?$", "Was steht auf der Einkaufsliste"),
+        (r"^wann (?:muss|soll) ich (?:morgen |heute )?(?:aufstehen|raus)$", "Wann klingelt mein Wecker"),
+        (rf"^(?:ich habe|wir haben) (?P<t>{_TIME} .+?) (?:einen |ein )?termin(?: (?:beim|bei|mit|zum|fur|in|im))?(?: (?:der|dem|den|die))? (?P<x>(?!und\b)[^,]+)$",
+         r"Trag \g<t> \g<x> in den Kalender ein"),
+        (rf"^trage? (?:mir |uns |bitte |mal )*(?P<x>(?:.* )?{_TIME} .+) ein$", r"Trag \g<x> in den Kalender ein"),
+        (r"^(?:denke?|vergiss nicht) ?(?:bitte )?(?:dran|daran)?,? dass (?P<x>.+)$", r"Erinnere mich daran, dass \g<x>"),
+        (r"^(?:schreibe?|notiere?) (?:mir |mal |bitte |noch )*(?!das |es |alles |was |dass |einen |die )(?P<x>[\w-]+(?:,? (?:und )?[\w-]+){0,4}) auf$",
+         r"Setz \g<x> auf die Einkaufsliste"),
+        # Wetter und Temperatur
+        (r"^muss ich (?P<x>heute |morgen )?(?:eine |die )?jacke (?:anziehen|mitnehmen)$", r"Brauche ich \g<x>eine Jacke"),
+        (r"^(?:wie (?:ist|hoch ist)|was ist) die (?:ausen ?)?temperatur (?:drausen|ausen)$|^(?:ausen ?temperatur|temperatur (?:drausen|ausen))$|^wie (?:ist|hoch ist) die ausen ?temperatur$",
+         "Wie ist das Wetter"),
+        (r"^wie viel fahrenheit sind (?P<n>[\w,]+) grad(?: celsius)?$", r"\g<n> Grad Celsius in Fahrenheit"),
+        (r"^ist es (?:drausen|ausen) (?:gerade |heute |sehr )*(?:kalt|warm|heis|kuhl|schon|nass|glatt)$", "Wie ist das Wetter"),
+        (r"^(?:kann ich|konnen wir|kann man|lohnt es sich) (?P<x>heute |morgen |am \w+ )?(?:abend )?(?:zu )?(?:grillen|raus ?gehen|spazieren gehen|baden|baden gehen|im garten sitzen|drausen sitzen)$",
+         r"Wie wird das Wetter \g<x>"),
+        (r"^(?:haben wir|ist es) (?:schon|noch nicht|erst) \w+(?: uhr(?: \w+)?)?$", "Wie spät ist es"),
+        (r"^was fur (?:einen|ein) (?:wochentag|tag) (?:haben wir|ist)(?: heute)?$", "Welches Datum haben wir"),
+        (r"^welche[sn]? datum (?:ist|haben wir|war) (?:am )?(?P<x>(?:nachste[nr]? )?(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag))$", r"Welches Datum ist \g<x>"),
+        # Licht ohne Verb oder als Wunsch
+        (r"^(?:mache? |bitte )?(?:mal )?licht(?: machen| bitte)?$", "Mach das Licht an"),
+        (r"^ich (?:hatte gerne?|brauche?|will|mochte) (?:mehr )?licht (?P<x>.+)$", r"Mach das Licht \g<x> an"),
+        (r"^(?:mache?|schalte?) (?P<x>(?:im|in der|auf der) [\w-]+(?: [\w-]+)?) alles aus$|^(?:mache?|schalte?) alles (?P<y>(?:im|in der|auf der) [\w-]+(?: [\w-]+)?) aus$",
+         r"Mach alle Lichter \g<x>\g<y> aus"),
+        (r"^(?:ist|wird) (?P<x>heute |morgen |ubermorgen |am \w+ )?(?:schones|gutes|schlechtes) wetter$", r"Wie wird das Wetter \g<x>"),
+        (r"^scheint (?P<x>heute |morgen )?(?:noch )?(?:mal )?die sonne(?: (?:noch|heute|morgen))?$", r"Wie wird das Wetter \g<x>"),
+        (r"^regnet s(?: (?P<x>heute|morgen|gerade|noch))?$|^regnet['’]s(?: (?P<y>heute|morgen|gerade|noch))?$", r"Regnet es \g<x>\g<y>"),
+        (r"^muss ich (?P<x>heute |morgen )?(?:fruh )?(?:eis )?kratzen$", r"Gibt es \g<x>Frost"),
+        (r"^mache? (?P<x>die kuche|das [\w-]+|den [\w-]+) hell$", r"Licht \g<x> an"),
+        (r"^ist es (?:warm genug|zu warm|zu kalt|warm|kalt) (?P<x>(?:im|in der) [\w-]+)$", r"Wie warm ist es \g<x>"),
+        (r"^mache? es (?P<x>(?:im|in der) [\w-]+) (?:schon |kuschelig |gemutlich |richtig |mollig )*warm$", r"Mach es \g<x> wärmer"),
+        # Stimmung
+        (r"^(?:mache?|stelle?) (?P<x>(?:das |die )?(?:licht|lampen?|lichter)\b.*?) (?:et)?was gemutlich(?:er)?$|^(?:mache?|stelle?) (?P<y>(?:das |die )?(?:licht|lampen?|lichter)\b.*?) gemutlich(?:er)?$",
+         r"Stell \g<x>\g<y> auf 30 Prozent"),
         # Noch mehr Umwege zum Licht und zur Markise
         (r"^(?P<x>.+?) (?:ist|sind) (?:immer )?noch an,? (?:mach|schalte?) (?:das|es|die|sie) (?:mal |bitte |doch )*aus$", r"Mach \g<x> aus"),
-        (r"^hast du (?P<x>.*(?:licht|lampe|lichter|lampen)\b.*?) aus(?:gemacht|geschaltet)$", r"Ist \g<x> aus"),
-        (r"^hast du (?P<x>.*(?:licht|lampe|lichter|lampen)\b.*?) (?:an|ein)(?:gemacht|geschaltet)$", r"Ist \g<x> an"),
+        (r"^hast du (?P<x>(?:das|die|den|alle) .+?) aus(?:gemacht|geschaltet)$", r"Ist \g<x> aus"),
+        (r"^hast du (?P<x>(?:das|die|den|alle) .+?) (?:an|ein)(?:gemacht|geschaltet)$", r"Ist \g<x> an"),
         (r"^(?P<v>mache?|schalte?) (?:drausen|ausen) das licht (?P<x>an|aus|ein)$|^(?P<w>mache?|schalte?) das licht (?:drausen|ausen) (?P<y>an|aus|ein)$",
          r"\g<v>\g<w> das Licht auf der Terrasse \g<x>\g<y>"),
+        # "sollen rausfahren" kommt hier als "sollen schließen" an (intents.text.awning_terms)
+        (r"^(?P<x>(?:die )?markisen?(?: [\w-]+)?) (?:sollen?|konnen|kann|mussen|muss) (?:jetzt |wieder )*(?:schliesen|zu)$", r"Mach \g<x> zu"),
+        (r"^(?P<x>(?:die )?markisen?(?: [\w-]+)?) (?:sollen?|konnen|kann|mussen|muss) (?:jetzt |wieder )*(?:offnen|auf)$", r"Mach \g<x> auf"),
         (r"^(?:hole?|zieh) (?P<x>(?:die )?markisen?(?: [\w-]+)?) (?:rein|herein|ein|hoch|auf)$", r"Fahr \g<x> hoch"),
         # Einkauf und Erinnerungen
         (r"^(?P<x>[\w-]+) fehlt(?: noch| uns)?$|^(?:wir haben|es ist|ich habe) keine?n? (?P<y>[\w-]+) mehr(?: da)?$", r"Wir brauchen \g<x>\g<y>"),
@@ -170,6 +263,7 @@ def _simpler(text: str) -> str:
     """Anfang, Verbform und Begründung so, wie die festen Muster sie erwarten."""
     if found := _START.match(flat(text)):
         text = text[found.end() :]
+    text = re.sub(r"^[Hh]ab (?=ich|wir|du)", "Habe ", text)
     if found := _PLURAL.match(flat(text)):
         text = _VERBS[found["v"]] + text[found.end("v") :]
     if found := _BECAUSE.match(flat(text)):  # "Es regnet, fahr die Markisen ein"
@@ -179,15 +273,40 @@ def _simpler(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def rephrase(text: str) -> str | None:
-    """Der umgeschriebene Satz, None wenn keine Regel passt. `text` ohne Anrede und Satzzeichen."""
+# "Mach mal die Musik aus bitte": Füllwörter, aber "noch mal" und "einmal" heißen etwas
+_FILLERS = re.compile(
+    r"(?<!noch )\b(?:mal eben|mal|bitte|doch|eben|kurz|schnell|einfach|vielleicht|cat)\b[, ]*",
+    re.IGNORECASE,
+)
+_SHORT_ES = re.compile(
+    r"\b(wie|was|wo|wird|ist|gibt|geht|regnet|schneit|mach|hat)(?:['’]s|\ss)\b", re.I
+)
+
+
+def _bare(text: str) -> str:
+    text = _SHORT_ES.sub(r"\1 es", text)
+    out = " ".join(_FILLERS.sub("", text).split()).strip(" ,")
+    return out[:1].upper() + out[1:]
+
+
+def rephrasings(text: str) -> list[str]:
+    """Alle Fassungen des Satzes, die beste zuerst, ohne ihn selbst. `text` ohne Anrede und
+    Satzzeichen am Ende."""
     text = " ".join(text.split())
-    if out := _by_rule(text):
-        return out
+    out: list[str] = []
     short = _simpler(text)
-    if flat(short) == flat(text):
-        return None
-    return _by_rule(short) or short
+    for version in dict.fromkeys((text, short, _bare(short))):
+        if not version:
+            continue
+        for found in (_by_rule(version), version):
+            if found and found not in out and flat(found) != flat(text):
+                out.append(found)
+    return out
+
+
+def rephrase(text: str) -> str | None:
+    """Die beste Fassung, None wenn es keine gibt."""
+    return next(iter(rephrasings(text)), None)
 
 
 def _by_rule(text: str) -> str | None:

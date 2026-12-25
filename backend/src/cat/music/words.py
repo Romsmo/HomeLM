@@ -204,6 +204,10 @@ def parse_wish(text: str, places: list[str]) -> Wish | None:
         rest = tidy(rest[found.end() :])
         if not rest:
             return None
+        if kind in ("songs", "albums") and (by := _BY.match(flat(rest))):
+            # "Spiel ein Lied von Udo Jürgens"
+            who = tidy(re.sub(r"(?i)^(?:den|der)\s+", "", rest[by.end() :]))
+            return Wish(who, "artists", **base)
         term, artist = split_artist(rest) if kind in ("songs", "albums") else (rest, "")
         return Wish(term, kind, artist, bool(found["mine"]), **base)
     if found := _MOOD.match(plain):

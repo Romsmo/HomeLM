@@ -33,7 +33,7 @@ _UNTIL = re.compile(
 )
 _WHICH_DAY = re.compile(
     r"^(?:welcher (?:wochentag|tag) (?:ist|war|wird)|was fur ein (?:wochentag|tag) (?:ist|war|wird)|"
-    r"(?:an welchem tag|wann) (?:ist|sind|war|beginnt))(?: (?:der|das|dieses jahr|nachstes jahr))? "
+    r"(?:an welchem tag|wann) (?:ist|sind|war|beginnt|fangt|kommt|wird))(?: (?:der|das|dieses jahr|nachstes jahr))? "
     r"(?P<what>.+)$"
 )
 
@@ -96,6 +96,25 @@ _BY_ADVENT = {"erster advent": 1, "ersten advent": 1, "1. advent": 1, "vierter a
               "vierten advent": 4}  # fmt: skip
 
 
+# Beginn der Jahreszeiten nach Meeus, Kapitel 27 (auf etwa eine Viertelstunde genau)
+_SEASONS = {
+    "fruhling": (2451623.80984, 365242.37404, 0.05169),
+    "fruhjahr": (2451623.80984, 365242.37404, 0.05169),
+    "sommer": (2451716.56767, 365241.62603, 0.00325),
+    "herbst": (2451810.21715, 365242.01767, -0.11575),
+    "winter": (2451900.05952, 365242.74049, -0.06223),
+}
+_EPOCH = 2440587.5  # 1970-01-01 als julianisches Datum
+
+
+def _season(name: str, year: int) -> date:
+    base, per_millennium, square = _SEASONS[name]
+    y = (year - 2000) / 1000
+    julian = base + per_millennium * y + square * y * y
+    moment = datetime.fromtimestamp((julian - _EPOCH) * 86400, ZoneInfo("Europe/Berlin"))
+    return moment.date()
+
+
 def named_day(name: str, today: date) -> date | None:
     """Der nächste Feiertag dieses Namens oder ein Datum."""
     name = re.sub(r"\s+(?:dieses jahr|in diesem jahr)$", "", name.strip())
@@ -105,6 +124,8 @@ def named_day(name: str, today: date) -> date | None:
             found = date(year, *_FIXED[name])
         elif name in _BY_EASTER:
             found = _easter(year) + timedelta(days=_BY_EASTER[name])
+        elif name in _SEASONS:
+            found = _season(name, year)
         elif name in _BY_ADVENT:
             found = _advent(year, _BY_ADVENT[name])
         elif name == "muttertag":
@@ -140,12 +161,14 @@ def about_time(plain: str, text: str, now: datetime) -> str | None:
     if found := _UNTIL.match(plain):
         return _until(found["what"], text[found.start("what") :], now)
     if found := _WHICH_DAY.match(plain):
-        what = found["what"].strip()
+        what = re.sub(r" an$", "", found["what"].strip())
         exact = tp.find_date(what, now.date())
         day_of = named_day(what, now.date()) or (exact[0] if exact else None)
         if day_of is None or (exact and tp.cut(what, [exact[1]]).strip()):
             return None
-        shown = text[found.start("what") :].strip()
+        shown = text[found.start("what") : found.start("what") + len(what)].strip()
+        if what in _SEASONS:
+            return f"Der {shown} beginnt am {_long_day(day_of)}.".replace(", der", ", dem")
         if exact:
             return f"Der {shown.removeprefix('der ')} ist ein {tp.DAY_NAMES[day_of.weekday()]}."
         return f"{shown[:1].upper()}{shown[1:]} ist am {_long_day(day_of)}.".replace(
@@ -339,7 +362,7 @@ _unit("v", 10, "Zentiliter", "zentiliter", "cl")
 _unit("v", 1000, "Liter", "liter", "litern", "l")
 _unit("v", 15, "Esslöffel", "essloffel", "el")
 _unit("v", 5, "Teelöffel", "teeloffel", "tl")
-_unit("v", 240, "Cups", "cup", "cups")
+_unit("v", 240, "Tassen", "cup", "cups", "tasse", "tassen")
 _unit("v", 3785.411784, "Gallonen", "gallone", "gallonen")
 _unit("a", 1, "Quadratmeter", "quadratmeter", "quadratmetern")
 _unit("a", 10000, "Hektar", "hektar")

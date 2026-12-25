@@ -10,16 +10,20 @@ import re
 from cat.assistant import timeparse as tp
 from cat.assistant.clock import Clock, Entry
 from cat.assistant.turn import Done, Turn
-from cat.assistant.words import flat, tidy
+from cat.assistant.words import NUM, flat, tidy
 from cat.devices.commands import DeviceError, describe_command, normalize_command
 from cat.devices.models import DeviceSpec
 from cat.devices.service import DeviceService
 from cat.intents.replies import confirm_many, join_names
 from cat.intents.teach import command_word, fit_command
 from cat.intents.text import intent_kind, negated_or_reported, tokenize
+from cat.quick.house import HouseParser, SetAsk
 
 # "auf 20" ist eine Helligkeit: Als Uhrzeit zählt nur, was eindeutig eine ist.
 _CLEAR_TIME = re.compile(r"uhr|halb|viertel|\d:\d|mitternacht")
+_AT = re.compile(
+    rf"\bum {NUM}(?! ?(?:prozent|%|grad|stufen?|punkte))(?!.*\b(?:heller|dunkler|warmer|kalter|kuhler|hoher|tiefer))"
+)
 _NOT_A_NAME = frozenset(
     """mach mache schalte schalt stell stelle dreh drehe fahr fahre setz setze lass lasse dimm dimme
     an aus ein auf zu hoch runter herunter rauf ab offen machen ausmachen anmachen ausschalten
@@ -41,6 +45,7 @@ class LaterTalk:
     def __init__(self, clock: Clock, devices: DeviceService) -> None:
         self.clock = clock
         self._devices = devices
+        self._parser = HouseParser(devices)
 
     async def handle(self, turn: Turn) -> Done | None:
         plain = turn.plain
@@ -55,7 +60,12 @@ class LaterTalk:
             return Done(f"Okay, gelöscht: {rows}.", "switch_cancel")
         now = self.clock.now()
         when = tp.parse_when(plain, now)
-        clear = when.hour is not None and any(_CLEAR_TIME.search(plain[a:b]) for a, b in when.spans)
+        clear = when.hour is not None and (
+            any(_CLEAR_TIME.search(plain[a:b]) for a, b in when.spans)
+            or (
+                "," not in plain and bool(_AT.search(plain))
+            )  # "um acht", aber nicht "um 20 Prozent heller"
+        )
         if when.repeat or not (when.delta is not None or clear):
             return None
         rest = tidy(tp.cut(turn.text, when.spans))
@@ -67,6 +77,13 @@ class LaterTalk:
         moment = tp.resolve(when, now, guess_evening=True)
         if moment is None:
             return Done("Diese Zeit ist schon vorbei.", "switch_set")
+        read = self._parser.command(rest, turn.room)  # "die Rollos", "alle Lichter außer Flur"
+        if (
+            isinstance(read, SetAsk)
+            and len(set(read.commands)) == 1
+            and read.commands[0][0] not in "+-"
+        ):
+            return await self._plan(turn, read.specs, read.commands[0], moment.timestamp())
         words = [
             w for w in re.findall(r"[\w-]+", rest) if flat(w) not in _NOT_A_NAME and not w.isdigit()
         ]

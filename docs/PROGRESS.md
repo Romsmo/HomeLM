@@ -968,11 +968,33 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Runde 3 lädt Whisper nur noch bei Bedarf: Spitze im Messlauf 1369 statt 1886 MB.
 - Runde 4: Umständliche Wünsche laufen ohne Modell (`reflex/rephrase.py`: "Mach doch endlich mal das Licht an, man sieht ja nix", "Es wäre super, wenn das Rollo halb zu wäre", "Kannst du mich in einer Viertelstunde an die Pizza erinnern?"). Hängt eine Bedingung oder Einschränkung daran ("aber nur kurz", "wenn ich gehe"), entscheidet weiter das Modell. Übliche Timer-Antworten sind vorgesprochen.
 
+- Runde 4 gemessen (10:20): Wie spät 1,08 s, Timer 0,49 s, Lauter 0,92 s, Danke 0,44 s. Fünf Kerne mit je drei Threads machen die Stimme 28 Prozent schneller.
+- Runde 5, "ich habe das Gefühl, dass nahezu alles aufs Modell geht": Das stimmte. Von 48 erkannten Sätzen seit dem 24.12. 21 Uhr gingen 36 ans Modell oder an Claude. Darauf die Anweisung: "es soll alles auf grundebene mindestens so gut wie Alexa sein und dann wenn alexa nicht mehr weiterwissen würde mit dem Modell reingrätschen".
+
+**Runde 5, freie Formulierungen** (Testhaus, ohne Sprache; "neu" heißt: Sätze vor dem Nachbessern noch nie geprüft)
+
+| Reihe | Sätze | beim ersten Versuch am Modell | nach dem Nachbessern |
+|---|---|---|---|
+| Alltag 1 und 2 | 347 | 42 von 174 (nur Reihe 1 gemessen) | 23 |
+| typische Alexa-Sätze | 200 | 37 | 6 |
+| Alltag neu | 171 | 41 | 6 |
+| Alltag neu | 143 | 27 | 5 |
+| bewusst sehr frei | 60 | 28 | 7 |
+| Alltag neu, letzte Reihe | 40 | 6 | 0 |
+
+- Ehrlich gelesen: Bei Sätzen, die niemand vorher geprüft hat, landete zuletzt noch etwa jeder siebte beim Modell. 68 Gegenproben (Wissensfragen, Erzählungen, Bedingungen) bleiben beim Modell und schalten nichts.
+- `reflex/rephrase.py` liefert jetzt mehrere Fassungen (`rephrasings`): Regeln, einfacher gebaut, ohne Füllwörter. Kosten: im Mittel rund 1 ms auf dem Entwicklungsrechner.
+- Neu ohne Modell: "Wann regnet es" (stündliche Werte desselben Wetterdienstes), Frost, Wind, Luftfeuchte, mehrere Tage, "alle Lichter aus außer", zwei Timer, Wecker früher oder später, geplantes Schalten mehrerer Geräte, Lied von vorn, Zufall, Dauerschleife, offene Fenster (nur lesen), Jahreszeiten.
+- Behobene Fehler: "Milch auf die Liste setzen" legte eine Liste "Setzen" an, "Tu Bananen auf die Liste" strich sie, "Mach Musik" hielt sie an, "Schneit es morgen" antwortete mit Regen, "Weck mich am Wochenende" galt nur für einen Tag, "Lass das Licht an" fragte nach dem Licht.
+- Behauptet das lokale Modell ohne Schaltvorgang "Licht im Wohnzimmer an", fällt das jetzt auf (`intents/claims.py`).
+
+**Vergleich der Anweisungen für das lokale Modell** (Antworten wie gewünscht): kurz 38 von 44, gelenkt 38 (vier Gerätefehler), gesprächig 36. `compact` bleibt. Gemma 4 E2B schaffte 17 bis 22 von 36, qwen3 29. Bekannte Schwäche: qwen3 erfindet Fakten.
+
 **Entscheidungen**
 - Alles bleibt auf dem Server (Nutzer: "ok dann lassen wir das" zum Rechnen auf dem Echo, "nein der kommt als helfer nicht in frage" zum PC).
 - Parakeet statt Whisper: schneller und genauer. Whisper bleibt als Ersatz, wird aber nur bei Bedarf geladen.
 - Keine neue Abhängigkeit, ein neues Modell (640 MB auf der Platte). Die Prüfsumme ist selbst berechnet, nicht mit einer veröffentlichten verglichen.
 
-**Sicherungen auf dem Server:** `homelm-backend:rollback-<Zeit>` und `~/homelm-backup-<Zeit>`: 20261225-005918 (Stand 47e2be6), 20261225-015525 (c63385d), 20261225-092646 (71dbaef).
+**Sicherungen auf dem Server:** `homelm-backend:rollback-<Zeit>` und `~/homelm-backup-<Zeit>`: 20261225-005918 (Stand 47e2be6), 20261225-015525 (c63385d), 20261225-092646 (71dbaef), 20261225-100305 (cbc28dd), 20261225-103733 (30baf5b).
 
 **Rollback:** Einzeln `CAT_LOCAL_PROMPT=compact`, `CAT_CPUS=3.0`, `CAT_STT_FAST=false`, `CAT_VOICE_EARLY=false`. Ganz: älteres Image starten, die Daten bleiben verträglich.

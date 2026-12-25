@@ -989,3 +989,18 @@ def test_speaker_is_hashable() -> None:
         return True
 
     assert len({Speaker("a", "a", "b", say)}) == 1
+
+
+def test_when_it_rains_uses_the_hours() -> None:
+    now = datetime(2026, 12, 23, 12, 20, tzinfo=ZoneInfo("Europe/Berlin"))
+    hours = [(f"2026-12-23T{h:02d}:00", 70.0 if 15 <= h < 18 else 5.0) for h in range(24)]
+
+    def ask(text: str, at: datetime) -> str:
+        when = weather_talk.asks_weather(text, at)
+        assert when is not None
+        return weather_talk.answer(text, when, {**WEATHER, "hours": hours}, at)
+
+    assert "heute um 15 Uhr" in ask("Wann regnet es", now)
+    assert "kein Regen gemeldet" in ask("Wann hört es auf zu regnen", now)
+    assert "heute um 18 Uhr" in ask("Wann hört es auf zu regnen", now.replace(hour=16))
+    assert "Schon jetzt" in ask("Wann regnet es", now.replace(hour=16))

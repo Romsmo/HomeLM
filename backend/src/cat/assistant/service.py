@@ -66,7 +66,7 @@ _REPEAT = re.compile(
 _BRIEFING = re.compile(
     r"^(?:(?:gib|gibt|sage?|zeige?|lies)? ?(?:(?:mir|uns|bitte|einen|den|meinen|mein|das) )*"
     r"(?:tagesuberblick|tagesbriefing|tagesbericht|uberblick (?:uber|fur) (?:den|meinen) tag|morgenbericht)|"
-    r"was (?:steht|liegt) (?:heute|fur heute) an|wie (?:sieht|wird) mein tag(?: heute)?(?: aus)?)$"
+    r"was (?:steht|liegt) (?:heute|fur heute|noch heute)(?: (?:noch|so|alles))* an|wie (?:sieht|wird) mein tag(?: heute)?(?: aus)?)$"
 )
 
 EXAMPLES = (

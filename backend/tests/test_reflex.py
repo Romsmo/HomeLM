@@ -39,7 +39,14 @@ WORDS = {
     "schalter": "die Kaffeemaschine", "im_raum": "in der Küche", "im_heizraum": "im Bad",
 }  # fmt: skip
 # Braucht eine laufende Musikanlage oder eine gelernte Stimme: eigene Tests dort
-ELSEWHERE = {"musik_spielen", "musik_steuern", "musik_fragen", "musik_leiser", "stimmen"}
+ELSEWHERE = {
+    "musik_spielen",
+    "musik_steuern",
+    "musik_fragen",
+    "musik_leiser",
+    "musik_reihenfolge",
+    "stimmen",
+}
 
 
 async def make(path: Path) -> Env:
@@ -665,3 +672,78 @@ async def test_yes_after_a_question_is_an_answer(env: Env) -> None:
     env.state.chat.append(ChatMessage(id="q", role="assistant", text="Soll ich?", ts=time.time()))
     await env.say("Ja")
     assert env.asked_model
+
+
+@pytest.mark.parametrize(
+    ("text", "answer"),
+    [
+        ("Mach mal einen Timer für zehn Minuten an", "Timer läuft, 10 Minuten."),
+        ("Kannst du Milch auf die Liste setzen", "Okay, Milch steht auf der Einkaufsliste."),
+        ("Tu mal Bananen auf die Einkaufsliste", "Okay, Bananen steht auf der Einkaufsliste."),
+        ("Weck mich am Wochenende um neun", "jeden Samstag und Sonntag um 9 Uhr"),
+        ("Stell den Wecker eine halbe Stunde früher", "Es ist kein Wecker gestellt."),
+        ("Wie warm ist es im Badezimmer", "17,5"),
+        ("Ist irgendwo ein Fenster offen", "Ich kenne keine Fenster"),
+        ("Schneit es morgen", "Morgen ist kein Schnee angesagt"),
+        ("Wie wird's morgen", "Morgen gibt es leichten Regen"),
+        ("Wann beginnt der Sommer", "Der Sommer beginnt am"),
+        ("Mir ist kalt", "In welchem Raum?"),
+        ("Mach alles aus", "Soll ich alle Lichter ausschalten?"),
+        ("Lass das Licht an", "Okay, ich lasse es so."),
+        ("Mach das Licht im Bad an", "Im Raum Bad kenne ich kein Licht."),
+        ("Mach um acht das Flurlicht an", "Flurlicht einschalten"),
+        ("Mach die Rollos um 21 Uhr runter", "herunterfahren"),
+        ("Kannst du mir die Uhrzeit sagen", "Es ist "),
+    ],
+)
+async def test_free_wording_stays_in_stage_one(env: Env, text: str, answer: str) -> None:
+    told = await env.say(text)
+    assert not env.asked_model and answer in told
+    assert not env.house.sent
+
+
+@pytest.mark.parametrize(
+    ("text", "sent"),
+    [
+        ("Schalte in der Küche alles aus", [("kueche", "off")]),
+        ("Mach das Licht aus im Flur", [("flur", "off")]),
+        ("Öffne das Rollo Roman zur Hälfte", [("rollo_roman", "50")]),
+        ("Die Markisen sollen rausfahren", [("mark_n", "down"), ("mark_o", "down")]),
+        ("Mach die Stehlampe ein kleines bisschen heller", [("steh", "50")]),
+        ("Mach mal bitte eben das Flurlicht aus", [("flur", "off")]),
+    ],
+)
+async def test_free_wording_switches(env: Env, text: str, sent: list[tuple[str, str]]) -> None:
+    await env.say(text)
+    assert env.house.sent == sent
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Kauf dir mal ein neues Gehirn",
+        "Mein Wecker hat heute nicht geklingelt",
+        "Ich habe ein Auto gekauft",
+        "Können wir ein Spiel spielen",
+        "Nimm den Kuchen raus",
+        "Warum regnet es",
+        "Ich will nicht um sieben geweckt werden",
+        "Wann kommt Papa nach Hause",
+    ],
+)
+async def test_free_talk_is_no_command(env: Env, text: str) -> None:
+    await env.say(text)
+    assert env.asked_model and not env.house.sent
+
+
+async def test_shopping_done(env: Env) -> None:
+    await env.say("Setz Milch und Butter auf die Einkaufsliste")
+    assert await env.say("Milch habe ich gekauft") == "Okay, Milch ist gestrichen."
+    assert await env.say("Streich die Butter") == "Okay, Butter ist gestrichen."
+
+
+async def test_cold_without_a_room_asks_for_it(env: Env) -> None:
+    await env.say("Mir ist kalt")
+    assert "Heizung im Raum Bad" in await env.say("Im Bad")
+    await env.say("Ja")
+    assert env.house.sent == [("heiz", "21")]

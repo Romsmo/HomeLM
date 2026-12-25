@@ -38,6 +38,11 @@ _ACTIONS = {
     "play": ("play", "Okay.", "media_play"),
     "next": ("next", "Okay.", "media_skip"),
     "previous": ("previous", "Okay.", "media_skip"),
+    "restart": ("restart", "Okay, von vorn.", "media_skip"),
+    "shuffle_on": ("shuffle_on", "Okay, gemischt.", "media_skip"),
+    "shuffle_off": ("shuffle_off", "Okay, der Reihe nach.", "media_skip"),
+    "repeat_one": ("repeat_one", "Okay, das Lied läuft in Dauerschleife.", "media_skip"),
+    "repeat_off": ("repeat_off", "Okay, ohne Wiederholung.", "media_skip"),
 }
 _VOLUME = frozenset({"step", "scale", "level", "ask", "mute"})
 # Damit ist ausdrücklich der Echo gemeint, auch wenn die Musik woanders läuft.

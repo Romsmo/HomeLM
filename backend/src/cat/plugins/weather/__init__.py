@@ -18,6 +18,7 @@ WEATHER = WidgetSpec("weather", "Wetter", "weather", refreshable=True)
 API_URL = "https://api.open-meteo.com/v1/forecast"
 # Zwischen zwei erzwungenen Abrufen (Refresh-Knopf) mindestens so viele Sekunden.
 MIN_REFRESH_GAP_S = 5.0
+MAX_HOURS = 96  # so weit reichen die Stundenwerte für "Wann regnet es?"
 NO_LOCATION = "Kein Standort konfiguriert (CAT_WEATHER_LAT und CAT_WEATHER_LON in der .env)."
 
 
@@ -49,6 +50,7 @@ def parse_forecast(payload: dict[str, Any], name: str) -> dict[str, object]:
             "label": wmo_label(cur["weather_code"]),
             "daily": days[:3],
             "days": _details(daily),
+            "hours": _hours(payload.get("hourly")),
         }
     except (KeyError, IndexError, TypeError) as exc:
         raise WeatherUnavailable("Unerwartete Antwort des Wetterdienstes.") from exc
@@ -73,6 +75,17 @@ def _details(daily: dict[str, Any]) -> list[dict[str, object]]:
         }
         for i, day in enumerate(daily["time"])
     ]
+
+
+def _hours(hourly: object) -> list[tuple[str, float]]:
+    """(Stunde, Regenwahrscheinlichkeit), für "Wann regnet es?"."""
+    if not isinstance(hourly, dict):
+        return []
+    times, chances = hourly.get("time"), hourly.get("precipitation_probability")
+    if not isinstance(times, list) or not isinstance(chances, list):
+        return []
+    rows = zip(times[:MAX_HOURS], chances, strict=False)
+    return [(str(t), float(c)) for t, c in rows if isinstance(c, int | float)]
 
 
 def describe(data: dict[str, object]) -> str:
@@ -190,6 +203,7 @@ class WeatherPlugin(BasePlugin):
             "weather_code,wind_speed_10m,precipitation",
             "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
             "precipitation_probability_max,sunrise,sunset",
+            "hourly": "precipitation_probability",
             "forecast_days": 7,
             "timezone": "auto",
             "wind_speed_unit": "kmh",

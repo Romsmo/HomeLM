@@ -45,12 +45,20 @@ _NAME_BEFORE = re.compile(r"\b(?P<n>[\w-]+?)(?:\s*-\s*|\s+)?timer\b")
 _NAME_AFTER = (
     re.compile(r"\b(?:namens|mit (?:dem )?namen|genannt|mit der bezeichnung)\s+(?P<n>.+)$"),
     re.compile(r"\bfur\s+(?:(?:die|den|das|der|meine[nr]?|mein|unsere[nr]?)\s+)?(?P<n>.+)$"),
+    re.compile(r"\btimer\s+(?P<n>[a-z][\w-]{2,})\s*$"),  # "Timer Nudeln acht Minuten"
+)
+# "Stell zwei Timer, einen auf fünf und einen auf zehn Minuten"
+_TWO_TIMERS = re.compile(
+    rf"\bzwei timer\b,?\s*(?:(?:einen|auf|fur|mit|von|uber)\s+)*(?P<a>{NUM})\s*(?P<ua>[a-z]+)?\s*(?:,|und)\s+"
+    rf"(?:(?:einen|den anderen|auf|fur|mit|von|uber)\s+)*(?P<b>{NUM})\s*(?P<ub>[a-z]+)$"
 )
 _NOT_A_NAME = frozenset(
     """ein eine einen einem den der die das neu neuen neuer noch zweiten dritten weiteren mir uns bitte
     mal alle allen meinen mein meine kurzzeit countdown stell stelle stopp stoppe losch losche starte
     start setz setze mach mache minuten minute stunden stunde sekunden auf timer brauche will mochte
-    um pausiere verlangere verkurze laufende laufenden kein und im in letzten ersten""".split()
+    um pausiere verlangere verkurze laufende laufenden kein und im in letzten ersten an ab los
+    jetzt danke stellen starten setzen machen anmachen anstellen einstellen aktivieren programmieren
+    fur von mit""".split()
 )
 
 _ALARM = re.compile(r"\b(?:wecker[ns]?|weckzeit(?:en)?|alarm)\b|^weck(?:e|st)?\b")
@@ -236,6 +244,15 @@ class TimeTalk:
         return await self._new_timer(turn, length)
 
     async def _new_timer(self, turn: Turn, length: tuple[float, tp.Span] | None) -> Done:
+        if both := _TWO_TIMERS.search(turn.plain):
+            unit = both["ub"]
+            lengths = [
+                tp.find_duration(f"{n} {u}")
+                for n, u in ((both["a"], both["ua"] or unit), (both["b"], unit))
+            ]
+            if all(lengths):
+                told = [await self._start(turn, "", found[0]) for found in lengths if found]
+                return Done(" ".join(t.text for t in told), "timer_set")
         label = self._timer_name(turn, length[1] if length else None)
         now = self.clock.now()
         if length is None:
@@ -310,9 +327,14 @@ class TimeTalk:
 
     async def _alarms(self, turn: Turn) -> Done | None:
         plain = turn.plain
+        if re.search(r"\b(?:hat|hatte|war)\b", plain):  # "Mein Wecker hat nicht geklingelt"
+            return None
         alarms = self.clock.of("alarm")
         none = Done("Es ist kein Wecker gestellt.", "alarm_query")
-        if _WAKE_ME.search(plain) and not re.search(r"\bnicht\b", plain):
+        length = tp.find_duration(plain)
+        way = re.search(r"\b(?:(?P<early>fruher|eher|vor)|spater|nach hinten)\b", plain)
+        shifted = bool(length and way and alarms)  # "Weck mich eine halbe Stunde später"
+        if not shifted and _WAKE_ME.search(plain) and not re.search(r"\bnicht\b", plain):
             return await self._new_alarm(turn)
         if _QUERY.match(plain):
             if not alarms:
@@ -328,11 +350,26 @@ class TimeTalk:
                 return None
             pick = Turn(source, turn.channel, turn.room)
             return await self._choose(pick, alarms, "Welchen", lambda hits: self._move(hits, when))
+        if length and way:
+            if not alarms:
+                return none
+            by = -length[0] if way["early"] else length[0]
+            blind = Turn(tp.cut(turn.text, [length[1]]), turn.channel, turn.room)
+            return await self._choose(blind, alarms, "Welchen", lambda hits: self._push(hits, by))
         if _CANCEL.search(plain) or re.search(r"\bnicht\b", plain):
             return await self._choose(turn, alarms, "Welchen", self._cancel) if alarms else none
         if _ALARM_SET.match(plain) and "alarm" not in plain:  # "Alarm" kann die Anlage meinen
             return await self._new_alarm(turn)
         return None
+
+    async def _push(self, entries: list[Entry], seconds: float) -> Done:
+        """ "Stell den Wecker eine halbe Stunde früher"."""
+        entry = entries[0]
+        due = self.clock.moment(entry).timestamp() + seconds
+        if due <= time.time():
+            return Done("Diese Zeit ist schon vorbei.", "alarm_move")
+        await self.clock.move(entry, due)
+        return Done(f"Okay, {self.clock.describe(entry)}.", "alarm_move")
 
     async def _move(self, entries: list[Entry], when: tp.When) -> Done:
         entry, now = entries[0], self.clock.now()
@@ -349,6 +386,8 @@ class TimeTalk:
 
     async def _new_alarm(self, turn: Turn) -> Done:
         when = tp.parse_when(turn.plain, self.clock.now())
+        if not when.repeat and when.day and re.search(r"\bam wochenende\b", turn.plain):
+            when = replace(when, day=None, repeat=(5, 6))  # beide Tage, die Antwort nennt sie
         found = _NAME_AFTER[0].search(turn.plain)
         label = _upper(tidy(turn.text[found.start("n") : found.end("n")])) if found else ""
         return await self._set(turn, "alarm", label, when, "Um wie viel Uhr soll ich dich wecken?")

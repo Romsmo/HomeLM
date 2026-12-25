@@ -86,7 +86,7 @@ Amazon rechnet mit großen Rechenzentren. **Gesprochen wird Cat auf diesem Serve
 |---|---|
 | `service.py` | Reihenfolge, Rückfragen, Angebote |
 | `split.py` | mehrere Befehle trennen |
-| `rephrase.py` | Umgangssprache umschreiben |
+| `rephrase.py` | Umgangssprache umschreiben: mehrere Fassungen, die erste verstandene gilt |
 | `facts.py`, `games.py`, `chatter.py` | Datum und Zufall, Spiele, feste Antworten (`chatter.yaml`) |
 | `help.py`, `catalogue.yaml` | Befehlskatalog und "Was kannst du?" |
 

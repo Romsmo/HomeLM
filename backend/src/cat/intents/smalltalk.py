@@ -13,8 +13,10 @@ _THANKS = re.compile(
     r"^(?:(?:ok|okay|gut|super|prima|perfekt|alles klar|ja|nein|cat) )*"
     r"(?:danke|dankeschoen|vielen dank|dank dir|danke dir|merci)"
     r"(?: (?:schoen|sehr|dir|cat|fuer (?:die|deine|eure) (?:hilfe|antwort|info)|"
-    r"das war (?:sehr |echt )?(?:super|toll|gut|nett|lieb)|das war alles|das wars))*$"
+    r"das war (?:sehr |echt )?(?:super|toll|gut|nett|lieb)|das war alles|"
+    r"das wars|das war s|das war es))*$"
 )
+_NO_THANKS = re.compile(r"^(?:nein|nee|ne) (?:danke|dankeschoen|vielen dank)(?: cat)?$")
 _PRAISE = re.compile(
     r"^(?:(?:das |du )?(?:hast du |war |ist |bist )?(?:sehr |echt |wirklich )?"
     r"(?:super|prima|perfekt|toll|klasse|gut|gut gemacht|spitze|genial|gute arbeit))"
@@ -28,6 +30,8 @@ _BYE = re.compile(r"^(?:tschuess|bis (?:spaeter|dann|morgen|bald)|auf wiedersehe
 
 def answer(text: str, name: str = "") -> str | None:
     """Eine kurze Antwort auf "Danke", "Hallo" und Ähnliches, sonst None."""
+    if _NO_THANKS.match(" ".join(tokenize(text))):
+        return "Okay."
     plain = " ".join(tokenize(text))
     who = f", {name}" if name else ""
     if _THANKS.match(plain):
