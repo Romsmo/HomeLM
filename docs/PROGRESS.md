@@ -934,7 +934,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Gebaut:** Schalter "Musik beim Sprechen leiser" in der Verwaltung (Gruppe Musik, gilt sofort), dazu der Satz "Mach die Musik beim Sprechen nicht mehr leiser". Gilt für Anlage und Echo, Beschreibung: `docs/music.md`. Der Musik-Player bleibt unverändert.
 
 **Entscheidungen**
-- Am Echo regelt das Gerät selbst. Cat stellt dessen Regler "Music ducking" auf 0 und später zurück. Laut Quelltext von techo5 heißt 0: gar nicht leiser. Am Echo ausgelesen: Wert -15, Bereich -40 bis -3. Deshalb schickt Cat erst -3, dann 0 (die erste Fassung auf dem Server, 47e2be6, blieb bei -3).
+- Am Echo regelt das Gerät selbst. Cat stellt dessen Regler "Music ducking" auf 0 und später zurück. Laut Quelltext von techo5 heißt 0: gar nicht leiser. Am Echo ausgelesen: Wert -15, Bereich -40 bis -3. Deshalb schickt Cat erst -3, dann 0 (die erste Fassung auf dem Server, 47e2be6, blieb bei -3). Am 25.12.2026, 12:37 Uhr am Echo zurückgelesen: 0, er nimmt es an.
 - Nebenbei behoben: Lagen zwei Gespräche kurz hintereinander, konnte die Musik im zweiten zu früh wieder laut werden.
 
 **Abnahme:** Automatische Tests grün, Player und Echo nachgestellt. **Nicht geprüft:** echter Echo, echter Yamaha.
