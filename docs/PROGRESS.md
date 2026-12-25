@@ -991,6 +991,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 - Eingespielt am 25.12. um 12:22 Uhr (d419ac2): von den 48 echten Sätzen versteht Stufe 1 jetzt 20 statt 12, der Rest ist vor allem Gespräch, Mitgehörtes und Wissen. Gemessen: Danke 0,4 s, Uhrzeit 1,1 s, Wetter morgen 1,6 s. Sicherung 20261225-121917.
 - Danach: Eine Musikanlage gilt als ein Gerät (`quick/house.py`). "Yamaha aus" schaltet nur den Betrieb, "Yamaha lauter" regelt ihre Lautstärke, auch ohne Musik von Cat, höchstens 50 Prozent auf Ansage.
+- Eingespielt um 12:33 Uhr (2294079), mit der echten Geräteliste geprüft, ohne zu schalten. Sicherung 20261225-123132 (Stand d419ac2). Offen: der Absenkungswert am Echo ist nicht abgelesen. In `/srv/homelm/bench/probe7` liegen Kopien von Cats Daten, die weg können.
 
 **Vergleich der Anweisungen für das lokale Modell** (Antworten wie gewünscht): kurz 38 von 44, gelenkt 38 (vier Gerätefehler), gesprächig 36. `compact` bleibt. Gemma 4 E2B schaffte 17 bis 22 von 36, qwen3 29. Bekannte Schwäche: qwen3 erfindet Fakten.
 
