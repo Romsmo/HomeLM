@@ -33,7 +33,7 @@ services:
     # Parakeet und Supertonic zusammen ca. 950 MB, Whisper (nur bei Bedarf) ca. 400 MB. Ein Fehler in Cat darf Nextcloud nicht
     # verdrängen.
     mem_limit: 1920m
-    cpus: 3.0
+    cpus: ${CAT_CPUS:-3.0}
     networks:
       default: {}
       # Netz von Caddy: so erreicht der Reverse-Proxy Cat unter cat-server:8000

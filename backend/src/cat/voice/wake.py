@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from cat.intents.text import fold
 
-# Schreibweisen, die Whisper für die Wörter der Phrasen liefert (gefaltet, ohne Umlaute).
+# So schreibt die Spracherkennung die Wörter der Phrasen (gefaltet, ohne Umlaute).
 _VARIANTS: dict[str, frozenset[str]] = {
     "cat": frozenset(
         {
@@ -34,6 +34,8 @@ _VARIANTS: dict[str, frozenset[str]] = {
             "card",
             "kart",
             "kard",
+            "kaett",
+            "kerr",  # so schreibt Parakeet es manchmal
         }
     ),
     "hey": frozenset({"hey", "hei", "hej", "hay", "ey", "hai", "he"}),

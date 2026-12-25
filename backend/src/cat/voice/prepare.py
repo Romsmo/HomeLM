@@ -12,6 +12,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from cat.assistant import quick, weather_talk
+from cat.assistant.timeparse import say_duration
 from cat.devices.commands import is_controllable
 from cat.intents.replies import confirm_text
 from cat.voice.sentences import SentenceChunker
@@ -44,12 +45,14 @@ _FIXED = (
     "Hallo, was gibt's?",
     "Guten Morgen!",
 )
+_TIMERS = (*range(1, 21), 25, 30, 35, 40, 45, 50, 60, 90, 120)  # Minuten
 
 
 def usual_sentences(state: "AppState") -> list[str]:
     """Alles, was Cat immer wieder gleich sagt, das Wichtigste zuerst."""
     out = [*LEADS, *_FIXED]
     out += [f["text"] for f in state.fillers.listing() if "{" not in f["text"]]
+    out += [f"Timer läuft, {say_duration(minutes * 60)}." for minutes in _TIMERS]
     specs = [
         s
         for s in state.devices.listed_specs
@@ -111,6 +114,7 @@ async def coming_answers(state: "AppState") -> list[str]:
     now = state.assistant.clock.now()
     soon = now + timedelta(seconds=WARM_EVERY_S)
     answers = [quick.answer("Wie spät ist es", at) for at in (now, soon)]
+    answers.append(quick.answer("Welcher Tag ist heute", now))
     if data := await state.assistant.weather():
         for question in ("Wie ist das Wetter", "Wie wird das Wetter morgen"):
             if when := weather_talk.asks_weather(question, now):
