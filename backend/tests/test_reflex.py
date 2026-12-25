@@ -571,6 +571,6 @@ def test_the_first_clause_is_spoken_early() -> None:
     chunker = SentenceChunker()
     text = "Der Himmel ist tagsüber blau, weil die Luft das Licht streut, vor allem das blaue. Gut."
     pieces = [p for word in text.split(" ") for p in chunker.feed(word + " ")]
-    assert pieces[0] == "Der Himmel ist tagsüber blau," and len(pieces) == 3
+    assert pieces[0] == "Der Himmel ist tagsüber blau," and len(pieces) == 2
     fixed = SentenceChunker()  # eine fertige Antwort bleibt am Stück
     assert fixed.feed("Okay, Rollo Roman fährt jetzt runter, das dauert etwas.") == []

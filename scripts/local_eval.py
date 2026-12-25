@@ -54,14 +54,11 @@ async def main() -> None:
             shutil.copytree(source / name, scratch / name)
     settings = Settings(data_dir=scratch)  # type: ignore[call-arg]
     state = AppState(settings)
-
     async def ignore(_: object) -> None: ...
 
     # Wie im laufenden Cat (gleiche Werkzeuge, damit der vorverarbeitete Prompt passt).
     plugins = PluginManager(
-        build_plugins(settings, PluginServices(devices=state.devices)),
-        settings,
-        ignore,  # type: ignore[arg-type]
+        build_plugins(settings, PluginServices(devices=state.devices)), settings, ignore  # type: ignore[arg-type]
     )
     responder = build_responder(state, extra_tools=plugins.tools())
     say(
@@ -88,9 +85,7 @@ async def main() -> None:
         tools = [json.loads(line) for line in lines[audit_seen:]]
         audit_seen = len(lines)
         names = ", ".join(
-            f"{t['tool']}{'' if t['ok'] else ' (Fehler)'}"
-            for t in tools
-            if t["tool"] != "learned_shortcut"
+            f"{t['tool']}{'' if t['ok'] else ' (Fehler)'}" for t in tools if t["tool"] != "learned_shortcut"
         )
         say(f"\n> {question}")
         say(f"  erstes Wort {first if first is None else round(first, 1)} s, gesamt {total:.1f} s")
