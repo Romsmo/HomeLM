@@ -1023,3 +1023,6 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Wikimedia bremst bei vielen schnellen Anfragen (HTTP 429): einmal kurz warten, dann noch ein Versuch. Leere Treffer werden nicht gemerkt.
 - "Rhein" fand zuerst den Familiennamen, "Sankt Augustin" heißt beim Dienst "St. Augustin", "leichter Regen" bei 3 Prozent widersprach sich.
 - Name und Koordinaten des Wohnorts passen auf dem Server nicht zusammen. "Ich wohne in ..." berichtigt das jetzt auch bei gleichem Namen.
+- Nachbesserungen eingespielt um 13:23 Uhr (ee93549), Sicherung 20261225-132149. Brücke vom Nutzer um 14:54 Uhr neu gestartet.
+- **Websuche abgenommen:** 11 von 11 Suchen mit Antwort, 9 bis 13 s. Stichproben (DAX, Bundeskanzler, Sonnenfinsternis, ARD-Programm) gegengeprüft und richtig. `haiku` bleibt: im Schnitt 10,6 statt 11,5 s, und `sonnet` hängte Bemerkungen über Anweisungen in den Suchergebnissen an.
+- Offen: Der Nutzer muss den Wohnort einmal ansagen, die Koordinaten passen nicht zum Namen. Wikidata bremst nach mehreren schnellen Fragen etwa 30 bis 40 s.
