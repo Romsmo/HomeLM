@@ -91,13 +91,13 @@ def test_speakable_strips_markdown_links_and_emojis() -> None:
     text = "**Fertig** 😀: siehe [Doku](http://x.de) und `code`\n\n- Punkt"
     assert speakable(text) == "Fertig : siehe Doku und code - Punkt"
     assert speakable("   ") == ""
-    assert speakable("Es ist 22:44 Uhr.") == "Es ist 22 Uhr 44."
-    assert speakable("Von 07:00 bis 9:05.") == "Von 7 Uhr bis 9 Uhr 5."
-    assert speakable("Das Verhältnis ist 16:9, Laufzeit 01:02:03.") == (
-        "Das Verhältnis ist 16:9, Laufzeit 01:02:03."
+    assert speakable("Es ist 22:44 Uhr.") == "Es ist zweiundzwanzig Uhr vierundvierzig."
+    assert speakable("Von 07:00 bis 9:05.") == "Von sieben Uhr bis neun Uhr fünf."
+    assert speakable("Das Verhältnis ist 16:9, Laufzeit 02:02:03.") == (
+        "Das Verhältnis ist sechzehn zu neun, Laufzeit zwei Stunden zwei Minuten drei Sekunden."
     )
     assert speakable("Es sind 12,2 °C, 71 % und 14 km/h.") == (
-        "Es sind 12,2 Grad, 71 Prozent und 14 Kilometer pro Stunde."
+        "Es sind zwölf Komma zwei Grad, einundsiebzig Prozent und vierzehn Kilometer pro Stunde."
     )
 
 

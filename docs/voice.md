@@ -28,7 +28,7 @@ Supertonic gemessen am 24.12.2026 auf dem Heimserver mit 3 Kernen und 5 Rechensc
 - **Auswahl:** Verwaltung, Einstellungen, Sprache. Die Supertonic-Stimme wechselt sofort, zwischen Supertonic und Piper nach einem Neustart von Cat. In der `.env`: `CAT_TTS_ENGINE`, `CAT_SUPERTONIC_VOICE`, `CAT_TTS_THREADS`.
 - **Ersatz:** Fehlt das Modell oder schlägt ein Satz fehl, spricht Piper.
 - **Wiederholte Sätze:** Kurze Sätze bis 80 Zeichen bleiben im Arbeitsspeicher und kommen beim nächsten Mal ohne Wartezeit.
-- **Zahlen** schreibt Cat vorher aus (`num2words`), Supertonic liest sie sonst teils falsch ("-3 Grad" ohne Minus).
+- **Zahlen, Datum, Einheiten und Abkürzungen** schreibt Cat vorher als Wörter aus (`voice/spoken.py`, für beide Stimmen): "am 2. Oktober 1989" wird "am zweiten Oktober neunzehnhundertneunundachtzig", mit Beugung nach dem Artikel davor. Dieselbe Datei sagt dem Zerteiler, welcher Punkt ein Satzende ist. Sonst wurde "am 2." als eigener Satz gesprochen: "am zwei", Pause, "Oktober". Neue Fälle zuerst in `tests/test_spoken.py` eintragen.
 - **Lizenz:** Modell OpenRAIL-M von Supertone, `sherpa-onnx` Apache 2.0.
 
 ## Mikrofon im Browser

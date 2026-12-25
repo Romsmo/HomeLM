@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from cat.voice.spoken import in_words
 from cat.voice.stt import lower_priority
 
 log = logging.getLogger("cat.voice")
@@ -15,24 +16,15 @@ log = logging.getLogger("cat.voice")
 _MARKDOWN = re.compile(r"[*_`#>]+|\[([^\]]*)\]\([^)]*\)")
 _EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿]")
 _SPACES = re.compile(r"\s+")
-_CLOCK = re.compile(r"(?<![:\d])([01]?\d|2[0-3]):([0-5]\d)(?:\s*Uhr\b)?(?![:\d])")
-_UNITS = (("°C", " Grad"), ("°", " Grad"), ("%", " Prozent"), ("km/h", " Kilometer pro Stunde"))
-
-
-def _spoken_clock(match: re.Match[str]) -> str:
-    """ "22:44 Uhr" wird "22 Uhr 44", "07:00" wird "7 Uhr" (so, wie man es sagt)."""
-    hour, minute = int(match[1]), int(match[2])
-    return f"{hour} Uhr {minute}" if minute else f"{hour} Uhr"
 
 
 def speakable(text: str) -> str:
-    """Macht Text sprechbar: Markdown, Links und Emojis entfernen."""
+    """Macht Text sprechbar: ohne Markdown, Links und Emojis, Zahlen und Abkürzungen als Wörter."""
+    text = re.sub(r"(?<=\d)( ?)\*\1(?=\d)", " mal ", text)  # sonst hielte es Markdown für kursiv
+    text = re.sub(r"(?<=\S )>\s?(?=\d)", "über ", text)
     text = _MARKDOWN.sub(lambda m: m.group(1) or "", text)
     text = _EMOJI.sub("", text)
-    text = _CLOCK.sub(_spoken_clock, text)
-    for written, spoken in _UNITS:  # Einheiten ausschreiben, sonst liest Piper sie holprig
-        text = text.replace(written, spoken)
-    return _SPACES.sub(" ", text).strip()
+    return in_words(_SPACES.sub(" ", text).strip())
 
 
 class PiperTts:

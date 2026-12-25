@@ -51,32 +51,6 @@ CACHE_TEXT = 160  # längere Sätze wiederholen sich kaum
 _LEAD = re.compile(r"^(Okay|Alles klar|Mach ich|Gut|Ja|Nein)[,.] (?=\S.{5,})")
 LEADS = ("Okay.", "Alles klar.", "Mach ich.", "Gut.", "Ja.", "Nein.")
 
-_MONTHS = "Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember"
-_DATE = re.compile(rf"\b(\d{{1,2}})\.(?=\s+(?:{_MONTHS})\b)")
-_NUMBER = re.compile(r"\d+(?:\.\d{3})*(?:,\d+)?")
-MAX_DIGITS = 12  # längere Zahlen sind keine Mengen (Kennungen): Ziffer für Ziffer
-
-
-def spell_numbers(text: str) -> str:
-    """Zahlen auf Deutsch ausschreiben: Supertonic verschluckt sonst Minuszeichen und Stellen."""
-    from num2words import num2words
-
-    def digits(number: str) -> str:
-        return " ".join(num2words(int(d), lang="de") for d in number)
-
-    def word(match: re.Match[str]) -> str:
-        whole, _, decimals = match[0].replace(".", "").partition(",")
-        if len(whole) > MAX_DIGITS or (len(whole) > 1 and whole[0] == "0"):
-            spoken = digits(whole)
-        else:
-            spoken = num2words(int(whole), lang="de")
-        return f"{spoken} Komma {digits(decimals)}" if decimals else spoken
-
-    text = _DATE.sub(lambda m: num2words(int(m[1]), lang="de", to="ordinal") + "n", text)
-    text = re.sub(r"(?<![\w,.])[-−](?=\d)", "minus ", text)
-    text = re.sub(r"\b1(?= Uhr\b)", "ein", text)
-    return _NUMBER.sub(word, text)
-
 
 def split_lead(text: str) -> list[str]:
     """ "Okay, Flurlicht ist an." -> ["Okay.", "Flurlicht ist an."]"""
@@ -196,7 +170,7 @@ class SupertonicTts:
         options.sid = VOICES[voice]
         options.num_steps = STEPS
         options.extra = {"lang": "de"}
-        audio = self._model.generate(spell_numbers(text), options)
+        audio = self._model.generate(text, options)
         return to_pcm(np.asarray(audio.samples, dtype=np.float32))
 
     async def synthesize(self, text: str) -> AsyncIterator[bytes]:

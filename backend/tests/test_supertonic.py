@@ -12,7 +12,8 @@ from cat.config import Settings, SupertonicVoice
 from cat.settings_store import check
 from cat.voice import supertonic
 from cat.voice.setup import build_tts
-from cat.voice.supertonic import RATE, VOICES, SupertonicTts, spell_numbers, to_pcm
+from cat.voice.spoken import in_words
+from cat.voice.supertonic import RATE, VOICES, SupertonicTts, to_pcm
 from cat.voice.tts import PiperTts
 
 
@@ -143,7 +144,7 @@ def test_sound_is_halved_loud_and_without_aliasing() -> None:
     ],
 )
 def test_numbers_are_spelled_out(written: str, spoken: str) -> None:
-    assert spell_numbers(written) == spoken
+    assert in_words(written) == spoken
 
 
 def test_choice_and_default(tmp_path: Path) -> None:

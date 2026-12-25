@@ -75,7 +75,8 @@ def is_team(spoken: str, name: str) -> bool:
 
 
 def _short(team: dict[str, Any]) -> str:
-    return str(team.get("shortName") or team.get("teamName") or "")
+    name = str(team.get("shortName") or team.get("teamName") or "")
+    return {"S04": "Schalke"}.get(name, name)
 
 
 def _all_names(team: dict[str, Any]) -> str:

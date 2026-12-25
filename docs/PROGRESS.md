@@ -1026,3 +1026,11 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Nachbesserungen eingespielt um 13:23 Uhr (ee93549), Sicherung 20261225-132149. Brücke vom Nutzer um 14:54 Uhr neu gestartet.
 - **Websuche abgenommen:** 11 von 11 Suchen mit Antwort, 9 bis 13 s. Stichproben (DAX, Bundeskanzler, Sonnenfinsternis, ARD-Programm) gegengeprüft und richtig. `haiku` bleibt: im Schnitt 10,6 statt 11,5 s, und `sonnet` hängte Bemerkungen über Anweisungen in den Suchergebnissen an.
 - Offen: Der Nutzer muss den Wohnort einmal ansagen, die Koordinaten passen nicht zum Namen. Wikidata bremst nach mehreren schnellen Fragen etwa 30 bis 40 s.
+
+## Phase 45: Natürlich sprechen (2026-12-25)
+
+**Rückmeldung des Nutzers:** "Er sagt statt am zweiten 'am zwei (dann lange pause) oktober'", "Und beim Jahr auch sperrig".
+
+**Ursache:** Der Zerteiler hielt den Punkt in "2. Oktober" für ein Satzende und schickte "am 2." allein zur Stimme. Jahreszahlen liefen als "eintausendneunhundert...".
+
+**Gebaut:** `voice/spoken.py` für alle Wege (feste Antworten, Modell, Claude, Websuche, Durchsagen): Datum mit Beugung, Jahre, Uhrzeiten, Bereiche, Spielstände, Geld, Einheiten, Abkürzungen, Brüche, Telefonnummern, "1 Minute" als "eine Minute". Der Text im Chat bleibt, wie er war.
