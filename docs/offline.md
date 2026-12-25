@@ -59,6 +59,20 @@ docker compose exec -T backend python - "Wie spät ist es?" < scripts/local_eval
 
 Ist `CAT_LOCAL_MODEL` leer und `CAT_FALLBACK_MODEL` gesetzt (z. B. `ollama_chat/qwen3:4b-instruct-2507-q4_K_M`, **nicht** `ollama/...` und nicht `qwen3:4b`), versucht Cat zuerst das Cloud-Modell (Wartezeit `CAT_LLM_TIMEOUT_S`, Standard 20 s). Ist es **nicht erreichbar** (Internet weg, Ausfall, Limit), antwortet das lokale Modell, und der Kopf zeigt in Gelb **"Offline-Modell"**. Danach geht es 60 Sekunden direkt zum lokalen Modell, dann wird die Cloud wieder versucht. Nicht umgeschaltet wird bei Konfigurationsfehlern (falscher Schlüssel oder Modellname) und nie mitten in einer Antwort. Dieser Modus braucht einen bezahlten API-Schlüssel und ist für diese Installation nicht vorgesehen.
 
+## Modell- und Laufzeitvergleich 25.12.2026: kein Wechsel
+
+Gemessen auf dem Server. Bewertet mit `scripts/stage2_bench.py` (36 deutsche Sätze: Geräte, Werkzeuge, Wissen, Gespräch; Wissen zählt schon als richtig, wenn eine normale Antwort kommt).
+
+| Modell oder Laufzeit | Ergebnis |
+|---|---|
+| `qwen3:4b-instruct-2507-q4_K_M` (bleibt) | 29 von 36, erstes Wort 0,72 s, fertig 2,0 s |
+| Gemma 4 E2B Q4_K_M | erstes Wort 0,44 s, fertig 1,2 bis 1,6 s, aber 17 von 36 (mit angepassten Anweisungen 22). "Markisen rein" wurde `on` (falsche Richtung), kein einziger richtiger Werkzeugaufruf, 3,5 GB und damit am Speicherlimit |
+| Qwen3.5 4B | erstes Wort 2,6 bis 3,7 s |
+| Qwen3.5 2B | verwechselt Fragen mit Befehlen |
+| LFM2.5 2.6B | 12 von 13 Antworten leer |
+| llama-server statt Ollama (gleiches Modell) | kein nennenswerter Unterschied |
+| `OLLAMA_KV_CACHE_TYPE=q8_0` | spart 300 MB, ist aber rund 25 % langsamer |
+
 ## Modellvergleich Dezember 2026: kein Wechsel (2026-12-19)
 
 Neue kleine Modelle gibt es inzwischen einige (Recherche: Qwen3.5 Small seit März 2026, Granite 4.2, Ministral 3, MiniCPM5, Gemma 4, Liquid LFM; die meisten Zahlen sind Herstellerangaben). Gemessen wurde wieder mit `scripts/model_bench.py` auf dem Server (Cats echter Prompt, 12 Aufgaben je zweimal = 24 Versuche, Werkzeugwahl wird bewertet, Ollama 0.40.5, 4096 Kontext). Zeit = Durchschnitt der **ersten** Anfrage je Frage ohne Kaltstart (so verhält sich der Alltag: jede Frage ist neu).

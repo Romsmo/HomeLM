@@ -953,9 +953,26 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Lokales Modell: Alle Hintergrundaufgaben beginnen mit denselben Anweisungen wie Cat (`llm/shared.py`), sie werden also nicht neu gelesen. Der erste Satz wird gesprochen, sobald er steht. Das Aktivierungswort weckt das Modell.
 - Stufe 1 versteht mehr: Wetter an anderen Orten (sagt ehrlich, dass Cat nur das Wetter am Haus kennt, vorher riet das Modell), Dachrollo, typische Hörfehler.
 
+**Runden** (nachgesprochene Sätze auf dem Server mit `scripts/latency_bench.py`, letztes Wort bis erster Ton, Einzelmessungen)
+
+| Satz | vor Runde 1 | Runde 1 (01:12) | Runde 2 (02:06) | Runde 3 (09:45) |
+|---|---|---|---|---|
+| Wie spät ist es? | 3,12 s | 1,45 s | 1,71 s | 1,32 s |
+| Timer auf 12 Minuten | 2,92 s | 1,78 s | 1,29 s | 1,45 s |
+| Lauter | 2,92 s | 1,40 s | 1,38 s | 1,38 s |
+| Danke | 2,81 s | 1,31 s | 0,39 s | 0,37 s |
+| Milch auf die Liste | 3,19 s | 1,31 s | 0,49 s | 0,54 s |
+| Hauptstadt von Australien (Modell) | 8,46 s | 10,06 s | 6,62 s | 3,65 s |
+| Himmel blau (Modell) | 12,93 s | 11,71 s | 11,06 s | 7,59 s |
+
+- Runde 3 lädt Whisper nur noch bei Bedarf: Spitze im Messlauf 1369 statt 1886 MB.
+- Runde 4: Umständliche Wünsche laufen ohne Modell (`reflex/rephrase.py`: "Mach doch endlich mal das Licht an, man sieht ja nix", "Es wäre super, wenn das Rollo halb zu wäre", "Kannst du mich in einer Viertelstunde an die Pizza erinnern?"). Hängt eine Bedingung oder Einschränkung daran ("aber nur kurz", "wenn ich gehe"), entscheidet weiter das Modell. Übliche Timer-Antworten sind vorgesprochen.
+
 **Entscheidungen**
-- Alles bleibt auf dem Server (Nutzer: "ok dann lassen wir das" zu Echo und PC als Helfer).
+- Alles bleibt auf dem Server (Nutzer: "ok dann lassen wir das" zum Rechnen auf dem Echo, "nein der kommt als helfer nicht in frage" zum PC).
 - Parakeet statt Whisper: schneller und genauer. Whisper bleibt als Ersatz, wird aber nur bei Bedarf geladen.
 - Keine neue Abhängigkeit, ein neues Modell (640 MB auf der Platte). Die Prüfsumme ist selbst berechnet, nicht mit einer veröffentlichten verglichen.
 
-**Rollback:** Einzeln `CAT_STT_FAST=false`, `CAT_VOICE_EARLY=false`. Ganz: älteres Image starten, die Daten bleiben verträglich.
+**Sicherungen auf dem Server:** `homelm-backend:rollback-<Zeit>` und `~/homelm-backup-<Zeit>`: 20261225-005918 (Stand 47e2be6), 20261225-015525 (c63385d), 20261225-092646 (71dbaef).
+
+**Rollback:** Einzeln `CAT_LOCAL_PROMPT=compact`, `CAT_CPUS=3.0`, `CAT_STT_FAST=false`, `CAT_VOICE_EARLY=false`. Ganz: älteres Image starten, die Daten bleiben verträglich.
