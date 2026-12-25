@@ -224,7 +224,7 @@ async def test_room_of_the_satellite_counts(env: Env) -> None:
 
 
 async def test_unclear_sentence_reaches_the_model(env: Env) -> None:
-    assert await env.say("Warum ist der Himmel blau") == "MODELL"
+    assert await env.say("Warum ist Marmor so teuer") == "MODELL"
     assert env.asked_model
 
 

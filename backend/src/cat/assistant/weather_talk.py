@@ -65,10 +65,10 @@ _NO_PLACE = re.compile(
 
 
 def elsewhere(text: str, now: datetime) -> tuple[str, tp.When] | None:
-    """ "Wie wird das Wetter morgen in Hamburg?" -> ("Hamburg", morgen). Cat kennt nur das Wetter
-    am Haus und sagt das gleich, statt das Modell raten zu lassen."""
-    found = _PLACE.search(text)
-    if found is None or _NO_PLACE.match(flat(found["place"])):
+    """ "Wie wird das Wetter morgen in Hamburg?" -> ("Hamburg", morgen). Das holt
+    `web/`, sonst sagt Cat, dass es nur das Wetter am Haus kennt."""
+    found = next((f for f in _PLACE.finditer(text) if not _NO_PLACE.match(flat(f["place"]))), None)
+    if found is None:
         return None
     when = asks_weather(text[: found.start()] + text[found.end() :], now)
     return (found["place"], when) if when else None

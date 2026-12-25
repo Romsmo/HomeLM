@@ -388,6 +388,12 @@ Kalender:
       - Welche Termine habe ich morgen?
       - Was ist mein nächster Termin?
       - Habe ich am Freitag Termine?
+  - id: muellabfuhr
+    titel: Müllabfuhr (aus dem Kalender)
+    quelle: a
+    say:
+      - Welche Tonne ist nächste Woche dran?
+      - Wann kommt die Müllabfuhr?
   - id: kalender_eintragen
     titel: Termine eintragen, verschieben, löschen
     quelle: a
@@ -625,12 +631,11 @@ Rechnen und Umrechnen:
       - Wie viele Gramm hat ein Pfund?
       - Wie viele Sekunden hat ein Tag?
   - id: waehrung
-    titel: Währungen und Aktien
+    titel: Währungen
     quelle: a
     stufe: 2
     say:
       - Wie viel sind 10 Dollar in Euro?
-      - Wie steht der DAX?
 
 Zufall und Spiele:
   - id: zufall
@@ -669,6 +674,14 @@ Zufall und Spiele:
     say:
       - Buchstabiere Rhythmus
       - Wie schreibt man Portemonnaie?
+  - id: quiz
+    titel: Quiz und Stadt, Land, Fluss
+    quelle: a
+    say:
+      - Spiel ein Quiz
+      - Wer wird Millionär
+      - Starte Gehirnjogging
+      - Lass uns Stadt, Land, Fluss spielen
 
 Unterhaltung:
   - id: witz
@@ -738,8 +751,37 @@ Unterhaltung:
       - Entschuldigung
       - Ich bin wieder da
       - Frohe Weihnachten
+  - id: geschichten
+    titel: Geschichten, Lieder, Geräusche
+    quelle: a
+    say:
+      - Erzähl mir eine Gutenachtgeschichte
+      - Sing ein Weihnachtslied
+      - Kannst du rappen?
+      - Kannst du beatboxen?
+      - Trompetenfanfare
+      - Applaus
+  - id: sprueche
+    titel: Sprüche aus Filmen und Liedern
+    quelle: a
+    say:
+      - Beam mich hoch
+      - Sprich wie Yoda
+      - Möge die Macht mit dir sein
+      - High Five
+      - What is love
+      - Romeo, oh Romeo
+      - Selbstzerstörung aktivieren
+      - Wie macht der Fuchs?
 
 Bedienung:
+  - id: verlauf
+    titel: Nachfragen, was Cat gehört hat, und Verlauf löschen
+    quelle: a
+    say:
+      - Was hast du gehört?
+      - Lösche, was ich gerade gesagt habe
+      - Lösche alles, was ich heute gesagt habe
   - id: hilfe
     titel: Was kannst du?
     quelle: a
@@ -784,25 +826,108 @@ Nachrichten und Wissen:
       - Was sind die Nachrichten?
       - Schlagzeilen
       - Lies mir die Nachrichten vor
-  - id: wissen
-    titel: Wissensfragen, Definitionen, Übersetzen, Rezepte
+  - id: lexikon
+    titel: Personen und Begriffe nachschlagen
     quelle: a
-    stufe: 2
+    braucht: Internet (Wikipedia)
     say:
       - Wer war Albert Einstein?
-      - Wie hoch ist der Mount Everest?
-      - Was heißt Guten Morgen auf Spanisch?
+      - Was weißt du über Albert Einstein?
       - Was bedeutet Empathie?
-      - Wie macht man Pfannkuchen?
-      - Erzähl mir eine Geschichte
-  - id: aktuelles
-    titel: Sport, Verkehr, Kino, Orte in der Nähe
+      - Was ist die Definition von paradox?
+  - id: fakten
+    titel: Alter, Höhe, Länge, Einwohner, Hauptstädte
+    quelle: a
+    braucht: Internet (Wikidata)
+    say:
+      - Wie alt ist Angela Merkel?
+      - Wie hoch ist der Eiffelturm?
+      - Wie hoch ist der Mount Everest?
+      - Wie viele Einwohner hat Deutschland?
+      - Was ist die Hauptstadt von Kolumbien?
+  - id: schulwissen
+    titel: Formeln und Zahlensysteme
+    quelle: a
+    say:
+      - Wie lautet die erste binomische Formel?
+      - Wie lautet der Satz des Pythagoras?
+      - Warum ist der Himmel blau?
+      - Was ist 42 in binär?
+      - Was ist 255 in hexadezimal?
+  - id: wissen
+    titel: Freie Fragen, Übersetzen, Rezepte
     quelle: a
     stufe: 2
-    hinweis: Dafür hat Cat keine Live-Daten, höchstens Claude hilft weiter.
     say:
-      - Wie hat Schalke gespielt?
+      - Was heißt Guten Morgen auf Spanisch?
+      - Wie macht man Pfannkuchen?
+      - Wer hat die Glühbirne erfunden?
+
+Internet und Standort:
+  - id: standort
+    titel: Wissen, wo das Haus steht
+    quelle: a
+    say:
+      - Wo bin ich?
+      - Wo wohne ich?
+      - Was ist mein Standort?
+      - In welcher Stadt sind wir?
+  - id: umzug
+    titel: Den Wohnort ansagen
+    quelle: c
+    braucht: Internet (Open-Meteo)
+    say:
+      - Ich wohne in Hamburg
+      - Mein Standort ist Leipzig
+  - id: entfernung
+    titel: Entfernungen und Fahrzeit (geschätzt)
+    quelle: a
+    braucht: Internet (Open-Meteo)
+    say:
+      - Wie weit ist es nach Berlin?
+      - Wie weit ist Paris entfernt?
+      - Wie weit ist es von Hamburg nach München?
+      - Wie lange fahre ich nach Leipzig?
+  - id: websuche
+    titel: Im Internet suchen und zusammenfassen
+    quelle: a
+    braucht: Internet und Claude
+    hinweis: Dauert länger, weil Claude sucht und liest. Zählt im Tageslimit.
+    say:
+      - Google mal, wann es schneit
+      - Such im Internet nach neuen Elektroautos
+      - Schau im Internet nach dem höchsten Turm Europas
+      - Google Apfelkuchen
+  - id: aktuelles
+    titel: Verkehr, Börse, Kino, Fernsehen, Öffnungszeiten, Orte in der Nähe
+    quelle: a
+    braucht: Internet und Claude
+    hinweis: Läuft über die Websuche.
+    say:
       - Wie ist der Verkehr zur Arbeit?
+      - Wo gibt es heute Stau?
+      - Wie steht der DAX?
+      - Welche Filme laufen im Kino?
+      - Was kommt heute im Fernsehen?
+      - Wann hat der Baumarkt geöffnet?
+      - Welches Restaurant ist in der Nähe?
+      - Wann fährt der nächste Bus?
+  - id: bundesliga
+    titel: Bundesliga
+    quelle: a
+    braucht: Internet (OpenLigaDB)
+    say:
+      - Wie hat Bayern gespielt?
+      - Wann spielt Werder Bremen als nächstes?
+      - Auf welchem Platz steht Borussia Dortmund?
+      - Wie ist die Tabelle in der Bundesliga?
+  - id: pollen
+    titel: Pollenflug
+    quelle: a
+    braucht: Internet (Open-Meteo), nur in der Saison
+    say:
+      - Wie ist der Pollenflug heute?
+      - Fliegen gerade Pollen?
 
 Geht mit Cat nicht:
   - id: anrufen
@@ -822,10 +947,22 @@ Geht mit Cat nicht:
       - Wo ist mein Paket?
       - Bestell mir eine Pizza
   - id: fernseher
-    titel: Video, Hörbuch, Podcast, Bluetooth
+    titel: Video, Hörbuch, Podcast, Bluetooth, Apps
     quelle: a
     stufe: 0
     say:
       - Spiel den Podcast Fest und Flauschig
       - Lies mein Hörbuch weiter
       - Verbinde mein Handy über Bluetooth
+      - Öffne Netflix
+      - Mach die nächste Folge an
+      - Spule 30 Sekunden zurück
+  - id: gegensprechen
+    titel: Gegensprechen, Handy finden, Flüstern, Sprechtempo
+    quelle: a
+    stufe: 0
+    say:
+      - Drop In im Wohnzimmer bitte
+      - Finde mein Handy
+      - Aktiviere den Flüstermodus
+      - Sprich schneller

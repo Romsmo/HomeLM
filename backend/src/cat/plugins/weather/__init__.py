@@ -192,13 +192,18 @@ class WeatherPlugin(BasePlugin):
         await self._ctx.publish(update)
 
     async def _fetch(self) -> dict[str, object]:
-        assert self._ctx is not None and self._client is not None
+        assert self._ctx is not None
         s = self._ctx.settings
         if s.weather_lat is None or s.weather_lon is None:
             raise WeatherUnavailable(NO_LOCATION)
+        return await self.at(s.weather_lat, s.weather_lon, s.weather_name)
+
+    async def at(self, lat: float, lon: float, name: str) -> dict[str, object]:
+        """Das Wetter an einem beliebigen Ort, ohne Cache. Wirft WeatherUnavailable."""
+        assert self._client is not None
         params = {
-            "latitude": s.weather_lat,
-            "longitude": s.weather_lon,
+            "latitude": lat,
+            "longitude": lon,
             "current": "temperature_2m,apparent_temperature,relative_humidity_2m,"
             "weather_code,wind_speed_10m,precipitation",
             "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
@@ -218,7 +223,7 @@ class WeatherPlugin(BasePlugin):
         except (httpx.HTTPError, ValueError) as exc:
             log.warning("Wetterabruf fehlgeschlagen: %s", type(exc).__name__)
             raise WeatherUnavailable("Wetterdaten nicht erreichbar (kein Internet?).") from exc
-        return parse_forecast(payload, s.weather_name)
+        return parse_forecast(payload, name)
 
     def tools(self) -> list[Tool]:
         async def get_weather(_: dict[str, Any], __: ToolContext) -> str:

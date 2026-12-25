@@ -278,6 +278,87 @@ _FILLERS = re.compile(
     r"(?<!noch )\b(?:mal eben|mal|bitte|doch|eben|kurz|schnell|einfach|vielleicht|cat)\b[, ]*",
     re.IGNORECASE,
 )
+# Diese Sätze hielte sonst die Musik oder das Wetter für ihren Auftrag. Sie werden deshalb schon vor
+# dem ersten Versuch umgeschrieben. Nur eindeutige Wendungen aufnehmen.
+_FIRST: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(a), b)
+    for a, b in (
+        (
+            r"^(?:spiele?|lies|gib|sage?|was ist|zeige?)(?: mir)? (?:bitte )?(?:meine|die|eine) (?:tagliche|heutige) zusammenfassung(?: (?:ab|vor))?$|^(?:meine )?tagliche zusammenfassung$",
+            "Tagesüberblick",
+        ),
+        (
+            r"^(?:spiele?|starte?|offne|lass uns|wollen wir)(?: mit mir| mal)? (?P<x>schnick[ ,]*schnack[ ,]*schnuck|(?:schere|stein|papier)[ ,]*(?:schere|stein|papier)[ ,]*(?:schere|stein|papier)|zahlen ?raten)(?: spielen)?$",
+            r"Lass uns \g<x> spielen",
+        ),
+        (
+            r"^(?:spiele?|starte?|offne|mache?|lass uns|wollen wir|ich (?:will|mochte))(?: mit mir| mit uns| mal| bitte)* (?:(?:ein|das|noch ein|eine runde) )?(?:[\w-]*quiz(?: \w+)?|gehirnjogging|wer wird millionar|quizfragen|richtig oder falsch|trivial pursuit)(?: (?:spielen|machen))?$|"
+            r"^(?:(?:gib|stelle?) (?:mir|uns) (?:eine|noch eine) quizfrage|quiz|quizfrage|gehirnjogging|wer wird millionar)$",
+            "Quiz",
+        ),
+        (
+            r"^(?:spiele?|starte?|lass uns|wollen wir|ich (?:will|mochte))(?: mit mir| mit uns| mal)* (?:eine runde )?stadt[ ,-]*land[ ,-]*fluss(?: spielen)?$|^stadt[ ,-]*land[ ,-]*fluss$",
+            "Stadt Land Fluss",
+        ),
+        (
+            r"^(?:spiele?|starte?|offne|lass uns|wollen wir)(?: mit mir| mal)* (?:zwanzig fragen|20 fragen|wer bin ich|akinator|werbung raten|escape room|exit room|song ?quiz)(?: spielen)?$",
+            "Ratespiel",
+        ),
+        (r"^(?:google|googel|googl)(?: mal| bitte| was| etwas)+$", "Suche im Internet"),
+        (r"^(?:wie lautet|was ist)(?: das)? ratsel des tages$", "Gib mir ein Rätsel"),
+        (
+            r"^(?:spiele?|mache?) (?:schlafgerausche|einschlafgerausche|gerausche zum (?:ein)?schlafen)(?: an)?$",
+            "Spiele Regengeräusche",
+        ),
+        (
+            r"^(?:spiele?|mache?) (?:das |den )?(?P<w>nachste[ns]?|vorige[ns]?|letzte[ns]?) (?:lied|song|titel|track)(?: (?:an|ab))?$",
+            r"\g<w> Lied",
+        ),
+        (r"^(?P<x>spiele? .+?) (?:auf|von|bei|uber) tune ?in$", r"\g<x>"),
+        (
+            r"^spiele? (?P<r>im [\w-]+|in der [\w-]+) (?P<x>musik\b.*|(?:et)?was von .+)$",
+            r"Spiele \g<x> \g<r>",
+        ),
+        (r"^(?:notiere?|notier dir|vermerke?),? dass (?P<x>.+)$", r"Merk dir, dass \g<x>"),
+        (
+            r"^ich habe (?P<d>morgen|ubermorgen|am \w+) frei[.,;]? weck mich (?P<x>um .+)$",
+            r"Weck mich \g<d> \g<x>",
+        ),
+        (r"^kundige? an[:,]? (?:dass )?(?P<x>.{4,})$", r"Durchsage: \g<x>"),
+        (
+            r"^was ist die (?:erweiterte )?(?:wetter)?vorhersage (?:fur|in) (?P<x>[\w -]+)$",
+            r"Wie wird das Wetter die nächsten Tage in \g<x>",
+        ),
+        (
+            r"^was steht (?:heute |gerade )?in den nachrichten$|^(?:was gibt es |gibt es )neues in der welt$",
+            "Was gibt es Neues",
+        ),
+        (
+            r"^(?:sage? mir,? ob|weist du,? ob) (?P<d>heute |morgen )?die sonne (?P<d2>heute |morgen )?(?:scheint|scheinen wird|rauskommt)$|^scheint (?P<d3>heute |morgen )?die sonne(?P<d4> heute| morgen)?$",
+            r"Wird es \g<d>\g<d2>\g<d3>\g<d4> sonnig",
+        ),
+        (
+            r"^wie (?:hoch|gros) ist die (?:regen|niederschlags)wahrscheinlichkeit(?P<d> .+)?$",
+            r"Regnet es \g<d>",
+        ),
+        (r"^fuge? (?:meiner|der) liste (?P<x>.+?) hinzu$", r"Setz \g<x> auf die Einkaufsliste"),
+        (
+            r"^wann (?:findet|ist) mein nachster termin(?: statt)?$|^mein nachster termin$",
+            "Was ist mein nächster Termin",
+        ),
+        (
+            r"^was steht (?P<d>morgen|ubermorgen|am \w+)(?: (?:fruh|abend|vormittag|nachmittag))? an$",
+            r"Welche Termine habe ich \g<d>",
+        ),
+    )
+)
+
+
+def before(text: str) -> str:
+    """Der Satz für den ersten Versuch. `text` ohne Anrede und Satzzeichen am Ende."""
+    return _by_rule(" ".join(text.split()), _FIRST) or text
+
+
 _SHORT_ES = re.compile(
     r"\b(wie|was|wo|wird|ist|gibt|geht|regnet|schneit|mach|hat)(?:['’]s|\ss)\b", re.I
 )
@@ -309,9 +390,9 @@ def rephrase(text: str) -> str | None:
     return next(iter(rephrasings(text)), None)
 
 
-def _by_rule(text: str) -> str | None:
+def _by_rule(text: str, rules: tuple[tuple[re.Pattern[str], str], ...] = _RULES) -> str | None:
     plain = flat(text)
-    for pattern, new in _RULES:
+    for pattern, new in rules:
         if found := pattern.match(plain):
             named = {
                 k: text[found.start(k) : found.end(k)] if found[k] else ""

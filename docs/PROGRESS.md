@@ -1003,3 +1003,17 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Sicherungen auf dem Server:** `homelm-backend:rollback-<Zeit>` und `~/homelm-backup-<Zeit>`: 20261225-005918 (Stand 47e2be6), 20261225-015525 (c63385d), 20261225-092646 (71dbaef), 20261225-100305 (cbc28dd), 20261225-103733 (30baf5b).
 
 **Rollback:** Einzeln `CAT_LOCAL_PROMPT=compact`, `CAT_CPUS=3.0`, `CAT_STT_FAST=false`, `CAT_VOICE_EARLY=false`. Ganz: älteres Image starten, die Daten bleiben verträglich.
+
+## Phase 44: Internet, Standort und die Befehle aus sieben Artikeln (2026-12-25)
+
+**Auftrag:** Alle Befehle aus sieben Artikeln über Alexa sollen gehen, Cat soll den Standort kennen, googeln und das Ergebnis zusammenfassen, danach direkt online.
+
+**Gebaut**
+- Paket `web/` (`docs/web.md`): Standort, Entfernungen, Wetter an anderen Orten, Pollenflug, Lexikon, Zahlen und Alter, Bundesliga, Websuche über das Claude-Abo.
+- Brücke: eigene Betriebsart nur mit `WebSearch`. Dabei behoben: Ohne Eingangsordner verlor Claude die Lesewerkzeuge für das Gedächtnis.
+- Quiz, Stadt Land Fluss, Geschichten, Lieder, Sprüche, "Was hast du gehört", Verlauf löschen (mit Rückfrage), Müllabfuhr aus dem Kalender.
+- Sätze, die die Musik fälschlich für sich hielt ("Spiel ein Tierquiz"), laufen richtig.
+
+**Gemessen** (Testhaus, gestellte Dienste): Von 262 Sätzen aus den Artikeln gingen vorher 155 ans Modell, jetzt 34 (Übersetzungen, Rezepte, offene Fragen, Türen, Szenen, Geräte, die es im Testhaus nicht gibt). 68 Gegenproben: 63 bleiben beim Modell, 5 beantwortet Stufe 1 richtig.
+
+**Geht nicht, Cat sagt es ehrlich:** Anrufe, Nachrichten und Drop-In, Bestellungen, Netflix und Fire TV, Podcasts und Hörbücher, Bluetooth, Handy suchen, Vorspulen im Lied, Wecken mit Musik, Flüstermodus, Routen mit Live-Verkehr.

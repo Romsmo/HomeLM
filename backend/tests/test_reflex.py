@@ -8,10 +8,12 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 
 from cat.agent.context import recent_exchanges
 from cat.assistant import weather_talk
+from cat.claude.bridge import ClaudeResult
 from cat.claude.text import build_prompt, looks_like_refusal
 from cat.devices.discovery import GroupTerm
 from cat.intents.claims import claims_action
@@ -21,6 +23,7 @@ from cat.reflex import facts, help
 from cat.reflex.help import catalogue
 from cat.voice.vad import MAX_EARLY, Segmenter, VadConfig
 from cat.ws.protocol import ChatMessage
+from tests.fake_web import FakeWeb
 from tests.test_assistant import WEATHER
 from tests.test_quick import DEVICES, Env, spec
 from tests.test_voice import Collector, FakeStt, FakeVad, make_engine, stream
@@ -50,8 +53,34 @@ ELSEWHERE = {
 }
 
 
+class FakeBridge:
+    """Claude mit Websuche: merkt sich die Anfrage und fasst immer dasselbe zusammen."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.result = ClaudeResult(
+            True, "**Es schneit** am Montag [1](https://x.de).\n\nQuelle: x.de"
+        )
+
+    async def ask(self, prompt: str, system: str, **options: Any) -> ClaudeResult:
+        self.calls.append((prompt, options))
+        return self.result
+
+
+def open_web(env: Env) -> FakeWeb:
+    """Schaltet die Auskünfte aus dem Internet ein, mit gestellten Diensten."""
+    state, web = env.state, FakeWeb()
+    state.web.enabled = True
+    state.web.fetch._client = httpx.AsyncClient(transport=httpx.MockTransport(web))
+    state.web.search.claude = (FakeBridge(), env.budget)  # type: ignore[assignment]
+    state.settings.weather_lat, state.settings.weather_lon = 50.93, 6.95
+    state.settings.weather_name = "Köln"
+    return web
+
+
 async def make(path: Path) -> Env:
     env = Env(path)
+    env.web = open_web(env)  # type: ignore[attr-defined]
     env.state.people.enabled = False
     env.state.devices.set_discovered([*DEVICES, *EXTRA])
     env.house.states |= STATES

@@ -213,6 +213,10 @@ class Settings(BaseSettings):
     news_url: str = "https://www.tagesschau.de/index~rss2.xml"
     radio: bool = False
     radio_search_url: str = "https://de1.api.radio-browser.info"
+    # Auskünfte aus dem Internet (web/, docs/web.md): Orte, Lexikon, Bundesliga, Websuche. Die
+    # Suche läuft über Claude, leeres Modell = `claude_model`.
+    web: bool = False
+    claude_web_model: str = "haiku"
     # Kalender (CalDAV, z. B. Nextcloud mit eigenem App-Passwort). Leer = aus. Eintragen nur mit
     # `caldav_write`; `caldav_calendar` ist ein Teil der Kalenderadresse, z. B. "personal".
     caldav_url: str = ""

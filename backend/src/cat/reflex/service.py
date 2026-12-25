@@ -21,7 +21,8 @@ from cat.intents.text import awning_terms, intent_kind, is_abort
 from cat.people.parse import parse_yes_no
 from cat.reflex import facts, games, help
 from cat.reflex.chatter import Chatter
-from cat.reflex.rephrase import rephrasings
+from cat.reflex.history import HistoryTalk
+from cat.reflex.rephrase import before, rephrasings
 from cat.reflex.split import split
 from cat.skills.speech import match_start
 from cat.stage.tools import show_markdown
@@ -99,6 +100,7 @@ class Reflex:
         self._state = state
         self.chatter = Chatter(state.quick.on)
         self.games = games.Games()
+        self.history = HistoryTalk(state)
         self._asked: dict[str, tuple[float, Callable[[Turn], Awaitable[Done | None]]]] = {}
 
     # --- Rückfragen -------------------------------------------------------------------------------
@@ -156,6 +158,11 @@ class Reflex:
             )
             if parts:
                 return await self._several(parts, channel, room)
+        if state.quick.enabled and (clear := before(turn.text)) != turn.text:
+            log.info("Vorab umgeschrieben: %r -> %r", text, clear)
+            text, turn = clear, Turn(clear, channel, room)
+        if state.quick.enabled and (told := self.history.handle(turn)):
+            return Answer(self._ask(channel, told), "history")
         if found := await self._one(text, channel, room):
             return found
         if not state.quick.enabled or len(text) > MAX_CHARS or is_explicit_request(text):
@@ -166,7 +173,12 @@ class Reflex:
                 return Answer(found.text, f"{found.reader}+")
             if found := await self._offers(Turn(other, channel, room)):
                 return found
-        return await self._offers(turn)
+        if found := await self._offers(turn):
+            return found
+        # Zuletzt das Internet: Alles im Haus geht vor (docs/web.md).
+        if state.quick.on("internet") and (told := await state.web.answer(turn, progress)):
+            return Answer(self._ask(channel, told), "web")
+        return None
 
     async def _one(self, text: str, channel: str, room: str | None) -> Answer | None:
         """Ein einzelner Befehl, die Leser in fester Reihenfolge."""
@@ -392,6 +404,8 @@ class Reflex:
             return self._offer(turn, f"Soll ich dich {when} wecken?", f"Weck mich {when}")
         if (feels := _FEELS.match(plain)) and (offer := self._comfort(feels, turn)):
             return offer
+        if plain == "stadt land fluss":
+            return self._letters(turn)
         lists = self._state.assistant.lists
         if found := _NEW_LIST.match(plain):
             group = "a" if found["a"] else "b"
@@ -433,6 +447,12 @@ class Reflex:
             f"Soll ich {shown} auf die Einkaufsliste setzen?",
             f"Setz {goods} auf die Einkaufsliste",
         )
+
+    def _letters(self, turn: Turn) -> Answer:
+        """Stadt, Land, Fluss: Cat zieht den Buchstaben und stoppt auf Wunsch die Zeit."""
+        letter = games.letter()
+        question = f"Euer Buchstabe ist {letter}. Soll ich eine Minute stoppen?"
+        return self._offer(turn, question, "Stell einen Timer auf eine Minute")
 
     def _offer(self, turn: Turn, question: str, command: str) -> Answer:
         """Fragt nach und führt `command` nach einem Ja aus."""

@@ -6,7 +6,8 @@
 //
 // Sicherheit der CLI-Sitzung: keine Befehls- oder Schreibwerkzeuge, nur Read/Grep/Glob auf das
 // schreibgeschützt eingehängte Gedächtnis (oder gar keine Werkzeuge), keine Rückfragen, keine
-// MCP-Server, keine gespeicherte Sitzung.
+// MCP-Server, keine gespeicherte Sitzung. Mit `web` gibt es stattdessen nur die Websuche, ohne
+// Gedächtnis und ohne Dateien.
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -19,7 +20,7 @@ const MODEL_RE = /^[A-Za-z0-9._\[\]-]{1,60}$/;
 const MAX_BODY = 300_000;
 
 /** Argumente für `claude`. Alles Sicherheitsrelevante steht hier an einer Stelle. */
-export function buildArgs({ model, system, memory, inboxDir }, { restricted = true, maxTurns = 8 } = {}) {
+export function buildArgs({ model, system, memory, inboxDir, web = false }, { restricted = true, maxTurns = 8 } = {}) {
   const args = [
     "-p",
     "--output-format", "json",
@@ -31,10 +32,14 @@ export function buildArgs({ model, system, memory, inboxDir }, { restricted = tr
     "--max-turns", String(maxTurns),
   ];
   if (restricted) args.push("--restricted");
-  if (memory) args.push("--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob");
-  // Abgelegte Dateien des Nutzers (nur lesbar): Claude kann Bilder und PDFs mit Read ansehen.
-  if (memory && inboxDir) args.push("--add-dir", inboxDir);
-  else args.push("--tools", "");
+  // Websuche und Gedächtnis nie zusammen: Eine fremde Seite könnte Claude sonst dazu bringen,
+  // Notizen des Haushalts über eine Suchanfrage nach außen zu tragen.
+  if (web) args.push("--tools", "WebSearch", "--allowedTools", "WebSearch");
+  else if (memory) {
+    args.push("--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob");
+    // Abgelegte Dateien des Nutzers (nur lesbar): Claude kann Bilder und PDFs mit Read ansehen.
+    if (inboxDir) args.push("--add-dir", inboxDir);
+  } else args.push("--tools", "");
   if (system) args.push("--append-system-prompt", system);
   return args;
 }
@@ -154,16 +159,17 @@ export function createServer({
   }
 
   async function ask(body) {
-    const { prompt, system = "", model = "sonnet", memory = false } = body;
+    const { prompt, system = "", model = "sonnet", memory = false, web = false } = body;
     if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 60_000) return { status: 400, body: { ok: false, kind: "error", message: "prompt fehlt oder ist zu lang" } };
     if (typeof system !== "string" || system.length > 8_000) return { status: 400, body: { ok: false, kind: "error", message: "system ist zu lang" } };
     if (typeof model !== "string" || !MODEL_RE.test(model)) return { status: 400, body: { ok: false, kind: "error", message: "model ungültig" } };
-    const useMemory = memory === true && fs.existsSync(memoryDir);
+    const useWeb = web === true;
+    const useMemory = !useWeb && memory === true && fs.existsSync(memoryDir);
     const cwd = useMemory ? memoryDir : os.tmpdir();
     const useInbox = useMemory && fs.existsSync(inboxDir) ? inboxDir : null;
     if (waiting >= maxQueue) return { status: 200, body: { ok: false, kind: "busy", message: "Claude ist gerade mit anderen Fragen beschäftigt." } };
     waiting += 1;
-    const slot = tail.then(() => run(buildArgs({ model, system, memory: useMemory, inboxDir: useInbox }, { restricted, maxTurns }), prompt, cwd));
+    const slot = tail.then(() => run(buildArgs({ model, system, memory: useMemory, inboxDir: useInbox, web: useWeb }, { restricted, maxTurns }), prompt, cwd));
     tail = slot.catch(() => {});
     try {
       return { status: 200, body: await slot };

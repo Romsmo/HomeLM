@@ -208,7 +208,33 @@ _SUITS = ("Kreuz", "Pik", "Herz", "Karo")
 _RANKS = ("Sieben", "Acht", "Neun", "Zehn", "Bube", "Dame", "König", "Ass")
 
 
+_BASES = {"binar": 2, "dual": 2, "oktal": 8, "hexadezimal": 16, "hex": 16, "dezimal": 10}
+_BASE = r"(?:im |in |ins |als |auf )?(?:die |das )?(?P<{}>binar|dual|oktal|hexadezimal|hex|dezimal)(?:zahl|system|e|e zahl)?"
+_CONVERT = re.compile(
+    r"^(?:was ist|wie viel ist|wie lautet|rechne|wandle|konvertiere|ubersetze) (?:die (?:zahl )?)?(?P<n>[0-9a-f]+)"
+    rf"(?: {_BASE.format('a')})? (?:in |nach |als |ins |zu )?{_BASE.format('b')}(?: um)?$"
+)
+
+
+def about_bases(plain: str) -> str | None:
+    """ "Was ist 42 in binär?", "Was ist ff hexadezimal in dezimal?"."""
+    found = _CONVERT.match(plain)
+    if found is None:
+        return None
+    source, target = _BASES[found["a"] or "dezimal"], _BASES[found["b"]]
+    try:
+        value = int(found["n"], source)
+    except ValueError:
+        return f"{found['n'].upper()} ist dort keine gültige Zahl."
+    if value > 2**32:
+        return "Die Zahl ist mir zu groß."
+    digits = {2: f"{value:b}", 8: f"{value:o}", 10: str(value), 16: f"{value:X}"}[target]
+    return f"Das ist {digits}."
+
+
 def about_numbers(plain: str, text: str) -> str | None:
+    if told := about_bases(plain):
+        return told
     if found := _PRIME.match(plain):
         n = int(found["n"])
         if n > 10**12:

@@ -69,6 +69,13 @@ _BRIEFING = re.compile(
     r"was (?:steht|liegt) (?:heute|fur heute|noch heute)(?: (?:noch|so|alles))* an|wie (?:sieht|wird) mein tag(?: heute)?(?: aus)?)$"
 )
 
+_WASTE = re.compile(
+    r"^(?:welche|was fur eine) (?:mull)?tonne (?:ist|kommt|wird|muss)\b.*|^wann (?:kommt|ist|wird) (?:die |der |das )?"
+    r"(?:nachste )?(?:mullabfuhr|mull|restmull|biotonne|biomull|papiertonne|altpapier|gelbe (?:tonne|sack)|gelber sack|(?:gelbe |schwarze |blaue |braune )?tonne)\b.*|"
+    r"^wann (?:muss|mussen) (?:die |der )?.*\b(?:tonne|mull|sack)\b.*\b(?:raus|rausgestellt|abgeholt)\b.*$"
+)
+_WASTE_WORD = re.compile(r"mull|tonne|abfuhr|gelber sack|gelbe sack|altpapier|wertstoff|biogut")
+
 EXAMPLES = (
     "Stell einen Timer auf 10 Minuten; Weck mich morgen um 7; Erinnere mich um 18 Uhr an den Müll; "
     "Setz Milch auf die Einkaufsliste; Was steht auf der Einkaufsliste; Sag in der Küche, dass das "
@@ -448,6 +455,9 @@ class AssistantService:
         if when is None and quick_on("wetter"):
             if found := weather_talk.elsewhere(turn.text, now):
                 place, when = found
+                if there := await self._state.web.weather_at(place):
+                    told = weather_talk.answer(turn.text, when, there, now)
+                    return Done(f"In {there['name']}: {told}", "weather")
                 lead = f"Das Wetter für {place} kenne ich nicht, nur das bei euch. "
         if when:
             if data := await self._weather():
@@ -505,6 +515,8 @@ class AssistantService:
                     "calendar",
                 )
             return await self._add_event(*wanted)
+        if _WASTE.match(turn.plain):
+            return await self._waste(now)
         if done := await self._edit_event(turn, now):
             return done
         span = caldav.asks_calendar(turn.text, now)
@@ -520,6 +532,35 @@ class AssistantService:
         except caldav.CalendarError as exc:
             return Done(str(exc), "calendar")
         return Done(caldav.say_events(events, first, last, only_next, now), "calendar")
+
+    async def _waste(self, now: datetime) -> Done:
+        """ "Welche Tonne ist dran?": die nächste Abholung aus Kalender und Erinnerungen."""
+        rows = [
+            (self.clock.moment(e), e.label)
+            for e in self.clock.of("reminder")
+            if _WASTE_WORD.search(flat(e.label))
+        ]
+        if self.calendar:
+            try:
+                events = await self.calendar.events(now.date(), now.date() + timedelta(days=30))
+            except caldav.CalendarError as exc:
+                return Done(str(exc), "calendar")
+            rows += [
+                (e.start, e.title)
+                for e in events
+                if _WASTE_WORD.search(flat(e.title)) and (e.all_day or e.start > now)
+            ]
+        if not rows:
+            return Done(
+                "Dazu steht nichts im Kalender. Trag die Termine ein, zum Beispiel: Trag am "
+                "Montag Papiertonne in den Kalender ein.",
+                "calendar",
+            )
+        rows.sort(key=lambda r: r[0])
+        day = rows[0][0].date()
+        names = join(list(dict.fromkeys(name for moment, name in rows if moment.date() == day)))
+        when = tp.say_day(day, now.date())
+        return Done(f"{when[0].upper()}{when[1:]}: {names}.", "calendar")
 
     async def _add_event(self, title: str, when: tp.When) -> Done:
         assert self.calendar is not None

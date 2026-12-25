@@ -42,15 +42,25 @@ class ClaudeBridge:
         self._memory = memory
         self._transport = transport
 
-    async def ask(self, prompt: str, system: str, memory: bool = True) -> ClaudeResult:
-        """`memory=False`: Claude bekommt für diese Frage keinen Zugriff auf die Notizen."""
+    async def ask(
+        self,
+        prompt: str,
+        system: str,
+        memory: bool = True,
+        web: bool = False,
+        model: str | None = None,
+    ) -> ClaudeResult:
+        """`memory=False`: Claude bekommt für diese Frage keinen Zugriff auf die Notizen.
+        `web=True`: Claude darf im Internet suchen und sieht dafür nie die Notizen."""
         started = time.monotonic()
-        body = {
+        body: dict[str, Any] = {
             "prompt": prompt,
             "system": system,
-            "model": self.model,
-            "memory": self._memory and memory,
+            "model": model or self.model,
+            "memory": self._memory and memory and not web,
         }
+        if web:
+            body["web"] = True
         try:
             async with httpx.AsyncClient(
                 # Etwas länger als das Zeitlimit der Brücke, damit deren Antwort ankommt.

@@ -6,6 +6,7 @@ import logging
 import time
 from pathlib import Path
 
+from cat.files_atomic import write_atomic
 from cat.intents.text import tokenize
 from cat.llm.base import LLMError, LLMProvider, TextDelta
 from cat.memory.notes import NoteStore
@@ -67,6 +68,22 @@ class SessionLog:
             except json.JSONDecodeError:
                 continue
         return rows
+
+    def forget(self, since: float) -> int:
+        """Löscht alle Zeilen ab diesem Zeitpunkt, in allen Sitzungen. Gibt ihre Zahl zurück."""
+        gone = 0
+        for path in self._dir.glob("*.jsonl") if self._dir.is_dir() else ():
+            if path.stat().st_mtime < since:
+                continue
+            rows = self.read(path.stem)
+            keep = [r for r in rows if float(str(r.get("ts") or 0)) < since]
+            gone += len(rows) - len(keep)
+            if keep:
+                lines = [json.dumps(r, ensure_ascii=False) for r in keep]
+                write_atomic(path, "\n".join(lines) + "\n")
+            else:
+                path.unlink()
+        return gone
 
     def recall(self, question: str, limit: int = 2, now: float | None = None) -> str:
         """Frühere Gespräche zu dieser Frage ("Was habe ich gestern über Lena gesagt?"), sonst "".

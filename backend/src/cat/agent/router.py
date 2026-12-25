@@ -30,6 +30,7 @@ from cat.agent.context import (
 from cat.agent.loop import Agent, to_llm_messages
 from cat.agent.prompt import build_context
 from cat.agent.tools import Escalation, Tool, ToolContext, ToolError
+from cat.assistant.words import flat
 from cat.claude.bridge import ClaudeBridge, ClaudeResult
 from cat.claude.budget import ClaudeBudget
 from cat.claude.supervisor import LocalOutcome, Outcome, Supervisor
@@ -49,6 +50,7 @@ from cat.llm.base import LLMError, Message, ToolSchema
 from cat.stage.tools import show_html
 from cat.state import AppState
 from cat.voice.sentences import opening
+from cat.web.search import is_local
 from cat.ws.protocol import ChatMessage
 
 log = logging.getLogger("cat.agent")
@@ -218,6 +220,11 @@ class RoutedResponder:
         )
         return "\n\n".join(p for p in parts if p)
 
+    def _place(self, question: str) -> str:
+        """Der Wohnort, aber nur für Fragen, die davon abhängen."""
+        name = self._state.web.home.name
+        return f"Der Haushalt wohnt in {name}." if name and is_local(flat(question)) else ""
+
     def _available(self) -> bool:
         return self._claude is not None and self._budget is not None and not self._budget.blocked()
 
@@ -279,6 +286,7 @@ class RoutedResponder:
                 for p in (
                     lead,
                     build_context() if asks_time(question) else "",
+                    self._place(question),
                     self._state.people.context_line(speaker),
                     memory,
                 )
@@ -374,6 +382,8 @@ class RoutedResponder:
         memory = await asyncio.to_thread(
             self._state.memory.context_for, question, who.name if who else None
         )
+        if place := self._place(question):
+            memory = f"{place}\n\n{memory}".strip()
         if who:
             memory = f"{self._state.people.context_line(who)}\n\n{memory}".strip()
         # Das lokale Modell darf die Frage präzisieren; bei Ausfall steht dort nur der Fehlertext.

@@ -61,6 +61,7 @@ _NOT_A_NAME = frozenset(
     fur von mit""".split()
 )
 
+_WITH_SOUND = re.compile(r"\bmit (?!dem (?:namen|label|titel)\b|namen\b)[a-z]")
 _ALARM = re.compile(r"\b(?:wecker[ns]?|weckzeit(?:en)?|alarm)\b|^weck(?:e|st)?\b")
 _WAKE_ME = re.compile(r"^weck(?:e|st)?\s+(?:du\s+)?(?:mich|uns)\b|\b(?:mich|uns)\b.*\bwecken$")
 _ALARM_SET = re.compile(
@@ -451,9 +452,13 @@ class TimeTalk:
             return Done(question, "ask", with_time)
         entry = await self.clock.add(kind, label, turn.room, moment.timestamp(), when=when)
         if kind == "alarm":
-            if when.delta is not None:
-                return Done(f"Okay, ich wecke dich um {tp.say_time(moment)}.", "alarm_set")
-            return Done(f"Okay, ich wecke dich {self.clock.when(entry)}.", "alarm_set")
+            at = f"um {tp.say_time(moment)}" if when.delta is not None else self.clock.when(entry)
+            note = (
+                " Mit Musik wecken kann ich nicht, ich klingele."
+                if _WITH_SOUND.search(turn.plain)
+                else ""
+            )
+            return Done(f"Okay, ich wecke dich {at}.{note}", "alarm_set")
         return Done(f"Okay, ich erinnere dich {self.clock.when(entry)}: {label}.", "reminder_set")
 
     def today(self) -> list[str]:

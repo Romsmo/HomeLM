@@ -2,7 +2,7 @@
 
 Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catalogue.yaml`. Bitte nicht von Hand ändern.
 
-89 Funktionen mit 386 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
+104 Funktionen mit 452 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
 
 **Woher:** Amazon veröffentlicht keine vollständige Liste. Die Funktionen sind aus öffentlichen Übersichten der deutschen Alexa-Befehle und aus der Satzsammlung von Home Assistant zusammengetragen, die Sätze selbst formuliert (Quellen: `docs/reflex.md`).
 
@@ -98,6 +98,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Funktion | Beispiele | Stufe | Herkunft |
 |---|---|---|---|
 | Termine abfragen | Was steht heute im Kalender?<br>Welche Termine habe ich morgen?<br>Was ist mein nächster Termin?<br>Habe ich am Freitag Termine? | sofort, braucht Kalender | Alexa |
+| Müllabfuhr (aus dem Kalender) | Welche Tonne ist nächste Woche dran?<br>Wann kommt die Müllabfuhr? | sofort | Alexa |
 | Termine eintragen, verschieben, löschen | Trag morgen um 15 Uhr Friseur in den Kalender ein<br>Verschieb den Termin Friseur auf Montag<br>Lösch den Termin Friseur | sofort, braucht Kalender | Alexa |
 | Tagesüberblick | Was steht heute an?<br>Gib mir meinen Tagesüberblick | sofort | Alexa |
 
@@ -153,7 +154,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 |---|---|---|---|
 | Rechnen | Was ist 12 mal 7?<br>Wie viel ist 100 geteilt durch 8?<br>Was ist die Wurzel aus 144?<br>15 Prozent von 80<br>3 plus 4<br>Was ist 2 hoch 10?<br>Ist 17 eine Primzahl?<br>Was ist die Hälfte von 90? | sofort | Alexa |
 | Einheiten | Wie viel sind 5 Meilen in Kilometer?<br>100 Fahrenheit in Celsius<br>Wie viele Gramm hat ein Pfund?<br>Wie viele Sekunden hat ein Tag? | sofort | Alexa |
-| Währungen und Aktien | Wie viel sind 10 Dollar in Euro?<br>Wie steht der DAX? | Modell oder Claude | Alexa |
+| Währungen | Wie viel sind 10 Dollar in Euro? | Modell oder Claude | Alexa |
 
 ## Zufall und Spiele
 
@@ -164,6 +165,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Schere, Stein, Papier | Schere, Stein, Papier<br>Lass uns Schere, Stein, Papier spielen | sofort | Alexa |
 | Zahlenraten | Lass uns Zahlenraten spielen | sofort | Alexa |
 | Buchstabieren | Buchstabiere Rhythmus<br>Wie schreibt man Portemonnaie? | sofort | Alexa |
+| Quiz und Stadt, Land, Fluss | Spiel ein Quiz<br>Wer wird Millionär<br>Starte Gehirnjogging<br>Lass uns Stadt, Land, Fluss spielen | sofort | Alexa |
 
 ## Unterhaltung
 
@@ -176,11 +178,14 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Singen, Gedicht, Beatbox | Sing ein Lied<br>Sing Happy Birthday<br>Sag ein Gedicht auf | sofort | Alexa |
 | Fragen an Cat selbst | Wie heißt du?<br>Wer bist du?<br>Wie alt bist du?<br>Bist du ein Mensch?<br>Wer hat dich gebaut?<br>Wie geht es dir?<br>Was machst du gerade?<br>Hörst du mir die ganze Zeit zu?<br>Wo gehen meine Daten hin?<br>Bist du besser als Alexa?<br>Ich liebe dich<br>Du bist doof<br>Magst du mich?<br>Hast du Gefühle? | sofort | Alexa, Home Assistant |
 | Grüße, Danke, Entschuldigung | Hallo<br>Guten Morgen<br>Gute Nacht<br>Danke<br>Tschüss<br>Entschuldigung<br>Ich bin wieder da<br>Frohe Weihnachten | sofort | Alexa, Home Assistant |
+| Geschichten, Lieder, Geräusche | Erzähl mir eine Gutenachtgeschichte<br>Sing ein Weihnachtslied<br>Kannst du rappen?<br>Kannst du beatboxen?<br>Trompetenfanfare<br>Applaus | sofort | Alexa |
+| Sprüche aus Filmen und Liedern | Beam mich hoch<br>Sprich wie Yoda<br>Möge die Macht mit dir sein<br>High Five<br>What is love<br>Romeo, oh Romeo<br>Selbstzerstörung aktivieren<br>Wie macht der Fuchs? | sofort | Alexa |
 
 ## Bedienung
 
 | Funktion | Beispiele | Stufe | Herkunft |
 |---|---|---|---|
+| Nachfragen, was Cat gehört hat, und Verlauf löschen | Was hast du gehört?<br>Lösche, was ich gerade gesagt habe<br>Lösche alles, was ich heute gesagt habe | sofort | Alexa |
 | Was kannst du? | Was kannst du?<br>Was kannst du alles?<br>Hilfe<br>Was kannst du mit Timern machen?<br>Welche Befehle kennst du? | sofort | Alexa |
 | Wiederholen | Wiederhole das<br>Wie bitte?<br>Was hast du gesagt?<br>Nochmal bitte<br>*nach „Wie spät ist es?“* | sofort | Alexa |
 | Abbrechen | Abbrechen<br>Vergiss es<br>Stopp<br>Schon gut<br>Sei still | sofort | Alexa, Home Assistant |
@@ -191,8 +196,22 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Funktion | Beispiele | Stufe | Herkunft |
 |---|---|---|---|
 | Nachrichten | Was gibt es Neues?<br>Was sind die Nachrichten?<br>Schlagzeilen<br>Lies mir die Nachrichten vor | sofort | Alexa |
-| Wissensfragen, Definitionen, Übersetzen, Rezepte | Wer war Albert Einstein?<br>Wie hoch ist der Mount Everest?<br>Was heißt Guten Morgen auf Spanisch?<br>Was bedeutet Empathie?<br>Wie macht man Pfannkuchen?<br>Erzähl mir eine Geschichte | Modell oder Claude | Alexa |
-| Sport, Verkehr, Kino, Orte in der Nähe | Wie hat Schalke gespielt?<br>Wie ist der Verkehr zur Arbeit? | Modell oder Claude. Dafür hat Cat keine Live-Daten, höchstens Claude hilft weiter. | Alexa |
+| Personen und Begriffe nachschlagen | Wer war Albert Einstein?<br>Was weißt du über Albert Einstein?<br>Was bedeutet Empathie?<br>Was ist die Definition von paradox? | sofort, braucht Internet (Wikipedia) | Alexa |
+| Alter, Höhe, Länge, Einwohner, Hauptstädte | Wie alt ist Angela Merkel?<br>Wie hoch ist der Eiffelturm?<br>Wie hoch ist der Mount Everest?<br>Wie viele Einwohner hat Deutschland?<br>Was ist die Hauptstadt von Kolumbien? | sofort, braucht Internet (Wikidata) | Alexa |
+| Formeln und Zahlensysteme | Wie lautet die erste binomische Formel?<br>Wie lautet der Satz des Pythagoras?<br>Warum ist der Himmel blau?<br>Was ist 42 in binär?<br>Was ist 255 in hexadezimal? | sofort | Alexa |
+| Freie Fragen, Übersetzen, Rezepte | Was heißt Guten Morgen auf Spanisch?<br>Wie macht man Pfannkuchen?<br>Wer hat die Glühbirne erfunden? | Modell oder Claude | Alexa |
+
+## Internet und Standort
+
+| Funktion | Beispiele | Stufe | Herkunft |
+|---|---|---|---|
+| Wissen, wo das Haus steht | Wo bin ich?<br>Wo wohne ich?<br>Was ist mein Standort?<br>In welcher Stadt sind wir? | sofort | Alexa |
+| Den Wohnort ansagen | Ich wohne in Hamburg<br>Mein Standort ist Leipzig | sofort, braucht Internet (Open-Meteo) | Cat |
+| Entfernungen und Fahrzeit (geschätzt) | Wie weit ist es nach Berlin?<br>Wie weit ist Paris entfernt?<br>Wie weit ist es von Hamburg nach München?<br>Wie lange fahre ich nach Leipzig? | sofort, braucht Internet (Open-Meteo) | Alexa |
+| Im Internet suchen und zusammenfassen | Google mal, wann es schneit<br>Such im Internet nach neuen Elektroautos<br>Schau im Internet nach dem höchsten Turm Europas<br>Google Apfelkuchen | sofort, braucht Internet und Claude. Dauert länger, weil Claude sucht und liest. Zählt im Tageslimit. | Alexa |
+| Verkehr, Börse, Kino, Fernsehen, Öffnungszeiten, Orte in der Nähe | Wie ist der Verkehr zur Arbeit?<br>Wo gibt es heute Stau?<br>Wie steht der DAX?<br>Welche Filme laufen im Kino?<br>Was kommt heute im Fernsehen?<br>Wann hat der Baumarkt geöffnet?<br>Welches Restaurant ist in der Nähe?<br>Wann fährt der nächste Bus? | sofort, braucht Internet und Claude. Läuft über die Websuche. | Alexa |
+| Bundesliga | Wie hat Bayern gespielt?<br>Wann spielt Werder Bremen als nächstes?<br>Auf welchem Platz steht Borussia Dortmund?<br>Wie ist die Tabelle in der Bundesliga? | sofort, braucht Internet (OpenLigaDB) | Alexa |
+| Pollenflug | Wie ist der Pollenflug heute?<br>Fliegen gerade Pollen? | sofort, braucht Internet (Open-Meteo), nur in der Saison | Alexa |
 
 ## Geht mit Cat nicht
 
@@ -200,4 +219,5 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 |---|---|---|---|
 | Anrufe und Nachrichten verschicken | Ruf Mama an<br>Schick Papa eine Nachricht<br>Wähle 0170 123456 | geht nicht, Cat sagt es sofort | Alexa |
 | Bestellen und Pakete verfolgen | Bestell Waschmittel<br>Wo ist mein Paket?<br>Bestell mir eine Pizza | geht nicht, Cat sagt es sofort | Alexa |
-| Video, Hörbuch, Podcast, Bluetooth | Spiel den Podcast Fest und Flauschig<br>Lies mein Hörbuch weiter<br>Verbinde mein Handy über Bluetooth | geht nicht, Cat sagt es sofort | Alexa |
+| Video, Hörbuch, Podcast, Bluetooth, Apps | Spiel den Podcast Fest und Flauschig<br>Lies mein Hörbuch weiter<br>Verbinde mein Handy über Bluetooth<br>Öffne Netflix<br>Mach die nächste Folge an<br>Spule 30 Sekunden zurück | geht nicht, Cat sagt es sofort | Alexa |
+| Gegensprechen, Handy finden, Flüstern, Sprechtempo | Drop In im Wohnzimmer bitte<br>Finde mein Handy<br>Aktiviere den Flüstermodus<br>Sprich schneller | geht nicht, Cat sagt es sofort | Alexa |

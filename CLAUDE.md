@@ -54,7 +54,7 @@ Diese Dinge gehören dem Nutzer und anderen Projekten. Du berührst sie nicht, a
 - Firewall, nftables (`ohtunnel` und alle anderen Tabellen), `wlan0`, Netzwerkkonfiguration, SSH-Konfiguration, sudoers, Benutzer und Gruppen.
 - Löschbefehle auf dem Server: `rm -rf`, `docker system prune`, `docker volume rm/prune`, `docker compose down -v`, `docker rm` fremder Container, `git push --force`, `git reset --hard` auf nicht eigenem Stand.
 - Neustart des Servers, Neustart fremder Container, Paketupdates des Systems (`apt upgrade`).
-- Alles, was Daten aus dem Haus an neue Ziele sendet (neue Cloud-Dienste, Telemetrie). Ausnahme mit ausdrücklicher Freigabe des Nutzers: Fragen an Claude über das Abo (Chatverlauf der Frage und Gedächtnis-Notizen, lesend), begrenzt durch Tageslimit und Audit-Log, siehe `docs/claude.md`.
+- Alles, was Daten aus dem Haus an neue Ziele sendet (neue Cloud-Dienste, Telemetrie). Ausnahme mit ausdrücklicher Freigabe des Nutzers: Fragen an Claude über das Abo (Chatverlauf der Frage und Gedächtnis-Notizen, lesend), begrenzt durch Tageslimit und Audit-Log, siehe `docs/claude.md`, und die in `docs/web.md` genannten Dienste.
 
 **Erlaubt ohne Rückfrage:**
 
@@ -98,7 +98,7 @@ Auf dem Server laufen Postgres/PostGIS mit Millionen Datensätzen, Nextcloud, Ma
 ## 7. Struktur
 
 ```
-backend/src/cat/{main.py, config.py, ws/, llm/, agent/, intents/, reflex/, quick/, plugins/, voice/, memory/, stage/}
+backend/src/cat/{main.py, config.py, ws/, llm/, agent/, intents/, reflex/, quick/, web/, plugins/, voice/, memory/, stage/}
 backend/tests/
 frontend/
 satellite/
@@ -121,6 +121,7 @@ docs/            # cat-plan.md, phase-prompts.md, PROGRESS.md, server-inventory.
 - **Keine Secrets im Code oder Repo.** Nur `.env` (gitignored) plus `.env.example` ohne echte Werte. Secrets nie loggen.
 - **Gerätesteuerung** nur über Allowlist. Risikostufen `low`, `medium`, `high`. Bei `high` (Türen, Schlösser, Garage) ist eine ausdrückliche Bestätigung Pflicht (UI oder Sprache), **im Backend erzwungen**, nicht nur im Prompt.
 - **Alltagsfunktionen** (`docs/assistant.md`, Paket `assistant/`): Timer, Wecker, Listen, Durchsagen, Uhrzeit und Ähnliches laufen fest vor dem Modell, weil Zeiten exakt sein müssen. Im Zweifel gibt `intercept` None zurück. Aus einem Gespräch heraus nie auf eine Durchsage warten (die Sprachausgabe ist belegt), immer `state.announce(text, raum)`.
+- **Internet** (`docs/web.md`, Paket `web/`, Auftrag vom 2026-12-25): Standort, Lexikon, Websuche, Bundesliga, Pollen, nur mit `CAT_WEB=true`. Kommt in Stufe 1 zuletzt. Websuche nie zusammen mit Gedächtnis, Chatverlauf oder Werkzeugen (präparierte Webseiten). Der Wohnort geht nur mit, wenn die Frage davon abhängt, und steht nie im Repo.
 - **Musik** (`docs/music.md`): Der Musik-Player in `music-player/` ist eine eigene Anwendung und muss ohne Cat laufen. Cat steuert ihn nur über dessen Schnittstelle und hält keine eigenen Einstellungen dazu. Apple-ID, Passwort und Code gibt nur der Nutzer selbst auf der Seite des Players ein, Eingaben dort nie loggen.
 - **Skills** (`docs/skills.md`): Abläufe nur aus festen Schritten, gespeichert erst nach dem Ja des Nutzers auf den vorgelesenen Ablauf. Auslöser dürfen nie Geräte mit `high` schalten.
 - **Python-Skripte** (`docs/scripts.md`) laufen nur in der Sandbox und haben keine Rechte: Übergabewerte hinein, Ergebnis heraus. Vorschläge von Claude speichert erst der Nutzer.

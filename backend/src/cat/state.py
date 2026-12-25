@@ -43,6 +43,7 @@ from cat.skills.service import SkillService
 from cat.skills.store import SkillStore
 from cat.stage.store import StageStore
 from cat.voice.pipeline import VoiceEngine
+from cat.web.service import WebService
 from cat.ws.hub import Hub
 from cat.ws.protocol import ChatMessage, ProviderState, ServerEvent, WidgetUpdate
 
@@ -149,6 +150,7 @@ class AppState:
         self.esphome: EsphomeHub | None = None  # von main.create_app gesetzt
         self.music = MusicService(self)
         self.assistant = AssistantService(self)
+        self.web = WebService(self)  # Auskünfte aus dem Internet (docs/web.md)
         self.skills.use_assistant(self.assistant.command, self.assistant.check)
         self.people = PeopleService(
             PeopleStore(settings.people_file),

@@ -17,7 +17,7 @@ from cat.quick.patterns import Pattern, compile_pattern, match
 from cat.quick.replies import Picker
 
 _FILE = Path(__file__).with_name("chatter.yaml")
-MAX_WORDS = 14
+MAX_WORDS = 18
 
 
 @dataclass(frozen=True)

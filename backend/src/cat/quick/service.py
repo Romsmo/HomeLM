@@ -69,6 +69,11 @@ AREAS = (
         ("Wie spät ist es?", "Was ist 12 mal 7?", "Wirf eine Münze"),
     ),
     Area("wetter", "Wetter", ("Wie wird das Wetter morgen?",)),
+    Area(
+        "internet",
+        "Ort, Lexikon, Bundesliga und Websuche",
+        ("Wo wohne ich?", "Wer war Albert Einstein?", "Google mal, wann es schneit"),
+    ),
     Area("smalltalk", "Danke, Hallo und Ähnliches", ("Danke", "Guten Morgen")),
     Area(
         "unterhaltung",
