@@ -4,6 +4,7 @@ Dieselbe Schreibweise wie bei den eigenen Quick-Responses. Antworten wechseln si
 zweimal derselbe Witz kommt.
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -50,6 +51,7 @@ class Chatter:
         self._last: dict[str, str] = {}  # Kanal -> Thema, für "noch einen"
 
     def find(self, text: str) -> Topic | None:
+        text = re.sub(r"\b(geht|gibt|hab|ist)['’]s\b", r"\1s", text)  # so steht es in der Liste
         words = tokenize(text)
         if not words or len(words) > MAX_WORDS:
             return None

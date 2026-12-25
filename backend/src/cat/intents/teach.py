@@ -86,7 +86,7 @@ _FILLER_CATEGORY = (
 )
 _REMEMBER_LEAD = re.compile(
     r"^(?:bitte\s+)?(?:merk(?:e)?(?:\s+dir)?|notier(?:e)?(?:\s+dir)?|schreib(?:e)?\s+(?:dir\s+)?auf|"
-    r"speicher(?:e)?(?:\s+dir)?)\s*[,:]?\s*(?:bitte\s+)?(?:dass\s+|folgendes[:,]?\s*)?(?P<fact>.+)$",
+    r"speicher(?:e)?(?:\s+dir)?)\s*[,:]?\s*(?:(?:bitte|mal|doch)\s*,?\s*)*(?:dass\s+|folgendes[:,]?\s*)?(?P<fact>.+)$",
     re.IGNORECASE,
 )
 _REMEMBER_TAIL = re.compile(

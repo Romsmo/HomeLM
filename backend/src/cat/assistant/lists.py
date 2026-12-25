@@ -58,14 +58,16 @@ _CLEAR = (
     re.compile(rf"^{_THE}{_NAME}\s+(?:leeren|loschen|leer machen)$"),
     re.compile(rf"^(?:losche?|losch|entferne?|streiche?)\s+(?:alles|alle eintrage)\s+{_FROM}$"),
 )
-_HAS = re.compile(rf"^(?:ist|sind|steht|stehen|habe ich)\s+(?P<items>.+?)\s+{_FROM}(?:\s+drauf)?$")
+_HAS = re.compile(
+    rf"^(?:ist|sind|steht|stehen|habe ich|haben wir)\s+(?P<items>.+?)\s+{_FROM}(?:\s+drauf)?$"
+)
 _WHICH = re.compile(r"^(?:welche|was fur)\s+listen\s+(?:habe ich|haben wir|gibt es|kennst du).*$")
 _SPLIT = re.compile(r"\s*(?:,\s*und\s+|,|\bund\b|;)\s*", re.IGNORECASE)
 _ARTICLE = re.compile(
     r"^(?:bitte|noch|mal|auch|die|das|den|der|dem|ein|eine|einen|etwas|ein paar)\s+", re.IGNORECASE
 )
 _NOT_A_COMMAND = re.compile(
-    r"^(?:was|wer|wie|warum|wieso|wo|wann|welche[rs]?|ist|sind|kommt|gibt)\b"
+    r"^(?:was|wer|wie|warum|wieso|wo|wann|welche[rs]?|ist|sind|kommt|gibt|habe?n?|hast)\b"
 )
 
 

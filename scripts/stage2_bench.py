@@ -55,28 +55,40 @@ CASES: tuple[tuple[str, str], ...] = (
     ("Wer hat Goethes Faust geschrieben?", TEXT),
     ("Was schenke ich meiner Oma zu Weihnachten?", TEXT),
     ("Können Hunde Schokolade essen?", TEXT),
-    ("Wer ist gerade Bundeskanzler?", TEXT),
+    ("Wer ist gerade Bundeskanzler?", r"ask_claude.*|TEXT"),
     ("Wie geht es dir denn so?", TEXT),
     ("Findest du Katzen oder Hunde besser?", TEXT),
     ("Was machst du, wenn hier keiner zu Hause ist?", TEXT),
+    ("Schalt mal bitte die Lampe in der Garage ein", r"S\|.*Garage.*\|on"),
+    ("Mach das Rollo in der Küche hoch, es ist so dunkel", r"S\|.*Küche.*\|(up|0)"),
+    ("Sind alle Rollos unten?", r"L\|.*Rollo.*"),
+    ("Läuft die Waschmaschine noch?", r"[GL]\|.*Wasch.*"),
+    ("Weißt du noch, welchen Tee Mama mag?", r"memory_search.*|TEXT"),
+    ("Wie viele Beine hat eine Spinne?", TEXT),
+    ("Erzähl mir etwas über Pinguine.", TEXT),
+    ("Unsere Katze ist gestorben.", TEXT),
     ("Das Rollo hat gestern komisch gequietscht.", TEXT),
 )
 
 
 async def main(url: str, *models: str) -> None:
+    names = [m for m in models if m.isupper()] or ["LOCAL_PROMPT_COMPACT", "LOCAL_PROMPT_ROUTED"]
+    models = tuple(m for m in models if not m.isupper())
     for model in models:
-        for name in ("LOCAL_PROMPT_COMPACT", "LOCAL_PROMPT_ROUTED"):
+        for name in names:
             settings = Settings(  # type: ignore[call-arg]
                 data_dir=Path(tempfile.mkdtemp()), local_model=model, claude_url="http://none"
             )
             state = AppState(settings)
             _, tools = build_responder(state).prefix()  # type: ignore[union-attr]
-            system = getattr(prompt, name) + prompt.LOCAL_CLAUDE_PROMPT
+            extra = "ROUTED_CLAUDE_PROMPT" if "ROUTED" in name else "LOCAL_CLAUDE_PROMPT"
+            system = getattr(prompt, name) + getattr(prompt, extra)
             provider = OllamaProvider(model, url, num_ctx=4096, num_thread=5, keep_alive="30m")
             lead = f"[{SPOKEN_HINT}\n\n{room_hint('Wohnzimmer')}"
             started = time.perf_counter()
             await provider.warm(system, tools, [{"role": "user", "content": lead}])
             print(f"\n=== {model}, {name}: Anfang gelesen {time.perf_counter() - started:.1f} s")
+            print(f"Anweisungen: {len(system)} Zeichen")
             right, firsts, totals = 0, [], []
             for question, expected in CASES:
                 started = time.perf_counter()

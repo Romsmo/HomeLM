@@ -369,6 +369,12 @@ def _typed_calls(text: str, registry: ToolRegistry) -> list[ToolCall]:
     match = _CALL_TEXT.match(text)
     if match is None or registry.get(match.group(1)) is None:
         return []
+    if match.group(2).lstrip().startswith("{"):  # memory_write({"title": ...})
+        try:
+            data = json.loads(match.group(2))
+        except json.JSONDecodeError:
+            return []
+        return [ToolCall("text-call", match.group(1), data)] if isinstance(data, dict) else []
     try:
         call = ast.parse(f"f({match.group(2)})", mode="eval").body
         assert isinstance(call, ast.Call) and not call.args

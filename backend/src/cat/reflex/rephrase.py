@@ -41,14 +41,24 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (rf"^(?:vergiss nicht|denk dran|denke dran|denk daran),? mich (?P<x>{_TIME}\b.+)$", r"Erinnere mich \g<x>"),
         (rf"^(?:ich (?:muss|soll|darf)) (?P<t>{_TIME} .+?) nicht vergessen,? (?P<x>.+)$", r"Erinnere mich \g<t> daran, \g<x>"),
         # Listen
-        (r"^(?!was|wie|wer|wo|wann|warum|welche|ist|sind|steht|hast)(?:(?:setz\w*|schreib\w*|pack\w*|tu\w*|fug\w*|nimm|mach\w*) )?(?P<x>.+?) (?:(?:auf|zu|in) (?:(?:die|der|meine|meiner|unsere|unserer) )?|zur |zum |meine[mr] |unsere[mr] )"
+        (r"^(?!was|wie|wer|wo|wann|warum|welche|ist|sind|steht|hast|habe|haben)(?:(?:setz\w*|schreib\w*|pack\w*|tu\w*|fug\w*|nimm|mach\w*) )?(?P<x>.+?) (?:(?:auf|zu|in) (?:(?:die|der|meine|meiner|unsere|unserer) )?|zur |zum |meine[mr] |unsere[mr] )"
          r"(?:einkaufs ?liste|liste|einkauf)(?: (?:hinzu|drauf|dazu|setzen|schreiben|hinzufugen|erganzen))?$", r"Setz \g<x> auf die Einkaufsliste"),
-        (r"^(?!was|wie|wer|wo|wann|warum|welche|ist|sind|steht|hast)(?:(?:losch\w*|streich\w*|nehme?|nimm|entfern\w*) )?(?P<x>.+?) (?:von|vom|aus) (?:(?:der|dem|meine[mr]|unsere[mr]) )?(?:einkaufs ?liste|liste|einkauf)"
+        (r"^(?!was|wie|wer|wo|wann|warum|welche|ist|sind|steht|hast|habe|haben)(?:(?:losch\w*|streich\w*|nehme?|nimm|entfern\w*) )?(?P<x>.+?) (?:von|vom|aus) (?:(?:der|dem|meine[mr]|unsere[mr]) )?(?:einkaufs ?liste|liste|einkauf)"
          r"(?: (?:raus|runter|weg|herunter|streichen|loschen|nehmen|entfernen|raus ?nehmen|runter ?nehmen))?$", r"Streich \g<x> von der Einkaufsliste"),
         (r"^(?:notier\w*|vermerk\w*) (?P<x>.+?) (?:zum einkaufen|fur den einkauf)$", r"Setz \g<x> auf die Einkaufsliste"),
         (r"^was (?:steht|ist) (?:auf (?:der|meiner|unserer) liste|noch einzukaufen)$", "Was steht auf der Einkaufsliste"),
         (r"^was (?:brauchen wir|muss ich kaufen|mussen wir kaufen|fehlt noch)(?: noch)?(?: vom einkaufen)?$", "Was steht auf der Einkaufsliste"),
         (r"^was (?:muss|soll) ich (?:heute )?(?:noch )?(?:erledigen|machen|tun)$", "Was steht auf der Aufgabenliste"),
+        # Umständliche Wünsche und Kontrollfragen für Geräte
+        (r"^es ware (?:super|schon|nett|toll|gut|klasse|prima),? wenn (?P<x>.+?) (?:ware|waren|ist|sind)$|"
+         r"^ware (?:super|schon|nett|toll|gut|klasse|prima),? wenn (?P<y>.+?) (?:ware|waren|ist|sind)$", r"\g<x>\g<y>"),
+        (r"^(?:ich|wir) (?:mochten?|wollen|will|hatten? gern\w*),? dass (?P<x>.+?) (?:geht|gehen|fahrt|fahren|ist|sind|wird)$", r"\g<x>"),
+        (r"^(?P<x>.+?) (?:konnte|musste|sollte|kann|muss) (?:mal |bitte |hier )*(?:jemand|einer|wer) (?P<v>ausmachen|anmachen|ausschalten|einschalten|zumachen|aufmachen|runterlassen|hochfahren)$",
+         r"\g<x> \g<v>"),
+        (r"^(?:hab|habe|haben) (?:ich|wir) (?P<x>.*\b(?:licht|lampen?|leuchten?)\b.*?) (?:vergessen|brennen lassen)$", r"Ist \g<x> an"),
+        (r"^(?:gucke?n?|schaue?n?|nachsehen|sieh|prufe?n?)(?: mal| bitte| nach)*,? ob (?P<x>.+?) (?P<v>ist|sind)$", r"\g<v> \g<x>"),
+        (rf"^(?:mich|uns) (?:bitte |mal )?(?P<x>{_TIME} .+?) (?P<y>(?:an|daran) .+?) erinnern$", r"Erinnere mich \g<x> \g<y>"),
+        (r"^(?:haben wir|ist|steht) (?:noch |schon )?(?P<x>[\w-]+) (?:noch |schon )?auf (?:der|meiner|unserer) (?:einkaufs ?)?liste$", r"Steht \g<x> auf der Einkaufsliste"),
         # Klang und Wiedergabe
         (r"^(?:klang|ton|equalizer) (?:zurucksetzen|normal|auf normal)$", "Bass normal"),
         (r"^(?:spul\w*|spring\w*) (?:vor|weiter)$|^(?:das )?nachste$|^uberspring\w*$", "Nächstes Lied"),
@@ -57,6 +67,10 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^(?:mach\w*|schalt\w*|stell\w*|stopp\w*) (?:die |das )?(?:musik |radio |wiedergabe )?(?P<x>in .+?) (?:(?:die |das )?(?:musik|radio|wiedergabe) )?(?:aus|ab)$",
          r"Sleeptimer \g<x>"),
         # Wetter
+        (r"^was wird (?:das |es )?(?:denn )?(?P<x>heute |morgen |ubermorgen )?fur (?:ein )?wetter$", r"Wie wird das Wetter \g<x>"),
+        (r"^(?:lohnt es sich|kann ich|konnen wir|kann man|soll ich)(?: denn)? (?P<x>heute|morgen|ubermorgen)?,? ?(?:die |unsere |meine )?wasche"
+         r"(?: (?:drausen|raus|im garten|auf der terrasse))? ?(?:raus ?zu ?hangen|raus ?hangen|auf ?hangen|auf ?zu ?hangen|trocknen|zu trocknen)$",
+         r"Wie wird das Wetter \g<x>"),
         (r"^wie (?P<w>warm|kalt) ist es(?: (?:drausen|ausen|gerade|heute|jetzt|im freien))*$", "Wie ist das Wetter"),
         (r"^(?:wie viel|wieviel) (?:grad|°) (?:hat es|sind es|haben wir|ist es)(?: (?:gerade|heute|jetzt|drausen|ausen))*$", "Wie ist das Wetter"),
         (r"^wie wird es (?P<x>heute|morgen|ubermorgen|am \w+)$", r"Wie wird das Wetter \g<x>"),
@@ -78,6 +92,30 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 )  # fmt: skip
 
 
+# "Mach das Licht an, man sieht ja nichts": Die Begründung ändert nichts am Befehl. Bleibt ein Wort
+# übrig, das ihn einschränkt oder etwas Neues will, bleibt der Satz ganz.
+_REASON = re.compile(
+    r",\s*(?P<why>(?:man|wir|ich|mir|uns|sonst|weil|denn|(?:hier|da|es) (?:ist|sieht|wird|war)|"
+    # nicht "Mach das Licht aus, das im Flur": Das sagt erst, welches gemeint ist
+    r"(?:das|es) (?:blendet|nervt|stört|reicht|ist (?:so|zu|mir|viel))|die sonne)\b[^,]{0,60})$",
+    re.IGNORECASE,
+)
+_LIMITS = re.compile(
+    r"\b(?:nicht|nur|aber|auser|ausser|erst|wenn|falls|sobald|bis|um|uhr|minuten?|stunden?|spater|dann|"
+    r"doch|lieber|stattdessen|auch|und|oder|will|mochte|brauche|soll)\b"
+)
+
+
+_URGE = re.compile(r"\b(?:doch )?endlich (?:mal )?", re.IGNORECASE)  # "Mach doch endlich mal ..."
+
+
+def without_reason(text: str) -> str | None:
+    found = _REASON.search(text)
+    if found is None or _LIMITS.search(flat(found["why"])):
+        return None
+    return text[: found.start()].strip() or None
+
+
 def rephrase(text: str) -> str | None:
     """Der umgeschriebene Satz, None wenn keine Regel passt. `text` ohne Anrede und Satzzeichen."""
     text = " ".join(text.split())
@@ -90,4 +128,5 @@ def rephrase(text: str) -> str | None:
             }
             out = re.sub(r"\\g<(\w+)>", lambda m, values=named: values[m.group(1)], new)
             return " ".join(out.split())
-    return None
+    short = _URGE.sub("", without_reason(text) or text)
+    return short if short != text else None

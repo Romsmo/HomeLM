@@ -574,3 +574,43 @@ def test_the_first_clause_is_spoken_early() -> None:
     assert pieces[0] == "Der Himmel ist tagsüber blau," and len(pieces) == 2
     fixed = SentenceChunker()  # eine fertige Antwort bleibt am Stück
     assert fixed.feed("Okay, Rollo Roman fährt jetzt runter, das dauert etwas.") == []
+
+
+@pytest.mark.parametrize(
+    ("said", "sent"),
+    [
+        ("Kannst du das Flurlicht ausmachen, das blendet total?", [("flur", "off")]),
+        ("Mach doch endlich mal das Terrassenlicht an, man sieht ja nix", [("terrasse", "on")]),
+        ("Es wäre super, wenn das Rollo Roman halb zu wäre", [("rollo_roman", "50")]),
+        ("Fahr das Rollo Roman runter, die Sonne blendet", [("rollo_roman", "down")]),
+        ("Ich möchte, dass das Rollo Roman runter geht", [("rollo_roman", "down")]),
+        ("Das Flurlicht könnte mal jemand ausmachen", [("flur", "off")]),
+        # Hier hängt noch etwas daran: nicht einfach schalten
+        ("Mach das Flurlicht aus, aber nur kurz", None),
+        ("Mach das Flurlicht aus, wenn ich gehe", None),
+        ("Mach das Flurlicht an, ich komme um acht", None),
+        ("Mach das Licht aus, das im Flur", None),
+        ("Das Flurlicht ist kaputt, das nervt", None),
+    ],
+)
+async def test_long_winded_wishes(env: Env, said: str, sent: list[tuple[str, str]] | None) -> None:
+    await env.say(said)
+    assert env.asked_model == (sent is None)
+    assert env.house.sent == (sent or [])
+
+
+@pytest.mark.parametrize(
+    ("said", "reply"),
+    [
+        ("Merk dir bitte, dass Lena keine Nüsse verträgt.", "gemerkt: Lena keine Nüsse"),
+        ("Kannst du mich in einer Viertelstunde an die Pizza erinnern?", ": Pizza."),
+        ("Lohnt es sich morgen, die Wäsche rauszuhängen?", "Regen"),
+        ("Hab ich in der Küche das Licht vergessen?", "Nein"),
+        ("Haben wir noch Milch auf der Liste?", "Nein, Milch steht nicht drauf"),
+        ("Wie geht's dir heute?", ""),
+    ],
+)
+async def test_everyday_sentences_need_no_model(env: Env, said: str, reply: str) -> None:
+    answer = await env.say(said)
+    assert not env.asked_model
+    assert reply in answer
