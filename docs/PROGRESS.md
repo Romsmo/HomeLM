@@ -1055,3 +1055,5 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Füllsätze mit "denken", "Kopf" und "Gedanke" gesperrt, auch schon gespeicherte und selbst geschriebene. Ein Gerätename im Füllsatz muss ein Hauptwort aus der Frage sein ("bei Weiches nach"). "agy:" vor Antworten des lokalen Modells wird abgeschnitten.
 
 **Gemessen** (Testhaus mit nachgestelltem Kalender): Von 89 Fragen gingen vorher 65 ans Modell, jetzt 12 (Gegenproben und das mehrdeutige "Was kommt noch?"). Von 52 Sätzen zum Eintragen vorher 21, jetzt 4 zu Recht.
+
+**Eingespielt** am 25.12. um 15:43 Uhr (e0431cc), Sicherung und Image `20261225-154128`. Lesend geprüft über den Chat: fünf Kalenderfragen in 0,2 bis 0,5 s ohne Modell. Acht gestrichene Füllsätze sind aus der laufenden Liste verschwunden, darunter "Kurz, ich denke." und "Kurz im Kopf.". Offen: Das Eintragen ist nur im Testhaus geprüft, nicht im echten Kalender, und Antworten mit mehreren Terminen kamen live noch nicht vor.
