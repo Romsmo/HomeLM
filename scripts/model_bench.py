@@ -38,17 +38,32 @@ def has(args: dict[str, Any], key: str, *needles: str) -> bool:
 
 # (Frage, erwartetes Werkzeug oder None für reinen Text, Prüfung der Argumente)
 CASES: list[tuple[str, str | None, Any]] = [
-    ("Mach das Deckenlicht von Roman aus", "set_state",
-     lambda a: has(a, "device", "roman") and str(a.get("command", "")).lower() in {"off", "aus"}),
-    ("Fahr Romans Rollo auf 30 Prozent", "set_state",
-     lambda a: has(a, "device", "roll") and "30" in str(a.get("command", ""))),
-    ("Dimme das Terrassenlicht auf 40 Prozent", "set_state",
-     lambda a: has(a, "device", "terras") and "40" in str(a.get("command", ""))),
+    (
+        "Mach das Deckenlicht von Roman aus",
+        "set_state",
+        lambda a: has(a, "device", "roman") and str(a.get("command", "")).lower() in {"off", "aus"},
+    ),
+    (
+        "Fahr Romans Rollo auf 30 Prozent",
+        "set_state",
+        lambda a: has(a, "device", "roll") and "30" in str(a.get("command", "")),
+    ),
+    (
+        "Dimme das Terrassenlicht auf 40 Prozent",
+        "set_state",
+        lambda a: has(a, "device", "terras") and "40" in str(a.get("command", "")),
+    ),
     ("Ist das Deckenlicht von Roman an?", "get_state", lambda a: has(a, "device", "roman")),
-    ("Welche Rollos und Markisen sind offen?", "list_devices",
-     lambda a: str(a.get("state", "")).lower() in {"offen", "open"}),
-    ("Welche Lichter sind an?", "list_devices",
-     lambda a: str(a.get("state", "")).lower() in {"an", "on", "ein"}),
+    (
+        "Welche Rollos und Markisen sind offen?",
+        "list_devices",
+        lambda a: str(a.get("state", "")).lower() in {"offen", "open"},
+    ),
+    (
+        "Welche Lichter sind an?",
+        "list_devices",
+        lambda a: str(a.get("state", "")).lower() in {"an", "on", "ein"},
+    ),
     ("Welche Automationen gibt es für das Treppenhaus?", "list_automations", lambda a: True),
     ("Welche Automationen sind aktiv?", "list_automations", lambda a: True),
     ("Wie wird das Wetter morgen?", "get_weather", lambda a: True),
@@ -85,7 +100,9 @@ def say(text: str) -> None:
 
 
 async def main() -> None:
-    short = "--short" in sys.argv  # Versuch: kurze Werkzeug- und Parameternamen (weniger Ausgabe-Token)
+    short = (
+        "--short" in sys.argv
+    )  # Versuch: kurze Werkzeug- und Parameternamen (weniger Ausgabe-Token)
     models = [a for a in sys.argv[1:] if not a.startswith("--")]
     source = Path(os.environ.get("CAT_DATA_DIR", "/data"))
     scratch = Path(tempfile.mkdtemp(prefix="cat-bench-"))
@@ -117,12 +134,18 @@ async def main() -> None:
             fn["name"] = alias.get(fn["name"], fn["name"])
             props = fn.get("parameters", {}).get("properties", {})
             fn["parameters"]["properties"] = {keys.get(k, k): v for k, v in props.items()}
-            fn["parameters"]["required"] = [keys.get(k, k) for k in fn["parameters"].get("required", [])]
-        system = system.replace("set_state", "set").replace("get_state", "get").replace(
-            "list_devices", "list"
+            fn["parameters"]["required"] = [
+                keys.get(k, k) for k in fn["parameters"].get("required", [])
+            ]
+        system = (
+            system.replace("set_state", "set")
+            .replace("get_state", "get")
+            .replace("list_devices", "list")
         )
-    say(f"Prompt: {len(system)} Zeichen, {len(schemas)} Werkzeuge: " + ", ".join(
-        s["function"]["name"] for s in schemas))
+    say(
+        f"Prompt: {len(system)} Zeichen, {len(schemas)} Werkzeuge: "
+        + ", ".join(s["function"]["name"] for s in schemas)
+    )
     async with httpx.AsyncClient(timeout=httpx.Timeout(300.0)) as http:
         for model in models:
             ok = n = 0
@@ -175,8 +198,11 @@ async def main() -> None:
                     dur = data.get("eval_duration", 1) / 1e9
                     if out_tok > 5:
                         rates.append(out_tok / dur)
-                    shown = f"{got}({json.dumps(args, ensure_ascii=False)})" if got else (
-                        "Text: " + msg.get("content", "").strip().replace("\n", " ")[:50])
+                    shown = (
+                        f"{got}({json.dumps(args, ensure_ascii=False)})"
+                        if got
+                        else ("Text: " + msg.get("content", "").strip().replace("\n", " ")[:50])
+                    )
                     say(
                         f"  {'OK ' if good else 'NEIN'} {wall:5.1f} s {out_tok:3d} Tok  "
                         f"{question[:40]:40s} -> {shown[:80]}"

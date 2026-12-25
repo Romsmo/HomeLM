@@ -33,7 +33,9 @@ async def main() -> None:
     )
     cookie = u.urlopen(request, timeout=10).headers["Set-Cookie"].split(";")[0]
     async with websockets.connect(
-        base.replace("http", "ws") + "/ws", additional_headers={"Cookie": cookie}, max_size=8_000_000
+        base.replace("http", "ws") + "/ws",
+        additional_headers={"Cookie": cookie},
+        max_size=8_000_000,
     ) as ws:
         for question in sys.argv[1:]:
             started = time.perf_counter()

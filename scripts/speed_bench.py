@@ -110,7 +110,11 @@ async def main() -> None:
             c_s = cold.get("prompt_eval_duration", 1) / 1e9
             warm_s = sum(r.get("prompt_eval_duration", 0) for r in rows) / len(rows) / 1e9
             warm_n = sum(r.get("prompt_eval_count", 0) for r in rows) / len(rows)
-            dec = [r["eval_count"] / (r["eval_duration"] / 1e9) for r in rows if r.get("eval_count", 0) > 5]
+            dec = [
+                r["eval_count"] / (r["eval_duration"] / 1e9)
+                for r in rows
+                if r.get("eval_count", 0) > 5
+            ]
             say(
                 f"{label} Kaltstart {c_tok} Token in {c_s:4.1f} s ({c_tok / c_s:4.0f} Tok/s) | "
                 f"warm {warm_s:3.1f} s ({warm_n:.0f} Token) | Ausgabe {sum(dec) / max(len(dec), 1):4.1f} Tok/s"

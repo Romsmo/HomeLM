@@ -10,7 +10,7 @@ MIN_SENTENCE = 12  # sehr kurze Stücke ("Ja.") werden mit dem nächsten Satz ve
 
 
 # Beim ersten Satz einer entstehenden Antwort genügt ein Teilsatz: Den Rest spricht Cat nach.
-_CLAUSE = re.compile(r"\s*\S.{28,}?[^\d\s],(?=\s)", re.DOTALL)
+_CLAUSE = re.compile(r"\s*\S.{20,}?[^\d\s],(?=\s)", re.DOTALL)
 WHOLE = 40  # ein so langes Stück auf einmal ist eine fertige Antwort, kein Textstrom
 
 

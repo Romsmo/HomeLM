@@ -78,19 +78,31 @@ class Client:
             kind = event["type"]
             if kind in ("voice.ignored", "voice.empty", "voice.timeout"):
                 idle_after = True
-            if kind == "voice.state" and event["state"] == "idle" and any(
-                e["type"] in ("voice.transcript", "voice.ignored", "voice.empty", "voice.woke")
-                for e in self.events[start:]
+            if (
+                kind == "voice.state"
+                and event["state"] == "idle"
+                and any(
+                    e["type"] in ("voice.transcript", "voice.ignored", "voice.empty", "voice.woke")
+                    for e in self.events[start:]
+                )
             ):
                 idle_after = True
         new = self.events[start:]
         transcript = next((e["text"] for e in new if e["type"] == "voice.transcript"), None)
         reply = next((e["text"] for e in new if e["type"] == "voice.reply"), None)
-        flags = [e["type"].split(".")[1] for e in new if e["type"] in ("voice.ignored", "voice.woke", "voice.window")]
+        flags = [
+            e["type"].split(".")[1]
+            for e in new
+            if e["type"] in ("voice.ignored", "voice.woke", "voice.window")
+        ]
         latency = next((e for e in new if e["type"] == "voice.latency"), None)
-        say(f"\n[{label}]\n  verstanden: {transcript}\n  Cat: {reply}\n  Signale: {', '.join(flags) or '-'}")
+        say(
+            f"\n[{label}]\n  verstanden: {transcript}\n  Cat: {reply}\n  Signale: {', '.join(flags) or '-'}"
+        )
         if latency:
-            say(f"  Zeiten: STT {latency['stt_ms']} ms, erstes Wort {latency['first_token_ms']} ms, gesamt {latency['total_ms']} ms")
+            say(
+                f"  Zeiten: STT {latency['stt_ms']} ms, erstes Wort {latency['first_token_ms']} ms, gesamt {latency['total_ms']} ms"
+            )
         return new
 
 
@@ -122,11 +134,15 @@ async def main() -> None:
     info = api(cookie, "/api/voice")
     say(f"Sprachinfo: {json.dumps(info, ensure_ascii=False)}")
     people = api(cookie, "/api/people")
-    say(f"Personen vorher: {[p['name'] for p in people['people']]}, Stimmerkennung: {people['voice_available']}")
+    say(
+        f"Personen vorher: {[p['name'] for p in people['people']]}, Stimmerkennung: {people['voice_available']}"
+    )
 
     # 1. Ohne Aktivierungsphrase: verworfen
     c = Client(await connect(cookie))
-    await c.say(await speak(tts_a, "Wie spät ist es eigentlich"), "A ohne Phrase (soll ignoriert werden)")
+    await c.say(
+        await speak(tts_a, "Wie spät ist es eigentlich"), "A ohne Phrase (soll ignoriert werden)"
+    )
     # 2. Nur die Phrase: kurze Rückmeldung
     await c.say(await speak(tts_a, "Hey Cat"), "A nur die Phrase (soll Ja? sagen)")
     # 3. Mit Phrase und Anfrage (Füllsatz im Log), danach Frage nach dem Namen
@@ -137,7 +153,10 @@ async def main() -> None:
 
     # 4. Neue Sitzung, gleiche Stimme: wiedererkannt und begrüßt
     c = Client(await connect(cookie))
-    await c.say(await speak(tts_a, "Hey Cat, wie viele Tage hat eine Woche?"), "A neue Sitzung (soll begrüßt werden)")
+    await c.say(
+        await speak(tts_a, "Hey Cat, wie viele Tage hat eine Woche?"),
+        "A neue Sitzung (soll begrüßt werden)",
+    )
     await c.ws.close()
 
     # 5. Andere Stimme: unbekannt, Frage nach dem Namen
