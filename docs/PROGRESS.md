@@ -1040,3 +1040,6 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Auftrag:** "Er soll fragen nach dingen die er nicht kennt an die Ki geben und dann entscheiden (wenns anders geht auch ohne ki) dass er dann googelt", der Suchwunsch soll "irgendwo in der Anfrage kommen". Das Tageslimit bleibt bei 25.
 
 **Gebaut:** `web/curious.py` (klare Faktenfragen gleich in die Suche), `web/wish.py` (Suchwunsch überall im Satz, "Dann google das"), Übergabe aus dem Modell an die Suche statt an Claudes Gedächtnis. Regeln: `docs/web.md`.
+
+**Eingespielt** am 25.12. um 15:22 Uhr (03fc979), Sicherung 20261225-152058. Phase 45 lief schon ab 15:18 Uhr (17f552c), Sicherung 20261225-151531: längste Pause mitten im Satz 0,04 bis 0,22 s in sechs Sätzen. Das Rücklesen durch die Spracherkennung fehlt (zu wenig Speicher im Container).
+**Abnahme im Chat:** drei von drei Suchen richtig ausgelöst (Haizähne von selbst, "google das mal" am Satzende, "Dann google das"), zwei Gegenproben ohne Suche. Offen: Bei "weiches Ei" und "Warum ist das Internet so langsam" gab das lokale Modell an Claude ab, das kostet je eine Frage vom Tageslimit. Füllsatz "sehe schnell bei Weiches nach", einmal "agy:" vor einer Antwort des lokalen Modells.
