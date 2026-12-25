@@ -838,6 +838,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Widget und Seite fügt der Nutzer in der Oberfläche ein, dafür braucht es die Rechte eines Administrators.
 - Auf dem Server seit 24.12.2026, 19:58 Uhr (295284c): Player und Cat laufen, das Thing in openHAB ist online. Sicherung `~/homelm-backup-20261224-195659`, Image `homelm-backend:rollback-20261224-195659`. Noch offen: Ton auf dem Yamaha, Suche mit dem echten Apple-Konto, Speicher beim Abspielen.
 - Widget und Seite sind in der Main UI eingerichtet und funktionieren (Nutzer, 25.12.2026).
+- Beim Abspielen auf dem Yamaha gemessen (25.12.2026, 12:38 bis 12:41 Uhr): 367 von 700 MB belegt, dazu 349 MB im Swap, 22 % eines Kerns, keine Aussetzer der Verbindung. Seit dem Start wurde die Grenze zeitweise erreicht (Spitze 701 MB), beendet wurde nichts. Zweimal meldete die Überwachung "Der Musik-Browser antwortet nicht", Ursache offen. Die Grenze bleibt bei 700 MB, weil der Server selbst nur rund 1 GB übrig hat. Häufen sich Aussetzer, zuerst hier ansetzen.
 
 **Rollback:** Cat: `CAT_MUSIC_URL` leeren und neu starten. Player: siehe `music-player/README.md`.
 
