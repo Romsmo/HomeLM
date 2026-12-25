@@ -105,6 +105,6 @@ Ausschalten: Bereiche in der Verwaltung unter Quick-Response, alles mit `CAT_QUI
 Das lokale Modell liest auf dem Server rund 40 neue Token je Sekunde. Was schon gelesen ist, kostet fast nichts, aber nur, solange der Anfang der Anfrage gleich bleibt. Deshalb:
 
 - Alles, was nicht von der Frage abhängt (Anweisungen, Verlauf, Hinweis zum Vorlesen, Raum, die letzten Runden), steht vorn. Uhrzeit, Notizen und die Frage kommen danach.
-- Sechs Sekunden nach einer gesprochenen Antwort und beim Aktivierungswort liest Cat diesen Anfang schon einmal vor (`RoutedResponder.prepare`). Hat sich nichts geändert, geschieht nichts.
+- Vier Sekunden nach einer gesprochenen Antwort und beim Aktivierungswort liest Cat diesen Anfang schon einmal vor (`RoutedResponder.prepare`). Hat sich nichts geändert, geschieht nichts.
 - Nebenaufgaben beginnen mit denselben Anweisungen (`llm/shared.py`).
 - Cat spricht, sobald der erste Satz feststeht.

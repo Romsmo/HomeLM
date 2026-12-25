@@ -85,8 +85,9 @@ async def one(state: AppState, pcm: bytes) -> None:
 
 
 async def main() -> None:
-    logging.getLogger("cat.llm").setLevel(logging.INFO)
-    logging.getLogger("cat.llm").addHandler(logging.StreamHandler(sys.stdout))
+    for name in ("cat.llm", "cat.voice"):
+        logging.getLogger(name).setLevel(logging.INFO)
+        logging.getLogger(name).addHandler(logging.StreamHandler(sys.stdout))
     data = Path(tempfile.mkdtemp())
     os.symlink("/models", data / "models")
     settings = Settings(data_dir=data, voice=True)  # type: ignore[call-arg]
@@ -101,6 +102,10 @@ async def main() -> None:
     for sentence in SENTENCES:
         raw = b"".join([part async for part in tts.synthesize(sentence)])
         spoken.append(resample(raw, tts.sample_rate, SAMPLE_RATE).rstrip(b"\0"))
+    for phrase in ("Hey Cat, mach das Licht aus.", "Hallo Cat.", "Okay Cat, wie spät ist es?"):
+        raw = b"".join([part async for part in tts.synthesize(phrase)])
+        heard = await state.voice.stt.transcribe(resample(raw, tts.sample_rate, SAMPLE_RATE))
+        print(f"Aktivierung: {phrase} => {heard}", flush=True)
     for pcm in spoken:
         await one(state, bytes(SAMPLE_RATE) + pcm)
         await asyncio.sleep(9)  # so lange dauert auch im Alltag mindestens die nächste Frage

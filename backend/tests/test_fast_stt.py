@@ -33,7 +33,12 @@ async def _rate(text: str) -> int:
 
 @pytest.mark.parametrize(
     ("fast", "expected", "checks"),
-    [("Licht aus.", "Licht aus.", 0), ("Lower.", "Lauter.", 1), ("", "Lauter.", 1)],
+    [
+        ("Licht aus.", "Licht aus.", 0),
+        ("Lower.", "Lauter.", 1),
+        ("", "Lauter.", 1),
+        ("Wer bist du?", "Wer bist du?", 0),
+    ],
 )
 async def test_only_doubtful_text_is_checked(fast: str, expected: str, checks: int) -> None:
     careful = Heard("Lauter.")
@@ -49,6 +54,28 @@ async def test_whisper_works_alone_when_the_fast_model_is_missing() -> None:
     await stt.load()
     assert await stt.transcribe(b"", "", _rate) == "Lauter."
     assert fast.calls == 0
+
+
+async def test_whisper_is_only_in_memory_when_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Careful(Heard):
+        loaded = 0
+
+        async def load(self) -> None:
+            self.loaded += 1
+
+        async def unload(self) -> None:
+            self.loaded -= 1
+
+    careful = Careful("Lauter.")
+    stt = CheckedStt(Heard("Lower."), careful)
+    await stt.load()
+    assert careful.loaded == 0
+    assert await stt.transcribe(b"", "", _rate) == "Lauter."
+    await stt.keep_warm()
+    assert careful.loaded == 1  # eben erst gebraucht
+    monkeypatch.setattr("cat.voice.fast_stt.UNLOAD_AFTER_S", -1.0)
+    await stt.keep_warm()
+    assert careful.loaded == 0
 
 
 async def test_missing_files_do_not_kill_the_process(tmp_path: Path) -> None:

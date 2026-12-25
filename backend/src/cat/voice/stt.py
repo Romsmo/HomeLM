@@ -1,6 +1,7 @@
 """Spracherkennung mit faster-whisper (CTranslate2, int8, CPU)."""
 
 import asyncio
+import gc
 import logging
 import os
 import re
@@ -108,6 +109,13 @@ class WhisperStt:
         return await asyncio.get_running_loop().run_in_executor(
             self._pool, self._transcribe, pcm, prompt
         )
+
+    async def unload(self) -> None:
+        def drop() -> None:
+            self._model = None
+            gc.collect()
+
+        await asyncio.get_running_loop().run_in_executor(self._pool, drop)
 
     def close(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)

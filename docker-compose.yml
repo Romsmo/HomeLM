@@ -30,7 +30,7 @@ services:
       CAT_TLS_KEY: /data/certs/server.key
     volumes:
       - ./data:/data
-    # Parakeet und Supertonic zusammen ca. 950 MB, Whisper zur Gegenprobe ca. 400 MB. Ein Fehler in Cat darf Nextcloud nicht
+    # Parakeet und Supertonic zusammen ca. 950 MB, Whisper (nur bei Bedarf) ca. 400 MB. Ein Fehler in Cat darf Nextcloud nicht
     # verdrängen.
     mem_limit: 1920m
     cpus: 3.0

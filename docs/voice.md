@@ -69,9 +69,9 @@ Cat wartet `CAT_VAD_SILENCE_S`, bis ein Satz als beendet gilt. Die Texterkennung
 
 ## Schnell vom letzten Wort zum ersten Ton (Phase 43)
 
-**Satzende.** Die Erkennung beginnt nach 0,35 s Stille. Ist der Text ein vollständiger Befehl ("Licht im Flur aus") und schweigt der Sprecher noch, antwortet Cat sofort und wartet die Pause nicht ab. Bei "Stell einen Timer" oder "Mach das Licht an" wartet Cat weiter, denn oft kommt noch etwas.
+**Satzende.** Die Erkennung beginnt nach 0,25 s Stille. Ist der Text ein vollständiger Befehl ("Licht im Flur aus") und schweigt der Sprecher noch, antwortet Cat sofort und wartet die Pause nicht ab. Bei anderen Sätzen, die die erste Stufe versteht, genügen 0,7 s, bei fertigen Fragen 0,8 s. Bei "Stell einen Timer" oder "Mach das Licht an" wartet Cat weiter, denn oft kommt noch etwas.
 
-**Schnelle Spracherkennung** (`voice/fast_stt.py`). Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0, über das schon vorhandene `sherpa-onnx`) hört zuerst. Kann die erste Stufe mit dem Text nichts anfangen, hört Whisper zur Gegenprobe noch einmal hin. Versteht sie dessen Text, gilt er, sonst bleibt es bei Parakeet.
+**Schnelle Spracherkennung** (`voice/fast_stt.py`). Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0, über das schon vorhandene `sherpa-onnx`) hört zuerst. Kommt nichts oder kein Deutsch heraus, hört Whisper zur Gegenprobe noch einmal hin. Whisper liegt nur dann im Speicher und wird nach 10 Minuten wieder entladen (spart rund 600 MB): Bei jedem unverstandenen Satz nachzuhören hätte in der Messung nur 1 von 114 Sätzen gerettet.
 
 Gemessen am 25.12.2026 auf dem Heimserver, 38 Sätze in je drei künstlichen Stimmen mit Rauschen und Hall, 3 Threads (`scripts/stt_bench2.py`):
 
@@ -88,6 +88,8 @@ Gemessen am 25.12.2026 auf dem Heimserver, 38 Sätze in je drei künstlichen Sti
 - Echte Stimmen am Echo sind schwieriger als die künstlichen. Zurück zu Whisper allein: `CAT_STT_FAST=false`.
 
 **Stimme.** Häufige Antworten nimmt Cat im Leerlauf vorab auf (`voice/prepare.py`, nur feste Sätze und Gerätenamen, `data/models/supertonic/ready`). "Okay." ist ein eigenes Stück und klingt sofort, während der Rest entsteht.
+
+Uhrzeit und Wetter für die nächste Minute spricht Cat ebenfalls schon vor, nur im Arbeitsspeicher.
 
 **Warmhalten.** Der Server ist knapp an Arbeitsspeicher und lagerte die Sprachmodelle aus: Von Cat waren nur 49 MB noch wirklich im Speicher. Cat rechnet deshalb jede Minute einmal kurz mit Erkennung und Stimme.
 

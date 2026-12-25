@@ -26,7 +26,7 @@ log = logging.getLogger("cat.dialog")
 OnDelta = Callable[[str], Awaitable[None]]
 LOCK_WAIT_S = 30.0
 LOCK_GRACE_S = 0.5
-PREPARE_AFTER_S = 6.0  # dann ist auch eine längere Antwort meist gesprochen
+PREPARE_AFTER_S = 4.0  # dann ist auch eine längere Antwort meist gesprochen
 
 
 class EchoResponder:

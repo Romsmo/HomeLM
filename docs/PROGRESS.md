@@ -955,7 +955,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 
 **Entscheidungen**
 - Alles bleibt auf dem Server (Nutzer: "ok dann lassen wir das" zu Echo und PC als Helfer).
-- Zwei Erkenner statt einem: Parakeet ist schneller und genauer, Whisper rettet einzelne Befehle.
+- Parakeet statt Whisper: schneller und genauer. Whisper bleibt als Ersatz, wird aber nur bei Bedarf geladen.
 - Keine neue Abhängigkeit, ein neues Modell (640 MB auf der Platte). Die Prüfsumme ist selbst berechnet, nicht mit einer veröffentlichten verglichen.
 
 **Rollback:** Einzeln `CAT_STT_FAST=false`, `CAT_VOICE_EARLY=false`. Ganz: älteres Image starten, die Daten bleiben verträglich.

@@ -1,11 +1,12 @@
 """Schnelle Spracherkennung mit Gegenprobe (docs/voice.md).
 
-Parakeet TDT 0.6B v3 ist auf dem Server schneller und genauer als Whisper small. Versteht die erste
-Stufe seinen Text nicht, hört Whisper noch einmal hin: Vielleicht war es doch ein Befehl.
+Parakeet TDT 0.6B v3 ist auf dem Server schneller und genauer als Whisper small. Kommt nichts oder
+kein Deutsch heraus, hört Whisper noch einmal hin.
 """
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -40,6 +41,7 @@ Rate = Callable[[str], Awaitable[int]]
 # ("Ja" als "Yeah"). Sein Text wird über die Zeitstempel wieder abgeschnitten.
 LEAD_TEXT = "Ich spreche jetzt Deutsch."
 GAP_S = 0.5
+UNLOAD_AFTER_S = 600.0
 
 
 class Recognizer(Protocol):
@@ -104,49 +106,68 @@ class ParakeetStt:
 
 
 class CheckedStt:
-    """Erst schnell, dann bei Bedarf gründlich."""
+    """Erst schnell. Whisper hört nur nach, wenn nichts oder kein Deutsch herauskam, und liegt nur
+    dann im Speicher: In der Messung rettete er 1 von 114 Sätzen, kostet aber 600 MB."""
 
     def __init__(self, fast: Recognizer, careful: Recognizer) -> None:
         self._fast = fast
         self._careful = careful
         self._ready = False
+        self._careful_used: float | None = None  # None: nicht geladen
+        self._loading = asyncio.Lock()
 
     async def load(self) -> None:
-        await self._careful.load()
         try:
             await self._fast.load()
             self._ready = True
         except Exception:
             log.exception("Schnelle Spracherkennung fehlt, Whisper hört allein zu")
+            await self._check(b"", "", load_only=True)
 
     def set_lead(self, pcm: bytes) -> None:
         if isinstance(self._fast, ParakeetStt):
             self._fast.set_lead(pcm)
 
+    async def _check(self, pcm: bytes, prompt: str, load_only: bool = False) -> str:
+        async with self._loading:
+            if self._careful_used is None:
+                await self._careful.load()
+            self._careful_used = time.monotonic()
+            return "" if load_only else tidy(await self._careful.transcribe(pcm, prompt))
+
     async def transcribe(self, pcm: bytes, prompt: str = "", rate: Rate | None = None) -> str:
         fast = ""
-        rating = NOT_ADDRESSED
         if self._ready:
             try:
                 fast = tidy(await self._fast.transcribe(pcm))
                 rating = await rate(fast) if fast and rate else UNCLEAR
-                if fast and (rating == UNDERSTOOD or rate is None):
+                if fast and (rating == UNDERSTOOD or not foreign(fast)):
                     return fast
             except Exception:
                 log.exception("Schnelle Spracherkennung fehlgeschlagen, Whisper übernimmt")
-                fast = ""
-        careful = tidy(await self._careful.transcribe(pcm, prompt))
-        if not fast or not careful:
-            return careful or fast
-        # Sonst gilt der erste Text: Bei freier Rede ist er der genauere.
-        better = rate is not None and await rate(careful) > rating
-        return careful if better or foreign(fast) else fast
+        try:
+            careful = await self._check(pcm, prompt)
+        except Exception:
+            if not self._ready:
+                raise
+            log.exception("Gegenprobe mit Whisper nicht möglich")
+            return fast
+        if careful and rate is not None:
+            await rate(careful)
+        return careful or fast
 
     async def keep_warm(self) -> None:
         """Einmal kurz rechnen: Der Server lagert sonst aus, was länger niemand braucht, und der
-        erste Befehl nach einer Pause dauert dann Sekunden."""
-        if self._ready:
-            await self._fast.transcribe(bytes(SAMPLE_RATE))
+        erste Befehl nach einer Pause dauert dann Sekunden. Whisper darf dagegen wieder gehen."""
+        if not self._ready:
+            return
+        await self._fast.transcribe(bytes(SAMPLE_RATE))
+        used = self._careful_used
+        if used is not None and time.monotonic() - used > UNLOAD_AFTER_S:
+            async with self._loading:
+                self._careful_used = None
+                if unload := getattr(self._careful, "unload", None):
+                    await unload()
 
     def close(self) -> None:
         self._fast.close()
