@@ -230,3 +230,59 @@ async def test_filler_names_only_real_devices(house: House) -> None:  # noqa: F8
     devices._stems = {*devices._stems, stem}
     assert devices.topic_words("Wie koche ich ein weiches Ei?") is None
     assert devices.topic_words("Ist die Weiche an?") == "Weiche"
+
+
+@pytest.mark.parametrize(
+    ("title", "more"),
+    [
+        ("Essen im Brandl", ()),
+        ("Brandl", ()),
+        ("Abendessen Brand'l", ()),
+        ("Essen", ("LOCATION:Gasthof Brandl\\, Hauptstr. 1",)),
+        ("Essen mit Müllers", ("DESCRIPTION:Tisch im Brandl ist bestellt",)),
+    ],
+)
+async def test_restaurant_is_found(
+    house: House,  # noqa: F811
+    oh: OpenHab,  # noqa: F811
+    title: str,
+    more: tuple[str, ...],
+) -> None:
+    oh.files["e.ics"] = ics(title, ":20270115T180000Z", ":20270115T200000Z", *more)
+    for text in (
+        "Wann ist das Essen im Brandl?",
+        "Wann ist das Essen im Brandel?",
+        "Wann ist das Essen im Brannel?",
+        "Weißt du, wann das Essen im Prandtl ist?",
+        "Wann essen wir im Brandl?",
+        "Wann gehen wir ins Brandl essen?",
+        "Wann sind wir im Brandl?",
+        "Schaue im Familienkalender, wann das Essen im Brandel ist.",
+        "Guck mal bitte im Kalender nach, wann wir im Brandl essen",
+        "Kannst du im Kalender schauen, wann das Essen im Brandl ist?",
+        "Wann ist laut Kalender das Essen im Brandel?",
+        "Schau im Kalender, ob das Essen im Brandel drin steht",
+    ):
+        answer = str(await house.say(text))
+        assert answer.startswith(title) and "15. Januar um 19 Uhr" in answer, (text, answer)
+
+
+async def test_half_a_match_is_offered(house: House, oh: OpenHab) -> None:  # noqa: F811
+    oh.files["e.ics"] = ics("Essen bei Toni", ":20270115T180000Z", ":20270115T200000Z")
+    assert await house.say("Wann ist das Essen im Brandl?") == (
+        "Genau das finde ich nicht im Kalender. Dort steht: Essen bei Toni am Freitag, dem "
+        "15. Januar um 19 Uhr."
+    )
+
+
+def test_different_names_do_not_sound_alike() -> None:
+    for word, title in (("hamburg", "hannover"), ("berlin", "berta"), ("wahlen", "waldlauf")):
+        assert not talk._sounds_like(word, title), word
+
+
+async def test_look_into_the_calendar(house: House, oh: OpenHab) -> None:  # noqa: F811
+    coming = await house.say("Was steht noch an?")
+    assert await house.say("Schau im Kalender, was noch ansteht") == coming
+    assert await house.say("Schau im Kalender, wann das Konzert ist") == (
+        "Dazu steht nichts im Kalender."
+    )

@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from cat.agent.responder import build_responder
-from cat.agent.router import RoutedResponder, only_asks_time
+from cat.agent.router import NOT_LOOKED, RoutedResponder, only_asks_time
 from cat.claude.bridge import ClaudeResult
 from cat.claude.budget import ClaudeBudget
 from cat.claude.text import FOOTER_PREFIX
@@ -425,3 +425,12 @@ async def test_senseless_label_is_cut_off(make) -> None:  # type: ignore[no-unty
     assert await env.ask("Wie entsteht Hagel?") == said
     said = "Zwei Schritte: erst rühren, dann backen."
     assert await make([TextDelta(said)], claude=FakeClaude()).ask("Wie backe ich das?") == said
+
+
+async def test_model_may_not_guess_what_the_calendar_says(make) -> None:  # type: ignore[no-untyped-def]
+    guess = "Hallo Roman! Das Essen im Brandel steht nicht im Kalender."
+    env = make([TextDelta(guess)], claude=FakeClaude())
+    assert await env.ask("Und das Essen, wann war das gleich?") == NOT_LOOKED
+    said = "Der gregorianische Kalender gilt nicht überall."
+    env = make([TextDelta(said)], claude=FakeClaude())
+    assert await env.ask("Welcher Kalender gilt wo?") == said

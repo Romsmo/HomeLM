@@ -17,7 +17,7 @@ Cat kennt also weder Adresse noch Passwort der Nextcloud. Was Cat einträgt, ers
 | "Welche Termine habe ich morgen?", "Welche Termine haben wir nächste Woche?" | vorlesen |
 | "Was steht noch an?", "Was haben wir noch vor?", "Gibt es noch Termine?" | die nächsten zwei Wochen, steht dort nichts, der nächste Termin danach |
 | "Was steht im Januar an?", "… bis Mittwoch?", "… in den nächsten drei Wochen?", "Bin ich am Samstag frei?" | der genannte Zeitraum |
-| "Wann ist der Zahnarzt?", "Wann muss ich zum Zahnarzt?", "Wann findet das Turnier statt?", "Wie lange noch bis zum Turnier?" | sucht den Titel im nächsten Jahr, "Fußballturnier" findet auch "Turnier Fußball" |
+| "Wann ist der Zahnarzt?", "Wann muss ich zum Zahnarzt?", "Wann findet das Turnier statt?", "Wie lange noch bis zum Turnier?" | sucht den Titel im nächsten Jahr, "Fußballturnier" findet auch "Turnier Fußball", "Brandel" auch "Brandl", dazu Ort und Beschreibung |
 | "Wann war die Impfung?" | sucht im letzten Jahr |
 | "Trag am Montag um 15 Uhr Friseur ein", "Neuer Termin: Friseur am Montag um 15 Uhr", "Am Samstag kommt Oma, trag das ein" | eintragen, eine Stunde lang, ohne Uhrzeit ganztägig |
 | "Trag am Samstag von 14 bis 18 Uhr Grillen ein", "… für zwei Stunden", "… vom 3. bis 10. August" | eintragen mit Dauer oder über mehrere Tage |

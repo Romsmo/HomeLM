@@ -70,6 +70,18 @@ _FIRST_SENTENCE = re.compile(r"\s*\S.{18,}?[^\d\s][.!?](?:\s|$)", re.DOTALL)
 # Das kleine Modell setzt selten ein sinnloses "agy:" vor die Antwort. Ein deutscher Satz
 # beginnt nie mit einem kleingeschriebenen Wort und Doppelpunkt.
 _LABEL = re.compile(r"^\s*(?:[a-z]{2,12}|Cat|Assistent|Antwort):\s+")
+# Der Kalender läuft vor dem Modell, es selbst sieht ihn nicht. Behauptet es trotzdem, dort stehe
+# etwas nicht, ist das geraten.
+_GUESSED = re.compile(
+    r"\b(?:nicht|nichts|kein\w*)\b[^.!?]*\b(?:im|in \w+) (?:familien)?kalender\b|"
+    r"\b(?:im|in \w+) (?:familien)?kalender\b[^.!?]*\b(?:nicht|nichts|kein\w*)\b|"
+    r"\b(?:hast|habt|stehen|gibt)\b[^.!?]*\bkeine\w* termine?\b",
+    re.IGNORECASE,
+)
+NOT_LOOKED = (
+    "Das habe ich nicht im Kalender nachgesehen, weil ich die Frage nicht verstanden habe. "
+    "Frag zum Beispiel: Wann ist der Zahnarzt? Oder: Was steht noch an?"
+)
 _TIME_WORDS = frozenset(
     "uhr uhrzeit spaet zeit datum heute morgen gestern uebermorgen wochentag woche monat jahr "
     "wann tag tage stunde stunden minute minuten".split()
@@ -315,12 +327,18 @@ class RoutedResponder:
                 head = _LABEL.sub("", head)
                 if looks_like_refusal(head):
                     break  # Absage: Claude übernimmt, der Text wird nicht gezeigt
+                if _GUESSED.search(head) and not ctx.trace:
+                    yield NOT_LOOKED
+                    return
                 shown = True
                 yield head
             else:
                 if deciding and head.strip():
                     deciding = False
                     head = _LABEL.sub("", head)
+                    if _GUESSED.search(head) and not ctx.trace:
+                        yield NOT_LOOKED
+                        return
                     if not looks_like_refusal(head):
                         shown = True
                         yield head

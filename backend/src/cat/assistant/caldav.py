@@ -40,6 +40,8 @@ class Event:
     all_day: bool
     end: datetime | None = None
     url: str = field(default="", compare=False)  # derselbe Termin in zwei Kalendern zählt einmal
+    place: str = field(default="", compare=False)  # Name des Orts, ohne die Anschrift dahinter
+    note: str = field(default="", compare=False)  # nur zum Suchen, Cat liest sie nicht vor
 
 
 def unfold(raw: str) -> list[str]:
@@ -104,7 +106,10 @@ def parse_events(raw: str, zone: tzinfo, url: str = "") -> list[Event]:
                     fields = None
                     continue
                 title = _text(fields.get("SUMMARY", ("", ""))[1]) or "Termin ohne Titel"
-                events.append(Event(start, title, all_day, end, url))
+                where = fields.get("LOCATION", ("", ""))[1]
+                place = _text(re.split(r"\\[nN,]", where)[0])
+                note = _text(f"{where} {fields.get('DESCRIPTION', ('', ''))[1]}")
+                events.append(Event(start, title, all_day, end, url, place, note))
             fields = None
         elif depth == 0:
             fields.setdefault(name, (params, value))

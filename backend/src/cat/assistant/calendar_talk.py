@@ -5,8 +5,9 @@ ist oder zu einem eingetragenen Termin gehört. Im Zweifel ist das Modell dran.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from difflib import SequenceMatcher
 
 from cat.assistant import timeparse as tp
 from cat.assistant.caldav import Event
@@ -47,6 +48,13 @@ _POLITE = re.compile(
     r"^(?:(?:kannst|konntest|wurdest) du |(?:sage?|verrate?|erzahle?) (?=mir|uns)|weist du |"
     r"ich (?:mochte|will|wurde gerne?) (?:gerne? )?wissen |(?:mir |uns |bitte |mal )*sagen )"
     r"(?:(?:mir|uns|bitte|mal|eigentlich|denn|kurz|sagen|nachschauen|nachsehen|schauen) )*"
+)
+# "Schau im Kalender, wann ... ist", "Guck mal im Kalender nach, ob ..."
+_LOOK = re.compile(
+    r"^(?:(?:kannst|konntest|wurdest) du )?(?:(?:schaue?|sieh|sehe|gucke?|suche?|finde?|prufe?|check|"
+    r"(?:mir|uns|mal|bitte|doch|kurz|noch|eben|nach|im|in|den|dem|unserem|unseren|meinem|meinen|heraus|raus)) )*"
+    r"(?:kalender )(?:(?:nach|bitte|mal|heraus|raus|schauen|nachschauen|gucken|nachsehen|und|sag|sage|mir) )*"
+    r"(?=(?:wann|ob|was|welche|wie|um|an welchem)\b)"
 )
 _THING = r"(?:termine?n?|kalender|ereignis(?:se)?n?|veranstaltung(?:en)?|verabredung(?:en)?)"
 _HAS_THING = re.compile(rf"\b{_THING}\b")
@@ -153,7 +161,7 @@ def _period(plain: str, today: date) -> tuple[date, date, str, tuple[int, int]] 
 def asks_calendar(text: str, now: datetime) -> Asked | None:
     """ "Was steht noch an?", "Welche Termine haben wir nächste Woche?", "Bin ich morgen frei?" """
     plain = _flat(text)
-    plain = _POLITE.sub("", plain)
+    plain = _LOOK.sub("", _POLITE.sub("", plain))
     if not _OPENING.match(plain):
         return None
     thing, free = bool(_HAS_THING.search(plain)), bool(_FREE.match(plain))
@@ -459,11 +467,15 @@ _WHEN = r"(?:wann|an welchem (?:wochen)?tag|(?:um )?wie ?viel uhr|um welche uhrz
 _WHO_HAS = r"(?:habe?|haben|hat|muss|mussen|soll|sollen|geh|gehe|gehen|fahre?n?|treffen?)"
 _WHEN_IS = re.compile(
     rf"^{_WHEN} (?P<v>ist|sind|war|waren|steht|stehen|kommt|kommen|findet|finden|beginnt|beginnen|"
-    rf"startet|fangt|fangen|geht|{_WHO_HAS} (?:ich|wir|[a-z]+)) (?P<x>.+)$"
+    rf"startet|fangt|fangen|geht|{_WHO_HAS} [a-z]+|[a-z]+en wir|[a-z]+ ich) (?P<x>.+)$"
 )
 _WHEN_LAST = re.compile(
     rf"^{_WHEN} (?:ich |wir )?(?P<x>.+?) (?P<v>ist|sind|war|steht|kommt|stattfindet|beginnt|anfangt|"
     r"losgeht|startet|habe|haben|hat|muss|mussen)$"
+)
+_WHEN_WE = re.compile(rf"^{_WHEN} (?:ich|wir) (?P<x>.+)$")  # "wann wir im Brandl essen"
+_WHETHER = re.compile(
+    r"^ob (?P<x>.+?) (?:im kalender )?(?:(?:drin|drinnen|eingetragen) ?)?(?:steht|ist|stehen|sind)$"
 )
 _COUNT = re.compile(
     r"^wie ?(?:viele?|lange?)(?: (?:tage|wochen|zeit))?(?: (?:sind|ist|dauert))?(?: es)?"
@@ -493,14 +505,20 @@ _OWN = re.compile(
 
 def asks_when(text: str, now: datetime) -> Which | None:
     """Die Wörter des Titels für "Wann ist der Zahnarzt?" und alles, was dasselbe fragt."""
-    plain = _POLITE.sub("", _flat(text))
+    whole = _flat(text)
+    plain = _LOOK.sub("", _POLITE.sub("", whole))
+    plain = (
+        re.sub(r" (?:laut|im|in unserem|in meinem) kalender(?= |$)", "", plain)
+        if (re.match(rf"{_WHEN}\b", plain))
+        else plain
+    )
     past = count = False
     day: date | None = None
     if found := _WHEN_IS.match(plain) or _WHEN_LAST.match(plain):
         past = found["v"].startswith("war")
     elif found := _COUNT.match(plain):
         count = True
-    elif found := _STANDS_IN.match(plain):
+    elif found := (_STANDS_IN.match(plain) or _WHETHER.match(plain) or _WHEN_WE.match(plain)):
         pass
     elif found := _IS_ON.match(plain):
         day = tp.parse_when(found["x"], now).day
@@ -519,7 +537,7 @@ def asks_when(text: str, now: datetime) -> Which | None:
     words = [w for w in name_words(tp.cut(what, when.spans)) if w not in _ASIDE]
     if not words:
         return None
-    own = bool(_HAS_THING.search(plain) or re.search(r"[a-z]{3}termin\b", plain))
+    own = bool(_HAS_THING.search(whole) or re.search(r"[a-z]{3}termin\b", whole))
     sure = day is None and (own or bool(_OWN.match(" ".join(what.split()))))
     return Which(words, past, count, day, sure)
 
@@ -538,10 +556,71 @@ def _alike(word: str, title: str) -> bool:
     return len(stem) >= 4 and any(re.sub(r"(?:en|er|es|e|n|s)$", "", p) == stem for p in parts)
 
 
+# Sagen, was für ein Termin es ist, aber nicht welcher. Im Kalender steht oft nur "Brandl".
+_KINDS = frozenset(
+    """essen abendessen mittagessen fruhstuck kaffee treffen feier fest party besuch abend ausflug
+    fahrt reise reservierung verabredung veranstaltung geburtstagsfeier weihnachtsfeier""".split()
+)
+_SOUNDS = (
+    ("ph", "f"), ("tsch", "8"), ("sch", "8"), ("ch", "4"), ("ck", "4"), ("qu", "43"), ("x", "48"),
+    ("th", "2"), ("dt", "2"), ("h", ""), ("[aeiouyj]", "0"), ("[bp]", "1"), ("[dt]", "2"),
+    ("[fvw]", "3"), ("[gkc]", "4"), ("l", "5"), ("[mn]", "6"), ("r", "7"), ("[sz]", "8"),
+)  # fmt: skip
+
+
+def _sound(word: str) -> str:
+    """Ziffern für den Klang, angelehnt an die Kölner Phonetik: Brandl, Brandel und Prandtl sind
+    gleich, Vokale zählen nur am Anfang."""
+    for letters, code in _SOUNDS:
+        word = re.sub(letters, code, word)
+    word = re.sub(r"(.)\1+", r"\1", word)
+    return word[:1] + word[1:].replace("0", "")
+
+
+def _sounds_like(word: str, text: str) -> bool:
+    """Die Spracherkennung verhört Namen: "Brannel" für "Brandl"."""
+    if len(word) < 5:
+        return False
+    mine = _sound(word)
+    for other in re.findall(r"[a-z0-9]{5,}", text):
+        theirs = _sound(other)
+        if mine == theirs and len(mine) >= 3:
+            return True
+        near = SequenceMatcher(None, word, other).ratio() >= 0.7
+        if near and mine[:1] == theirs[:1] and SequenceMatcher(None, mine, theirs).ratio() >= 0.8:
+            return True
+    return False
+
+
+def _searched(text: str) -> str:
+    return re.sub(r"['’`´]", "", flat(text))
+
+
 def about(events: list[Event], words: list[str]) -> list[Event]:
-    """Die Termine, um die es geht: erst wörtlich, sonst großzügiger."""
-    strict = [e for e in events if all(w in flat(e.title) for w in words)]
-    return strict or [e for e in events if all(_alike(w, flat(e.title)) for w in words)]
+    """Die Termine, um die es geht. Erst wörtlich im Titel, dann ähnliche Wörter, Ort und
+    Beschreibung, dann ähnlicher Klang. "Essen im Brandl" findet zuletzt auch "Brandl"."""
+    names = [w for w in words if w not in _KINDS]
+    for wanted in (words, names) if names and names != words else (words,):
+        for fits, everywhere in (
+            (str.__contains__, False),
+            (lambda text, word: _alike(word, text), False),
+            (lambda text, word: _alike(word, text), True),
+            (lambda text, word: _alike(word, text) or _sounds_like(word, text), True),
+        ):
+            hits = []
+            for event in events:
+                text = _searched(f"{event.title} {event.note}" if everywhere else event.title)
+                if all(fits(text, w) for w in wanted):
+                    hits.append(event)
+            if hits:
+                return hits
+    return []
+
+
+def maybe(events: list[Event], words: list[str]) -> list[Event]:
+    """Von "Essen im Brandl" passt nur "Essen": keine Antwort, aber eine Rückfrage wert."""
+    kinds = [w for w in words if w in _KINDS]
+    return [e for e in events if any(w in _searched(e.title) for w in kinds)]
 
 
 # --- Antworten ---
@@ -554,8 +633,18 @@ def say_event(event: Event, now: datetime) -> str:
     return f"{event.title} {when}"
 
 
+def _with_place(event: Event, words: list[str]) -> Event:
+    """ "Essen (Gasthof Brandl)", wenn der gefragte Name nur im Ort steht."""
+    title, place = _searched(event.title), _searched(event.place)
+    missing = [w for w in words if not _alike(w, title)]
+    if event.place and any(_alike(w, place) or _sounds_like(w, place) for w in missing):
+        return replace(event, title=f"{event.title}, {event.place},")
+    return event
+
+
 def say_when(events: list[Event], which: Which, now: datetime) -> str:
     """Antwort auf "Wann ist ...?". `events` sind die passenden, der nächste zuerst."""
+    events = [_with_place(e, which.words) for e in events]
     first = events[0]
     if which.count:
         days = (first.start.date() - now.date()).days

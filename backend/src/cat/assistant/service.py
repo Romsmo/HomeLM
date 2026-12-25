@@ -719,6 +719,9 @@ class AssistantService:
             return Done(str(exc), "calendar") if which.sure else None
         if hits := calendar_talk.about(events, which.words):
             return Done(calendar_talk.say_when(hits, which, now), "calendar")
+        if near := calendar_talk.maybe(events, which.words):
+            rows = join([calendar_talk.say_event(e, now) for e in near[:3]])
+            return Done(f"Genau das finde ich nicht im Kalender. Dort steht: {rows}.", "calendar")
         return Done("Dazu steht nichts im Kalender.", "calendar") if which.sure else None
 
     # --- Tagesüberblick ---

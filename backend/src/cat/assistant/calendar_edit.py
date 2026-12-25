@@ -15,7 +15,7 @@ _DROP_END = re.compile(r"\s+(?:ab|raus|heraus|weg)$")
 _MOVE = re.compile(r"^(?:verschieb\w*|verleg\w*|schieb\w*)\s+(?P<what>.+)\s+auf\s+(?P<to>.+)$")
 _FILLER = frozenset(
     """den die das der dem des ein eine einen einem mein meine meinen meinem unser unsere unseren
-    unserem termin termine terminen kalender familienkalender kalendereintrag eintrag aus im in vom von am beim bei
+    unserem termin termine terminen kalender familienkalender kalendereintrag eintrag aus im in ins vom von am beim bei
     zum zur mit bitte mal mir uns wieder denn eigentlich noch und um namens""".split()
 )
 # "Sag den Kindern, dass der Termin ..." ist eine Durchsage, kein Absagen.
@@ -23,7 +23,7 @@ _SAYING = re.compile(r"^sag\w*\s(?!.*\sab$)")
 
 
 def name_words(text: str) -> list[str]:
-    words = re.findall(r"[a-z0-9]+", flat(text))
+    words = re.findall(r"[a-z0-9]+", re.sub(r"['’`´]", "", flat(text)))
     words = [re.sub(r"(?<=[a-z]{3})s?termin$", "", w) for w in words]
     return [w for w in words if w not in _FILLER]
 
