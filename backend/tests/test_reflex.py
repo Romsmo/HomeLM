@@ -59,7 +59,7 @@ class FakeBridge:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.result = ClaudeResult(
-            True, "**Es schneit** am Montag [1](https://x.de).\n\nQuelle: x.de"
+            True, "**Es schneit** am Montag [1](https://x.de).\n\nQuelle: x.de", turns=2
         )
 
     async def ask(self, prompt: str, system: str, **options: Any) -> ClaudeResult:

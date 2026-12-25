@@ -109,7 +109,10 @@ def _sky(code: Any) -> str:
 
 
 def _summary(name: str, day: dict[str, Any]) -> str:
-    sky = _sky(day.get("code"))
+    code, chance = day.get("code"), day.get("rain")
+    if code in _WET and isinstance(chance, int | float) and chance < 20:
+        code = 3  # "leichter Regen" und "Regen ist kaum zu erwarten" widersprechen sich
+    sky = _sky(code)
     return (
         f"{name} {sky} bei {_degrees(day.get('tmin'))} bis "
         f"{_degrees(day.get('tmax'))} Grad, {_rain(day)}."

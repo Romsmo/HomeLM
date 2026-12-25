@@ -75,11 +75,16 @@ class Home:
         self._apply(place)
 
 
+def _spelling(name: str) -> str:
+    """ "Sankt Augustin" und "St. Augustin" sind derselbe Ort."""
+    return re.sub(r"[^a-z]", "", re.sub(r"\bsankt\b", "st", flat(name)))
+
+
 async def find_place(fetch: Fetcher, name: str) -> Place | None:
     """Der bekannteste Ort dieses Namens. Wirft WebError."""
     data = await fetch.json(GEO_URL, {"name": name, "count": 5, "language": "de"}, ttl_s=DAY_S)
     rows = data.get("results") if isinstance(data, dict) else None
-    wanted = re.sub(r"[^a-z]", "", flat(name))
+    wanted = _spelling(name)
     found: list[tuple[float, Place]] = []
     for row in rows if isinstance(rows, list) else []:
         try:
@@ -92,7 +97,7 @@ async def find_place(fetch: Fetcher, name: str) -> Place | None:
             )
         except (KeyError, TypeError, ValueError):
             continue
-        if re.sub(r"[^a-z]", "", flat(place.name)).startswith(wanted):
+        if _spelling(place.name).startswith(wanted):
             found.append((float(row.get("population") or 0), place))
     return max(found, key=lambda r: r[0])[1] if found else None
 

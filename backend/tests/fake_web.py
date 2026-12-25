@@ -11,6 +11,7 @@ PLACES = {
     "munchen": ("München", 48.14, 11.58, "Bayern", "Deutschland", 1_500_000),
     "paris": ("Paris", 48.85, 2.35, "Île-de-France", "Frankreich", 2_100_000),
     "koln": ("Köln", 50.93, 6.95, "Nordrhein-Westfalen", "Deutschland", 1_000_000),
+    "sankt augustin": ("St. Augustin", 50.77, 7.19, "Nordrhein-Westfalen", "Deutschland", 55_000),
     "leipzig": ("Leipzig", 51.34, 12.37, "Sachsen", "Deutschland", 600_000),
 }
 ARTICLES = {
@@ -49,6 +50,7 @@ CLAIMS: dict[tuple[str, str], list[dict[str, Any]]] = {
     ("Q567", "P569"): [_claim(_time("1954-07-17"))],
     ("Q243", "P2048"): [_claim(_metres("+300"), year="1889"), _claim(_metres("+330"), year="2022")],
     ("Q513", "P2044"): [_claim(_metres("+8848.86"))],
+    ("Q584", "P2043"): [_claim({"amount": "+1232.7", "unit": "http://x/Q828224"})],
     ("Q183", "P1082"): [_claim({"amount": "+83577140", "unit": "1"}, "preferred")],
     ("Q739", "P36"): [_claim({"id": "Q2841"})],
 }
@@ -79,11 +81,15 @@ class FakeWeb:
     def __init__(self) -> None:
         self.asked: list[str] = []
         self.down = False
+        self.brake = 0  # so viele Anfragen lehnt der Dienst noch mit 429 ab
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.asked.append(str(request.url))
         if self.down:
             return httpx.Response(503)
+        if self.brake:
+            self.brake -= 1
+            return httpx.Response(429, headers={"retry-after": "0"})
         return httpx.Response(200, json=self._answer(request))
 
     def _answer(self, request: httpx.Request) -> Any:
@@ -108,7 +114,10 @@ class FakeWeb:
         if "wikidata" in host:
             if params["action"] == "wbsearchentities":
                 found = ENTITIES.get(params["search"].lower())
-                return {"search": [{"id": found[0], "label": found[1]}] if found else []}
+                rows = [{"id": found[0], "label": found[1]}] if found else []
+                if params["search"].lower() == "rhein":  # wie in echt: zuerst der Familienname
+                    rows = [{"id": i, "label": "Rhein"} for i in ("Q37555640", "Q1", "Q584")]
+                return {"search": rows}
             if params["action"] == "wbgetclaims":
                 key = (params["entity"], params["property"])
                 return {"claims": {key[1]: CLAIMS[key]} if key in CLAIMS else {}}

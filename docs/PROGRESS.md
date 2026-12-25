@@ -1017,3 +1017,9 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Gemessen** (Testhaus, gestellte Dienste): Von 262 Sätzen aus den Artikeln gingen vorher 155 ans Modell, jetzt 34 (Übersetzungen, Rezepte, offene Fragen, Türen, Szenen, Geräte, die es im Testhaus nicht gibt). 68 Gegenproben: 63 bleiben beim Modell, 5 beantwortet Stufe 1 richtig.
 
 **Geht nicht, Cat sagt es ehrlich:** Anrufe, Nachrichten und Drop-In, Bestellungen, Netflix und Fire TV, Podcasts und Hörbücher, Bluetooth, Handy suchen, Vorspulen im Lied, Wecken mit Musik, Flüstermodus, Routen mit Live-Verkehr.
+
+**Eingespielt** am 25.12. um 13:13 Uhr (fa848af), Sicherung 20261225-131027. Mit echten Diensten geprüft: Lexikon, Wikidata, Bundesliga, Wetter in Hamburg, Pollen, Nachrichten, Radiosuche. Dabei gefunden und danach behoben:
+- Die alte Brücke kann nicht suchen und erfand Ergebnisse samt Quelle. Cat verwirft jetzt jede Antwort, für die Claude kein Werkzeug benutzt hat. Der Neustart der Brücke braucht `sudo` (`claude.env`), das macht der Nutzer.
+- Wikimedia bremst bei vielen schnellen Anfragen (HTTP 429): einmal kurz warten, dann noch ein Versuch. Leere Treffer werden nicht gemerkt.
+- "Rhein" fand zuerst den Familiennamen, "Sankt Augustin" heißt beim Dienst "St. Augustin", "leichter Regen" bei 3 Prozent widersprach sich.
+- Name und Koordinaten des Wohnorts passen auf dem Server nicht zusammen. "Ich wohne in ..." berichtigt das jetzt auch bei gleichem Namen.

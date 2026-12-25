@@ -75,6 +75,8 @@ _PLAIN_WORDS = frozenset(
 )
 MAX_TOPIC_WORDS = 5
 
+SAME_PLACE_KM = 20.0
+
 
 class WebService:
     def __init__(self, state: "AppState") -> None:
@@ -139,7 +141,10 @@ class WebService:
         place = await places.find_place(self.fetch, text[found.start("x") : found.end("x")])
         if place is None:
             return None
-        if place.name == self.home.name:
+        spot = self.home.spot
+        # Gleicher Name genügt nicht: In der .env können Koordinaten eines anderen Orts stehen.
+        near = spot and places.distance_km(spot, (place.lat, place.lon)) < SAME_PLACE_KM
+        if place.name == self.home.name and near:
             return Done(f"Ja, {place.name} habe ich als euren Ort gespeichert.", "place")
 
         async def confirm(answer: Turn) -> Done | None:

@@ -13,6 +13,7 @@ WIKI_URL = "https://de.wikipedia.org/w/api.php"
 DATA_URL = "https://www.wikidata.org/w/api.php"
 KEEP_S = 6 * 3600.0
 MAX_SPOKEN = 340
+MAX_ENTITIES = 3
 
 # --- Wikipedia ---
 
@@ -51,6 +52,12 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", flat(text))) - _SMALL
 
 
+def _pages(data: Any) -> list[dict[str, Any]]:
+    query = data.get("query") if isinstance(data, dict) else None
+    pages = query.get("pages") if isinstance(query, dict) else None
+    return pages if isinstance(pages, list) else []
+
+
 async def lookup(fetch: Fetcher, term: str) -> tuple[str, str] | None:
     """(Titel, Kurzfassung) des passenden Artikels. Wirft WebError."""
     wanted = _words(term)
@@ -62,11 +69,9 @@ async def lookup(fetch: Fetcher, term: str) -> tuple[str, str] | None:
         "prop": "extracts|pageprops", "exintro": 1, "explaintext": 1, "exlimit": 4,
         "ppprop": "disambiguation",
     }  # fmt: skip
-    data = await fetch.json(WIKI_URL, params, ttl_s=KEEP_S)
-    query = data.get("query") if isinstance(data, dict) else None
-    pages = query.get("pages") if isinstance(query, dict) else None
-    if not isinstance(pages, list):
-        return None
+    pages = _pages(await fetch.json(WIKI_URL, params, KEEP_S, lambda d: bool(_pages(d))))
+    if not pages:  # Die Suche liefert ab und zu grundlos nichts, beim zweiten Mal dann doch.
+        pages = _pages(await fetch.json(WIKI_URL, params, KEEP_S, lambda d: bool(_pages(d))))
     good: list[tuple[int, int, str, str]] = []
     for page in pages:
         title, text = str(page.get("title") or ""), str(page.get("extract") or "")
@@ -140,14 +145,14 @@ class Facts:
     def __init__(self, fetch: Fetcher) -> None:
         self._fetch = fetch
 
-    async def _entity(self, name: str) -> tuple[str, str] | None:
+    async def _entities(self, name: str) -> list[tuple[str, str]]:
+        """Die besten Treffer mit demselben Namen: "Rhein" ist zuerst ein Familienname."""
         params = {"action": "wbsearchentities", "search": name, "language": "de", "uselang": "de",
-                  "type": "item", "limit": 1, "format": "json"}  # fmt: skip
+                  "type": "item", "limit": 5, "format": "json"}  # fmt: skip
         data = await self._fetch.json(DATA_URL, params, ttl_s=KEEP_S)
         rows = data.get("search") if isinstance(data, dict) else None
-        if not rows:
-            return None
-        return str(rows[0]["id"]), str(rows[0].get("label") or name)
+        found = [(str(r["id"]), str(r.get("label") or name)) for r in rows or []]
+        return [e for e in found if flat(e[1]) == flat(found[0][1])][:MAX_ENTITIES]
 
     async def _claim(self, entity: str, prop: str) -> Any:
         params = {"action": "wbgetclaims", "entity": entity, "property": prop, "format": "json"}
@@ -169,13 +174,13 @@ class Facts:
 
     async def answer(self, kind: str, name: str, today: date) -> str | None:
         """Wirft WebError. None, wenn Wikidata dazu nichts Eindeutiges weiß."""
-        found = await self._entity(name)
-        if found is None:
-            return None
-        try:
-            return await self._answer(kind, *found, today)
-        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
-            return None
+        for entity, label in await self._entities(name):
+            try:
+                if reply := await self._answer(kind, entity, label, today):
+                    return reply
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+                continue
+        return None
 
     async def _answer(self, kind: str, entity: str, label: str, today: date) -> str | None:
         if kind in ("age", "born", "died"):

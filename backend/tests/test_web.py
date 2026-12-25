@@ -83,6 +83,15 @@ async def test_place_is_asked_before_it_is_saved(env: Env) -> None:
     assert not any("Köln" in url or "50.9" in url for url in env.web.asked)  # type: ignore[attr-defined]
 
 
+async def test_wrong_coordinates_are_repaired(env: Env) -> None:
+    assert "gespeichert" in await env.say("Ich wohne in Köln")
+    env.state.settings.weather_lat, env.state.settings.weather_lon = 48.14, 11.58
+    assert (await env.say("Ich wohne in Köln")).startswith("Soll ich Köln")
+    await env.say("Ja")
+    assert env.state.web.home.spot == (50.93, 6.95)
+    assert (await env.say("Ich wohne in Sankt Augustin")).startswith("Soll ich St. Augustin")
+
+
 async def test_unknown_place(env: Env) -> None:
     env.state.settings.weather_name = ""
     assert "Koordinaten" in await env.say("Wo bin ich?")
@@ -144,6 +153,7 @@ async def test_facts(env: Env) -> None:
     )
     assert await env.say("Wie hoch ist der Eiffelturm?") == "Der Eiffelturm ist 330 Meter hoch."
     assert "8849 Meter" in await env.say("Wie hoch ist der Mount Everest?")
+    assert "Rhein ist rund 1233 Kilometer lang" in await env.say("Wie lang ist der Rhein?")
     assert "rund 83,6 Millionen" in await env.say("Wie viele Einwohner hat Deutschland?")
 
 
@@ -152,6 +162,11 @@ async def test_without_internet_the_model_answers(env: Env) -> None:
     await env.say("Wer war Albert Einstein?")
     assert env.asked_model
     assert "nicht erreichbar" in await env.say("Wie weit ist es nach Berlin?")
+
+
+async def test_a_braking_service_gets_a_second_chance(env: Env) -> None:
+    env.web.brake = 1  # type: ignore[attr-defined]
+    assert (await env.say("Wer war Albert Einstein?")).startswith("Albert Einstein war")
 
 
 # --- Bundesliga ---
@@ -208,6 +223,12 @@ async def test_a_failed_search_says_so(env: Env) -> None:
         False, kind="timeout", message="Claude hat zu lange gebraucht."
     )
     assert "hat nicht geklappt" in await env.say("Wie steht der DAX?")
+
+
+async def test_an_answer_without_a_search_is_thrown_away(env: Env) -> None:
+    bridge(env).result = ClaudeResult(True, "Der DAX steht bei 1. Quelle: x.de", turns=1)
+    out = await env.say("Wie steht der DAX?")
+    assert "hat nicht geklappt" in out and "bei 1" not in out
 
 
 def test_clean() -> None:

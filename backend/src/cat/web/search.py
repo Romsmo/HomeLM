@@ -154,6 +154,11 @@ class WebSearch:
             budget.block_for(result.kind, result.message)
             await self._note(question, place, f"{result.kind}: {result.message}", False)
             return Found(False, result.message)
+        # Jeder Werkzeugaufruf ist ein eigener Schritt. Bei nur einem hat Claude nicht gesucht,
+        # sondern die Antwort samt Quelle erfunden (so geschehen mit einer alten Brücke).
+        if (result.turns or 0) < 2:
+            await self._note(question, place, "ohne Suche beantwortet, verworfen", False)
+            return Found(False, "Claude hat keinen Zugang zum Internet bekommen.")
         text, source = clean(result.text)
         await self._note(
             question,
