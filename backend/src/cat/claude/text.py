@@ -81,6 +81,15 @@ def strip_footer(text: str) -> str:
     return text.removesuffix(FOOTER_PREFIX).removesuffix(FOOTER_ASSIST).rstrip()
 
 
+# Wer im gemeinsamen Verlauf geantwortet hat (docs/reflex.md)
+_SPEAKERS = {
+    "": "Cat",
+    "reflex": "Cat (feste Antwort)",
+    "local": "Cat (lokales Modell)",
+    "claude": "Cat (du selbst)",
+}
+
+
 def build_prompt(
     history: list[ChatMessage],
     note: str,
@@ -88,7 +97,7 @@ def build_prompt(
     spoken: bool,
     files: str = "",
     now: datetime | None = None,
-    max_messages: int = 8,
+    max_messages: int = 12,
     max_chars: int = 1500,
 ) -> str:
     """Prompt für Claude: bisheriges Gespräch, aktuelle Frage, Hinweis der lokalen KI."""
@@ -97,7 +106,8 @@ def build_prompt(
     question = turns[-1].text if turns and turns[-1].role == "user" else ""
     earlier = turns[:-1] if question else turns
     lines = [
-        f"{'Nutzer' if m.role == 'user' else 'Cat'}: {strip_footer(m.text)[:max_chars]}"
+        ("Nutzer" if m.role == "user" else _SPEAKERS[m.stage])
+        + f": {strip_footer(m.text)[:max_chars]}"
         for m in earlier[-max_messages:]
     ]
     parts = [f"Aktuelle Zeit: {now.strftime('%A, %d.%m.%Y, %H:%M Uhr')}"]
@@ -109,7 +119,12 @@ def build_prompt(
         parts.append(files)
     parts.append(f"Aktuelle Nachricht des Nutzers:\n{question[: max_chars * 2]}")
     if note.strip():
-        parts.append(f"Das lokale Modell möchte von dir wissen: {note.strip()[:600]}")
+        lead = (
+            "Das lokale Modell: "
+            if note.startswith("(")
+            else "Das lokale Modell möchte von dir wissen: "
+        )
+        parts.append(lead + note.strip()[:600])
     if spoken:
         parts.append(SPOKEN_NOTE)
     return "\n\n".join(parts)

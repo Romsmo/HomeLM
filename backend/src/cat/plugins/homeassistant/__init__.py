@@ -23,6 +23,7 @@ from urllib.parse import quote
 import httpx
 from websockets.asyncio.client import connect
 
+from cat.devices.colors import COLORS, PREFIX
 from cat.devices.commands import DeviceError
 from cat.devices.models import DeviceSpec
 from cat.devices.service import DeviceService, RawState
@@ -69,6 +70,8 @@ def service_call(spec: DeviceSpec, command: str) -> tuple[str, str, dict[str, An
     domain = entity.split(".", 1)[0]
     data: dict[str, Any] = {"entity_id": entity}
     number = _as_number(command)
+    if command.startswith(PREFIX):
+        return domain, "turn_on", {**data, "hs_color": list(COLORS[command.removeprefix(PREFIX)])}
     match spec.type:
         case "light" | "switch":
             return domain, f"turn_{command}", data

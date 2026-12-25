@@ -32,6 +32,7 @@ class Note:
     date: str
     tags: list[str] = field(default_factory=list)
     body: str = ""
+    changed: str = ""  # wann ein Fakt zuletzt ersetzt wurde
 
 
 def slug(text: str, fallback: str = "notiz") -> str:
@@ -63,6 +64,7 @@ def parse_note(relative: str, text: str) -> Note:
         date=str(meta.get("date") or ""),
         tags=tags,
         body=body.strip(),
+        changed=str(meta.get("changed") or ""),
     )
 
 
@@ -105,6 +107,20 @@ class NoteStore:
         content = f"---\n{yaml.safe_dump(front, allow_unicode=True, sort_keys=False)}---\n{body}\n"
         path.write_text(content, encoding="utf-8")
         return parse_note(relative, content)
+
+    def replace(self, note: Note, text: str) -> None:
+        """Den Inhalt einer Notiz ersetzen (Titel, Datum und Tags bleiben)."""
+        if not text.strip() or len(text) > MAX_BODY:
+            raise NoteError("Die Notiz ist leer oder zu lang.")
+        front = {
+            "title": note.title,
+            "date": note.date,
+            "changed": time.strftime("%Y-%m-%d"),
+            "tags": note.tags,
+        }
+        head = yaml.safe_dump(front, allow_unicode=True, sort_keys=False)
+        content = f"---\n{head}---\n{text.strip()}\n"
+        self._resolve(note.path).write_text(content, encoding="utf-8")
 
     def read(self, relative: str) -> Note | None:
         path = self._resolve(relative)

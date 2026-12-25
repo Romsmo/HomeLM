@@ -212,7 +212,7 @@ def test_provider_state_is_announced_and_switches_visibly(tmp_path: Path) -> Non
                 "name": "anthropic/claude-haiku-5-5",
                 "offline": False,
             }
-            ws.send_text(json.dumps({"type": "chat.message", "text": "Hallo"}))
+            ws.send_text(json.dumps({"type": "chat.message", "text": "Hallo, bist du da?"}))
             seen: list[dict[str, Any]] = []
             while not any(e["type"] == "chat.done" for e in seen):
                 seen.append(json.loads(ws.receive_text()))

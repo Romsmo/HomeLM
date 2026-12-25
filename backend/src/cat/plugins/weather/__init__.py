@@ -47,10 +47,32 @@ def parse_forecast(payload: dict[str, Any], name: str) -> dict[str, object]:
             "wind": cur["wind_speed_10m"],
             "precipitation": cur["precipitation"],
             "label": wmo_label(cur["weather_code"]),
-            "daily": days,
+            "daily": days[:3],
+            "days": _details(daily),
         }
     except (KeyError, IndexError, TypeError) as exc:
         raise WeatherUnavailable("Unerwartete Antwort des Wetterdienstes.") from exc
+
+
+def _details(daily: dict[str, Any]) -> list[dict[str, object]]:
+    """Alle Tage mit Regen und Sonne, für gesprochene Fragen (assistant/weather_talk.py)."""
+
+    def pick(key: str, index: int) -> object:
+        values = daily.get(key)
+        return values[index] if isinstance(values, list) and index < len(values) else None
+
+    return [
+        {
+            "date": day,
+            "tmax": pick("temperature_2m_max", i),
+            "tmin": pick("temperature_2m_min", i),
+            "code": pick("weather_code", i),
+            "rain": pick("precipitation_probability_max", i),
+            "sunrise": pick("sunrise", i),
+            "sunset": pick("sunset", i),
+        }
+        for i, day in enumerate(daily["time"])
+    ]
 
 
 def describe(data: dict[str, object]) -> str:
@@ -103,6 +125,13 @@ class WeatherPlugin(BasePlugin):
         if self._client and self._owns_client:
             await self._client.aclose()
             self._client = None
+
+    async def current(self) -> dict[str, object] | None:
+        """Der jüngste Stand (höchstens `weather_ttl_s` alt), None ohne Standort oder Internet."""
+        if self._ctx is None:
+            return None
+        await self._update(force=False)
+        return self._last_data
 
     async def refresh(self, widget_id: str) -> bool:
         if widget_id != WEATHER.id:
@@ -159,8 +188,9 @@ class WeatherPlugin(BasePlugin):
             "longitude": s.weather_lon,
             "current": "temperature_2m,apparent_temperature,relative_humidity_2m,"
             "weather_code,wind_speed_10m,precipitation",
-            "daily": "weather_code,temperature_2m_max,temperature_2m_min",
-            "forecast_days": 3,
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
+            "precipitation_probability_max,sunrise,sunset",
+            "forecast_days": 7,
             "timezone": "auto",
             "wind_speed_unit": "kmh",
         }

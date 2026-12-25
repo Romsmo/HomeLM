@@ -409,3 +409,47 @@ def test_registry_picks_up_new_changed_and_removed_satellites_without_restart(
     # Datei weg: keine Satelliten
     path.unlink()
     assert reg.authenticate("b" * 40) is None and reg.satellites == {}
+
+
+# --- Verwaltung an der offenen Verbindung ---
+
+
+async def test_admin_announces_moves_and_disconnects_a_live_satellite(live: LiveServer) -> None:
+    import httpx
+
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{live.port}") as admin:
+        assert (await admin.post("/api/login", json={"password": PASSWORD})).is_success
+        sat, mic, speaker = satellite(live, TOKEN_KUECHE, device="kueche-pi")
+        mic.speech_frames = 0
+        task = asyncio.create_task(sat.session())
+        for _ in range(200):
+            if live.state.satellites.connected and sat.mode is Mode.STREAM:
+                break
+            await asyncio.sleep(0.02)
+
+        url = "/api/satellites/kueche-pi"
+        assert (await admin.post(f"{url}/announce", json={"text": "Essen ist fertig."})).is_success
+        for _ in range(100):
+            if speaker.audio and sat.mode is Mode.WAKE:
+                break
+            await asyncio.sleep(0.02)
+        assert speaker.audio and sat.mode is Mode.WAKE  # keine offene Rückfrage danach
+
+        # Neuer Raum gilt ohne neue Verbindung: "Licht an" meint jetzt den Flur.
+        body = {"name": "Pi", "room": "Flur", "kind": "pi"}
+        assert (await admin.patch(url, json=body)).is_success
+        mic.speech_frames, mic.active = 24, True
+        await sat._begin()
+        for _ in range(400):
+            if live.backend.sent:
+                break
+            await asyncio.sleep(0.02)
+        assert live.backend.sent == [("flurlicht", "on")]
+
+        # Neues Token: Die alte Verbindung ist sofort weg und kommt nicht wieder herein.
+        assert (await admin.post(f"{url}/token")).is_success
+        with pytest.raises((AuthRejected, ConnectionError)):
+            await asyncio.wait_for(task, 5)
+        with pytest.raises(AuthRejected):
+            await satellite(live, TOKEN_KUECHE)[0].session()
+        assert live.state.satellites.connected == {}

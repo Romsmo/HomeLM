@@ -41,6 +41,8 @@ def tls_ready(settings: Settings) -> bool:
 def build_configs(settings: Settings, app: FastAPI) -> list[uvicorn.Config]:
     log_level = settings.log_level.lower()
     proxy = {
+        # Neustart aus der Verwaltung: nicht ewig auf offene Verbindungen warten.
+        "timeout_graceful_shutdown": 10,
         "proxy_headers": bool(settings.trusted_proxies.strip()),
         "forwarded_allow_ips": settings.trusted_proxies.strip() or "127.0.0.1",
     }

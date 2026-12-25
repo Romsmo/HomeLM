@@ -15,7 +15,10 @@ dependencies = [
     "rapidfuzz>=3.14.6",
     "faster-whisper>=1.2.1",
     "piper-tts>=1.8.0",
+    "sherpa-onnx>=2.0.4",
+    "num2words>=0.5.14",
     "kaldi-native-fbank>=1.22.3",
+    "aioesphomeapi>=46",
 ]
 
 [dependency-groups]
@@ -49,5 +52,14 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 [tool.ruff.lint.per-file-ignores]
 # Der Systemprompt ist Fließtext.
 "src/cat/agent/prompt.py" = ["E501"]
+# Satzmuster (Regex) lassen sich umbrochen schlechter lesen.
+"src/cat/assistant/*" = ["E501"]
+"src/cat/reflex/*" = ["E501"]
+"src/cat/quick/wording.py" = ["E501"]
+"src/cat/quick/house.py" = ["E501"]
+"src/cat/skills/prompts.py" = ["E501"]
+"src/cat/quick/prompts.py" = ["E501"]
+"src/cat/doctor/prompts.py" = ["E501"]
 # Testdaten (YAML-Zeilen) dürfen lang sein.
 "tests/*" = ["E501"]
+"src/cat/music/words.py" = ["E501"]

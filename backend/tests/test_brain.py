@@ -286,11 +286,11 @@ async def test_background_generation_rewarms_the_main_prompt_afterwards(
     from cat import main as main_module
 
     state = AppState(Settings(_env_file=None, data_dir=tmp_path, plugins=""))  # type: ignore[call-arg]
-    warmed: list[bool] = []
+    warmed: list[float] = []
 
     class Responder:
-        async def warm(self) -> None:
-            warmed.append(True)
+        async def warm(self, idle_s: float = 240.0) -> None:
+            warmed.append(idle_s)
 
     state.responder = Responder()  # type: ignore[assignment]
 
@@ -300,7 +300,8 @@ async def test_background_generation_rewarms_the_main_prompt_afterwards(
 
     monkeypatch.setattr(main_module, "build_local_provider", lambda _: Provider())
     assert await main_module._local_generate(state)("x") == "Fertig"
-    assert warmed == [True]  # Cats Prompt wird nach der Hintergrundaufgabe neu vorgewärmt
+    # Neu vorgewärmt, und zwar auch kurz nach der letzten Anfrage (sonst greift die Wartezeit).
+    assert warmed == [0]
 
 
 async def test_a_quick_second_message_waits_for_the_lock_instead_of_failing(
@@ -317,7 +318,7 @@ async def test_a_quick_second_message_waits_for_the_lock_instead_of_failing(
     state.emit = emit  # type: ignore[method-assign]
     await state.run_lock.acquire()
     asyncio.get_running_loop().call_later(0.1, state.run_lock.release)
-    reply = await handle_user_text(state, "Hallo")  # kein wait=True: trotzdem kein Fehler
+    reply = await handle_user_text(state, "Hallo du")  # kein wait=True: trotzdem kein Fehler
     assert reply.text.startswith("Echo: Hallo")
 
 

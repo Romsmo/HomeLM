@@ -5,11 +5,11 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from cat.voice.sentences import SentenceChunker
-from cat.voice.vad import Segmenter, VadConfig
+from cat.voice.vad import Segmenter, SegmentEvent, VadConfig
 from cat.voice.wake import WakeDetector, WakeWindow
 
 log = logging.getLogger("cat.voice")
@@ -80,8 +80,11 @@ class VoiceEngine:
         self.error: str | None = None
         self.speaker: Any = None  # SpeakerEncoder, wenn die Stimmerkennung geladen ist
 
-    def new_segmenter(self) -> Segmenter:
-        return Segmenter(self._vad_factory(), self.vad_config)
+    def new_segmenter(self, min_speech_s: float | None = None) -> Segmenter:
+        config = self.vad_config
+        if min_speech_s is not None:
+            config = replace(config, min_speech_s=min_speech_s)
+        return Segmenter(self._vad_factory(), config)
 
 
 class VoiceSession:
@@ -97,6 +100,7 @@ class VoiceSession:
         room: str | None = None,
         on_state: StateHook | None = None,
         wake: WakeDetector | None = None,
+        min_speech_s: float | None = None,
     ) -> None:
         self._engine = engine
         self._handle_text = handle_text
@@ -104,7 +108,7 @@ class VoiceSession:
         self._send_audio = send_audio
         self.room = room
         self._on_state = on_state
-        self._segmenter = engine.new_segmenter()
+        self._segmenter = engine.new_segmenter(min_speech_s)
         self._busy = False
         self._tasks: set[asyncio.Task[None]] = set()
         # Aktivierungsphrase (nur Browser): ohne sie und ohne offenes Gesprächsfenster
@@ -113,6 +117,7 @@ class VoiceSession:
         self._sentences: asyncio.Queue[str | None] | None = None
         self.last_pcm: bytes | None = None  # die Äußerung, für die Stimmerkennung
         self.channel = f"voice:{uuid.uuid4().hex[:8]}"
+        self._guess: tuple[bytes, asyncio.Task[str]] | None = None  # vorgezogene Erkennung
         self._window = WakeWindow(wake.followup_s) if wake else None
 
     async def _state(self, name: str) -> None:
@@ -123,18 +128,63 @@ class VoiceSession:
     async def feed(self, pcm: bytes) -> None:
         if self._busy or not self._engine.ready:
             return
-        for event in self._segmenter.feed(pcm):
+        await self._handle(self._segmenter.feed(pcm))
+
+    async def finish(self) -> None:
+        """Das Gerät meldet das Ende der Aufnahme: nicht mehr auf die Pause warten."""
+        if not self._busy and self._engine.ready:
+            await self._handle(self._segmenter.flush())
+
+    @property
+    def busy(self) -> bool:
+        """Eine Äußerung ist vollständig und wird gerade beantwortet."""
+        return self._busy
+
+    async def wait(self) -> None:
+        """Wartet, bis die laufende Antwort fertig ist."""
+        if self._tasks:
+            await asyncio.wait(set(self._tasks))
+
+    async def _handle(self, events: list[SegmentEvent]) -> None:
+        for event in events:
             if event.kind == "start":
                 await self._state("listening")
             elif event.kind == "timeout":
                 await self._send_json({"type": "voice.timeout"})
                 await self._state("idle")
+            elif event.kind == "pause":
+                self._start_guess(event.pcm)
             elif event.kind == "end":
                 self._busy = True
                 task = asyncio.create_task(self._utterance(event.pcm))
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
                 return  # alles Weitere gehört schon zur Antwortphase
+
+    def _start_guess(self, pcm: bytes) -> None:
+        """Die Pause ist noch nicht lang genug, aber meistens ist der Satz zu Ende: schon
+        erkennen. Nur, wenn die Spracheinheit gerade frei ist."""
+        if self._engine.lock.locked() or (self._guess and not self._guess[1].done()):
+            return
+
+        async def run() -> str:
+            async with self._engine.lock:
+                return await self._engine.stt.transcribe(pcm, self._engine.prompt())
+
+        task = asyncio.create_task(run())
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())  # nicht als Fehler melden
+        self._guess = (pcm, task)
+
+    async def _guessed(self, pcm: bytes) -> str | None:
+        """Der schon erkannte Text, None wenn danach noch weitergesprochen wurde."""
+        guess, self._guess = self._guess, None
+        if guess is None or guess[0] != pcm:
+            return None
+        try:
+            return await guess[1]
+        except Exception:
+            log.warning("Vorgezogene Erkennung fehlgeschlagen, zweiter Versuch")
+            return None
 
     async def _utterance(self, pcm: bytes) -> None:
         latency = Latency(pause_ms=round(self._engine.vad_config.silence_s * 1000))
@@ -145,9 +195,15 @@ class VoiceSession:
             return round((time.perf_counter() - t0) * 1000)
 
         try:
-            async with self._engine.lock:
+            thinking = self._guess is not None and self._guess[0] == pcm
+            if thinking:
                 await self._state("thinking")
-                text = await self._engine.stt.transcribe(pcm, self._engine.prompt())
+            text = await self._guessed(pcm)
+            async with self._engine.lock:
+                if not thinking:
+                    await self._state("thinking")
+                if text is None:
+                    text = await self._engine.stt.transcribe(pcm, self._engine.prompt())
                 latency.stt_ms = since()
                 if not text:
                     await self._send_json({"type": "voice.empty"})
@@ -192,6 +248,20 @@ class VoiceSession:
             self._busy = False
             await self._state("idle")
 
+    async def announce(self, text: str) -> bool:
+        """Eine Durchsage ohne vorherige Frage (Verwaltung). False, wenn gerade gesprochen wird."""
+        if self._busy or not self._engine.ready:
+            return False
+        self._busy = True
+        try:
+            async with self._engine.lock:
+                await self._say(text, Latency(), lambda: 0, expects_reply=False)
+            return True
+        finally:
+            self._segmenter.reset()
+            self._busy = False
+            await self._state("idle")
+
     async def say_filler(self, text: str) -> None:
         """Füllsatz sprechen, während Cat noch nachdenkt (nicht Teil der Antwort)."""
         if self._sentences is not None:
@@ -203,7 +273,13 @@ class VoiceSession:
             self._window.open()
             await self._send_json({"type": "voice.window", "seconds": self._window._seconds})
 
-    async def _say(self, text: str, latency: Latency, since: Callable[[], int]) -> None:
+    async def _say(
+        self,
+        text: str,
+        latency: Latency,
+        since: Callable[[], int],
+        expects_reply: bool = True,
+    ) -> None:
         """Einen kurzen Satz sprechen (Rückmeldung), ohne Dialog."""
         started = False
         async for chunk in self._engine.tts.synthesize(text):
@@ -221,7 +297,7 @@ class VoiceSession:
                 )
             await self._send_audio(chunk)
         if started:
-            await self._send_json({"type": "tts.end", "expects_reply": True})
+            await self._send_json({"type": "tts.end", "expects_reply": expects_reply})
 
     async def _answer(self, text: str, latency: Latency, since: Callable[[], int]) -> None:
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
@@ -258,6 +334,9 @@ class VoiceSession:
             reply = await self._handle_text(text, self.room, on_delta)
             if (rest := chunker.flush()) is not None:
                 await sentences.put(rest)
+        except asyncio.CancelledError:
+            speaker.cancel()  # abgebrochen: nicht noch die restlichen Sätze erzeugen
+            raise
         finally:
             self._sentences = None
             await sentences.put(None)
@@ -273,6 +352,9 @@ class VoiceSession:
             )
 
     async def close(self) -> None:
+        if self._guess is not None:
+            self._guess[1].cancel()
+            self._guess = None
         for task in list(self._tasks):
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)

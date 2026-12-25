@@ -5,6 +5,11 @@ from typing import Literal
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+SupertonicVoice = Literal[
+    "frau-1", "frau-2", "frau-3", "frau-4", "frau-5",
+    "mann-1", "mann-2", "mann-3", "mann-4", "mann-5",
+]  # fmt: skip
+
 
 class Settings(BaseSettings):
     """Konfiguration aus Umgebungsvariablen bzw. .env (Prefix CAT_)."""
@@ -106,13 +111,19 @@ class Settings(BaseSettings):
     summarize_sessions: bool = True
     # Code-Sandbox (Phase 9): Tool run_python, Container homelm-sandbox ohne Netzwerk.
     sandbox: bool = True
-    # Sprache (Phase 6): STT faster-whisper, TTS Piper, VAD Silero. Modelle in data/models.
+    # Sprache (Phase 6): STT faster-whisper, TTS Supertonic oder Piper, VAD Silero.
+    # Modelle in data/models.
     voice: bool = False
     stt_model: str = "small"  # small (Standard, nach Messung) oder base, siehe docs/voice.md
     stt_compute: str = "int8"
     stt_threads: int = 4
+    # Stimme: supertonic klingt natürlicher, piper antwortet schneller und ist immer der Ersatz.
+    tts_engine: Literal["supertonic", "piper"] = "supertonic"
+    supertonic_voice: SupertonicVoice = "mann-2"
+    tts_threads: int = 3  # Rechenthreads für Supertonic
     tts_voice: str = "de_DE-thorsten-medium"
     vad_silence_s: float = 1.1  # Pause bis zum Ende der Äußerung
+    voice_early: bool = True  # Texterkennung schon in der Pause beginnen (docs/voice.md)
     # Aktivierungsphrasen für das Browser-Mikrofon (voice/wake.py): ohne sie antwortet Cat nicht.
     wake_required: bool = True
     wake_phrases: str = "hey cat,hallo cat,okay cat"  # kommagetrennt
@@ -141,6 +152,31 @@ class Settings(BaseSettings):
     reflect_idle_s: float = 60.0
     knowledge_cache: bool = True
 
+    skills: bool = True  # mündlich beschriebene Skills (skills/, docs/skills.md)
+
+    # Erste Stufe vor dem lokalen Modell: feste Sätze und Gerätebefehle (quick/, docs/quick.md)
+    quick: bool = True
+
+    @property
+    def log_file(self) -> Path:
+        return self.data_dir / "cat.log"
+
+    @property
+    def doctor_file(self) -> Path:
+        return self.data_dir / "doctor-chat.json"
+
+    @property
+    def quick_file(self) -> Path:
+        return self.data_dir / "quick.json"
+
+    @property
+    def scripts_file(self) -> Path:
+        return self.data_dir / "scripts.json"
+
+    @property
+    def skills_file(self) -> Path:
+        return self.data_dir / "skills.json"
+
     @property
     def lexicon_file(self) -> Path:
         return self.data_dir / "lexicon.json"
@@ -157,6 +193,34 @@ class Settings(BaseSettings):
     # Lernen aus Wiederholungen (intents/learned.py): Kurzbefehle ohne Sprachmodell.
     learn: bool = True
     learn_after: int = 2  # so oft muss dieselbe Formulierung gleich gelöst werden
+    # ESPHome-Satelliten (esphome/, z. B. Echo Dot mit techo5): Cat verbindet sich zum Gerät. Das
+    # Gerät holt die gesprochene Antwort per HTTP ab und braucht dafür eine Adresse von Cat im
+    # Heimnetz. Leer = aus `CAT_BIND_ADDR` und `CAT_HOST_PORT` der Compose-Umgebung gebildet.
+    esphome: bool = True
+    audio_base_url: str = ""
+    bind_addr: str = ""
+    host_port: int = 8090
+    timezone: str = "Europe/Berlin"  # Compose setzt daraus auch TZ (Uhrzeit in Antworten)
+    # Alltagsfunktionen (assistant/, docs/assistant.md). Nachrichten und Radio holen Daten aus dem
+    # Internet und sind deshalb erst nach ausdrücklicher Freigabe an.
+    assistant: bool = True
+    news: bool = False
+    news_url: str = "https://www.tagesschau.de/index~rss2.xml"
+    radio: bool = False
+    radio_search_url: str = "https://de1.api.radio-browser.info"
+    # Kalender (CalDAV, z. B. Nextcloud mit eigenem App-Passwort). Leer = aus. Eintragen nur mit
+    # `caldav_write`; `caldav_calendar` ist ein Teil der Kalenderadresse, z. B. "personal".
+    caldav_url: str = ""
+    caldav_user: str = ""
+    caldav_password: SecretStr | None = None
+    caldav_write: bool = False
+    caldav_calendar: str = ""
+    # Familienkalender über openHAB lesen und schreiben (docs/kalender.md). Geht vor CalDAV.
+    calendar_openhab: bool = False
+    # Musik-Player, eigene Anwendung (docs/music.md). Er zeigt beide Zeilen selbst an.
+    music_url: str = ""
+    # Musik leiser, solange jemand mit Cat spricht (Anlage und Echo).
+    music_duck: bool = True
     # openHAB (Phase 4). Token optional (lokal ist die REST-API oft offen).
     openhab_url: str = "http://host.docker.internal:8080"
     openhab_token: SecretStr | None = None
@@ -172,6 +236,47 @@ class Settings(BaseSettings):
     weather_lon: float | None = None
     weather_name: str = ""
     weather_ttl_s: float = 600.0
+
+    @property
+    def overrides_file(self) -> Path:
+        return self.data_dir / "config" / "overrides.json"
+
+    @property
+    def clock_file(self) -> Path:
+        return self.data_dir / "clock.json"
+
+    @property
+    def lists_file(self) -> Path:
+        return self.data_dir / "lists.json"
+
+    @property
+    def quiet_file(self) -> Path:
+        return self.data_dir / "do-not-disturb.json"
+
+    @property
+    def radio_file(self) -> Path:
+        return self.data_dir / "config" / "radio.yaml"
+
+    @property
+    def ui_settings_file(self) -> Path:
+        return self.data_dir / "config" / "settings.json"
+
+    @property
+    def audio_url(self) -> str:
+        """Adresse, unter der Geräte im Heimnetz Cat erreichen (ohne Schrägstrich am Ende)."""
+        if self.audio_base_url:
+            return self.audio_base_url.rstrip("/")
+        if self.bind_addr and self.bind_addr not in ("127.0.0.1", "0.0.0.0", "localhost"):
+            return f"http://{self.bind_addr}:{self.host_port}"
+        return ""
+
+    @property
+    def esphome_file(self) -> Path:
+        return self.data_dir / "config" / "esphome.yaml"
+
+    @property
+    def esphome_keys_dir(self) -> Path:
+        return self.data_dir / "config" / "esphome-keys"
 
     @property
     def satellites_file(self) -> Path:

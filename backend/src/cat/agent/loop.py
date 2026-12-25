@@ -16,6 +16,8 @@ log = logging.getLogger("cat.agent")
 LIMIT_NOTICE = "(Ich breche hier ab: zu viele Werkzeugschritte für eine Antwort.)"
 # Werkzeuge, mit denen eine Aussage über Geräte belegt wird.
 DEVICE_TOOLS = frozenset({"set_state", "get_state", "list_devices"})
+# Führen einen Befehl aus und liefern selbst die fertige Antwort.
+ACTING_TOOLS = frozenset({"set_state", "assistant", "echo"})
 # So viele Zeichen einer Antwort werden zurückgehalten, bis klar ist, dass sie keine unbelegte
 # Erfolgsmeldung ("Okay, das Licht ist aus") ist, oder bis der erste Satz zu Ende ist.
 HOLD_CHARS = 80
@@ -223,7 +225,7 @@ class Agent:
                 ", ".join(c.name for c in calls),
                 raw_out,
             )
-            decided = all(c.name == "set_state" or not command for c in calls)
+            decided = all(c.name in ACTING_TOOLS or not command for c in calls)
             if ok_count == len(calls) and len(fresh) == len(calls) and decided:
                 # Jedes Werkzeug lieferte seinen fertigen Antworttext: kein zweiter Modellaufruf.
                 yield ("\n\n" if wrote_text else "") + "\n".join(fresh)
@@ -296,9 +298,9 @@ class Agent:
 
 _CALL_TEXT = re.compile(r"^\s*(\w+)\((.*)\)\s*$", re.DOTALL)
 _BARE_CALL = re.compile(r"^\s*`?(\w+)`?\s*(?P<json>\{.*\})?\s*$", re.DOTALL)
-_COMPACT_START = re.compile(r"^\s*[SGLA]\|")
-_COMPACT_LINE = re.compile(r"^\s*([SGLA])\|(.*)$")
-_COMPACT_LETTERS = frozenset("SGLA")
+_COMPACT_START = re.compile(r"^\s*[SGLAE]\|")
+_COMPACT_LINE = re.compile(r"^\s*([SGLAE])\|(.*)$")
+_COMPACT_LETTERS = frozenset("SGLAE")
 MAX_COMPACT_CALLS = 4
 
 
@@ -310,7 +312,8 @@ def _compact_calls(text: str, registry: ToolRegistry) -> list[ToolCall]:
     """Kurzzeilen des Modells als Werkzeugaufrufe. Eine Zeile je Aufruf:
 
     S|Gerät|Befehl (set_state), G|Gerät (get_state), L|Stichwort|Zustand (list_devices),
-    A|Stichwort|Zustand (list_automations). Steht in der Antwort etwas anderes, gilt sie nicht.
+    A|Stichwort|Zustand (list_automations), E|Befehl (echo). Steht in der Antwort etwas anderes,
+    gilt sie nicht.
     """
     calls: list[ToolCall] = []
     for index, line in enumerate(raw for raw in text.splitlines() if raw.strip()):
@@ -330,6 +333,8 @@ def _compact_calls(text: str, registry: ToolRegistry) -> list[ToolCall]:
                 args["query"] = parts[0]
             if len(parts) > 1 and parts[1]:
                 args["state"] = parts[1]
+        elif kind == "E" and parts[0]:
+            name, args = "echo", {"command": parts[0]}
         else:
             return []
         if registry.get(name) is None:

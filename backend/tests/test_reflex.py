@@ -1,0 +1,456 @@
+"""Stufe 1 (docs/reflex.md): Der ganze Befehlskatalog, Rückfragen, mehrere Befehle, Verlauf."""
+
+import asyncio
+import re
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from cat.agent.context import recent_exchanges
+from cat.claude.text import build_prompt
+from cat.intents.text import awning_terms
+from cat.quick.stage import who_answers
+from cat.reflex import facts, help
+from cat.reflex.help import catalogue
+from cat.voice.vad import Segmenter, VadConfig
+from cat.ws.protocol import ChatMessage
+from tests.test_assistant import WEATHER
+from tests.test_quick import DEVICES, Env, spec
+from tests.test_voice import Collector, FakeStt, FakeVad, make_engine, stream
+
+EXTRA = [
+    spec("kaffee", "Kaffeemaschine", "switch", "Küche"),
+    spec("lese", "Leselampe", "dimmer", "Schlafzimmer").model_copy(update={"color": True}),
+]
+STATES = {
+    "steh": "40", "lese": "60", "heiz": "20", "flur": "ON", "kueche": "OFF", "wz": "OFF",
+    "terrasse": "OFF", "rollo_wz": "0", "rollo_roman": "100", "mark_n": "0", "mark_o": "0",
+    "kaffee": "OFF", "temp": "21.5",
+}  # fmt: skip
+WORDS = {
+    "lampe": "das Flurlicht", "dimmer": "die Stehlampe", "farblampe": "die Leselampe",
+    "rollo": "das Rollo Roman", "heizung": "die Heizung im Bad", "tuer": "die Haustür",
+    "schalter": "die Kaffeemaschine", "im_raum": "in der Küche", "im_heizraum": "im Bad",
+}  # fmt: skip
+# Braucht eine laufende Musikanlage oder eine gelernte Stimme: eigene Tests dort
+ELSEWHERE = {"musik_spielen", "musik_steuern", "musik_fragen", "musik_leiser", "stimmen"}
+
+
+async def make(path: Path) -> Env:
+    env = Env(path)
+    env.state.people.enabled = False
+    env.state.devices.set_discovered([*DEVICES, *EXTRA])
+    env.house.states |= STATES
+    await env.state.devices.refresh_all()
+
+    async def weather() -> dict[str, Any]:
+        days = [
+            {**row, "date": (date.today() + timedelta(days=i)).isoformat()}
+            for i, row in enumerate(WEATHER["days"])  # type: ignore[arg-type]
+        ]
+        return {**WEATHER, "days": days}
+
+    env.state.assistant._weather = weather  # type: ignore[method-assign]
+    return env
+
+
+@pytest.fixture
+async def env(tmp_path: Path) -> Env:
+    return await make(tmp_path)
+
+
+def fill(sentence: str) -> str:
+    text = re.sub(r"\{(\w+)\}", lambda m: WORDS[m.group(1)], sentence)
+    return text[:1].upper() + text[1:]
+
+
+# --- Der Katalog ---
+
+ROWS = [row for rows in catalogue().values() for row in rows if row["id"] not in ELSEWHERE]
+
+
+@pytest.mark.parametrize("row", ROWS, ids=lambda r: str(r["id"]))
+async def test_catalogue_is_understood(row: dict[str, Any], tmp_path: Path) -> None:
+    """Jeder Beispielsatz landet auf der Stufe, die docs/befehle.md verspricht."""
+    for index, sentence in enumerate(row["say"]):
+        env = await make(tmp_path / str(index))
+        if before := row.get("davor"):
+            await env.say(fill(before))
+        env.provider.calls.clear()
+        answer = await env.say(fill(sentence))
+        assert answer, sentence
+        assert env.asked_model == (row.get("stufe", 1) == 2), f"{fill(sentence)} -> {answer}"
+
+
+def test_catalogue_is_well_formed() -> None:
+    ids = [r["id"] for rows in catalogue().values() for r in rows]
+    assert len(ids) == len(set(ids)) >= 80
+    assert sum(len(r["say"]) for rows in catalogue().values() for r in rows) >= 350
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mach das Licht nicht an",
+        "Ich habe das Licht im Flur angemacht",
+        "Öffne die Haustür",
+        "Mach die Haustür auf und das Flurlicht an",
+        "Wenn das Flurlicht an ist, mach die Stehlampe aus",
+        "Warum ist das Flurlicht an",
+        "Wie funktioniert ein Timer",
+        "Ich möchte wissen was ein Timer ist",
+        "Schreib ein Gedicht über das Flurlicht",
+        "Meine Mutter hat das Licht ausgemacht",
+        "Was würde passieren wenn ich das Licht im Flur ausmache",
+        "Mach das Licht im Keller an",
+        "Mach das Fenster auf",
+        "Mach das Flurlicht an und erklär mir die Relativitätstheorie",
+        "Stell die Waschmaschine auf 60 Grad",
+        "Wir brauchen mehr Zeit",
+        "Wie weit ist der Mond weg",
+        "Wie wird man Pilot",
+        "Ich will nicht dass du das Licht ausmachst",
+        "Mach das Flurlicht an wenn es dunkel wird",
+        "Streich die Wand rot",
+        "Übersetze Licht an ins Englische",
+    ],
+)
+async def test_the_model_gets_what_is_not_clear(env: Env, text: str) -> None:
+    await env.say(text)
+    assert env.asked_model and not env.house.sent
+
+
+# --- Geräte ---
+
+
+@pytest.mark.parametrize(
+    ("text", "sent"),
+    [
+        ("Mach die Stehlampe heller", [("steh", "60")]),
+        ("Dimme die Stehlampe um 10 Prozent runter", [("steh", "30")]),
+        ("Die Heizung im Bad zwei Grad wärmer", [("heiz", "22")]),
+        ("Dreh die Heizung im Bad etwas runter", [("heiz", "19.5")]),
+        ("Das Rollo Roman ein Stück hoch", [("rollo_roman", "80")]),
+        ("Mach die Leselampe rot", [("lese", "color:rot")]),
+        ("Dreh das Licht in der Küche ab", [("kueche", "off")]),
+        ("Mach das Licht an der Terrasse aus", [("terrasse", "off")]),
+        ("Mach das Flurlicht und die Stehlampe aus", [("flur", "off"), ("steh", "off")]),
+        ("Mach die Stehlampe an und die Leselampe aus", [("steh", "on"), ("lese", "off")]),
+        ("Rollo Roman auf, Rollo Wohnzimmer zu", [("rollo_roman", "up"), ("rollo_wz", "down")]),
+        ("Mach die Stehlampe rot", []),  # kann keine Farben, das sagt Cat
+    ],
+)
+async def test_commands(env: Env, text: str, sent: list[tuple[str, str]]) -> None:
+    await env.say(text)
+    assert env.house.sent == sent and not env.asked_model
+
+
+async def test_colours_reach_openhab_as_hsb() -> None:
+    from cat.plugins.openhab import translate_command
+
+    lamp = EXTRA[1]
+    assert translate_command(lamp, "color:blau", "40") == "240,100,40"
+    assert translate_command(lamp, "color:blau", None).startswith("240,100,")
+
+
+async def test_steps_need_a_known_state(env: Env) -> None:
+    env.house.states.pop("steh")
+    env.state.devices.set_discovered([*DEVICES, *EXTRA])
+    answer = await env.say("Mach die Stehlampe heller")
+    assert not env.house.sent and "Stehlampe" in answer
+
+
+async def test_satellite_room_counts(env: Env) -> None:
+    await env.say("Mach das Licht aus", room="Küche")
+    await env.say("Dimm das Licht auf 20 Prozent", room="Wohnzimmer")
+    assert env.house.sent == [("kueche", "off"), ("steh", "20")]
+
+
+async def test_follow_ups_use_the_last_device(env: Env) -> None:
+    for text in ("Mach die Leselampe an", "Auf 40 Prozent", "Heller", "Blau"):
+        await env.say(text)
+    assert env.house.sent == [
+        ("lese", "on"), ("lese", "40"), ("lese", "60"), ("lese", "color:blau"),
+    ]  # fmt: skip
+    assert not env.asked_model
+
+
+@pytest.mark.parametrize(
+    ("text", "way"),
+    [
+        ("Markisen schließen", "down"),
+        ("Fahr die Markisen aus", "down"),
+        ("Kannst du die Markisen bitte ausfahren?", "down"),
+        ("Markisen raus", "down"),
+        ("Markisen öffnen", "up"),
+        ("Fahr die Markisen wieder ein", "up"),
+        ("Markisen einfahren", "up"),
+    ],
+)
+async def test_closing_an_awning_means_extending_it(env: Env, text: str, way: str) -> None:
+    await env.say(text)
+    assert env.house.sent == [("mark_n", way), ("mark_o", way)] and not env.asked_model
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Soll man Markisen bei Regen einfahren?",
+        "Markisen hoch und Licht aus",
+        "Fahr das Auto aus der Garage",
+        "Meine Markise hat einen Riss, was kostet es, sie reparieren zu lassen, ohne sie auszufahren?",
+    ],
+)
+def test_other_sentences_keep_their_words(text: str) -> None:
+    assert awning_terms(text) == text
+
+
+# --- Rückfragen ---
+
+
+async def test_cat_asks_which_light(env: Env) -> None:
+    assert (await env.say("Mach das Licht an")).startswith("Welches Licht meinst du: ")
+    assert not env.house.sent
+    await env.say("Küche und Wohnzimmer")
+    assert env.house.sent == [("kueche", "on"), ("wz", "on")]
+
+
+CHRISTMAS = [
+    spec("ketten", "Lichterketten Betrieb", "switch", "Terrasse"),
+    spec("zeit", "Zeitschaltung Weihnachtsbeleuchtung", "switch", "Terrasse"),
+]
+
+
+@pytest.mark.parametrize("room", [None, "Bad"])
+async def test_light_alone_is_not_the_fairy_lights(env: Env, room: str | None) -> None:
+    env.state.devices.set_discovered([*DEVICES, *EXTRA, *CHRISTMAS])
+    env.house.states |= {"ketten": "OFF", "zeit": "OFF"}
+    await env.state.devices.refresh_all()
+    answer = await env.say("Mach das Licht an", room=room)
+    assert answer.startswith("Welches Licht meinst du") and not env.house.sent
+    await env.say("Abbrechen")
+    await env.say("Lichterketten an")
+    assert env.house.sent == [("ketten", "on")]
+
+
+async def test_all_lights_leave_the_timer_alone(env: Env) -> None:
+    env.state.devices.set_discovered([*DEVICES, *EXTRA, *CHRISTMAS])
+    env.house.states |= {"ketten": "ON", "zeit": "ON"}
+    await env.state.devices.refresh_all()
+    await env.say("Alle Lichter aus")
+    items = [i for i, _ in env.house.sent]
+    assert "ketten" in items and "zeit" not in items
+
+
+async def test_another_command_drops_the_question(env: Env) -> None:
+    await env.say("Mach das Licht an")
+    assert "Uhr" in await env.say("Wie spät ist es?")
+    await env.say("Küche")
+    assert not env.house.sent
+
+
+async def test_question_can_be_cancelled(env: Env) -> None:
+    await env.say("Mach das Licht an")
+    await env.say("Abbrechen")
+    assert not env.house.sent and not env.asked_model
+
+
+async def test_offers(env: Env) -> None:
+    assert "Einkaufsliste setzen?" in await env.say("Wir brauchen noch Milch")
+    assert "Milch" in await env.say("Ja, gerne")
+    assert "Milch" in await env.say("Was steht auf der Einkaufsliste?")
+    assert "wecken?" in await env.say("Ich muss morgen um 7 aufstehen")
+    assert "wecke dich morgen um 7 Uhr" in await env.say("Ja")
+    assert "Heizung" in await env.say("Es ist zu warm im Bad")
+    assert await env.say("Nein") and not env.house.sent
+    assert not env.asked_model
+
+
+# --- Mehrere Befehle ---
+
+
+async def test_several_commands_in_one_sentence(env: Env) -> None:
+    answer = await env.say(
+        "Mach das Flurlicht aus, stell einen Timer auf 5 Minuten und wie spät ist es"
+    )
+    assert env.house.sent == [("flur", "off")]
+    assert "5 Minuten" in answer and "Es ist" in answer and not env.asked_model
+
+
+async def test_lists_and_reminders_stay_whole(env: Env) -> None:
+    await env.say("Setz Milch, Eier und Butter auf die Einkaufsliste")
+    assert env.state.assistant.lists.lists["Einkaufsliste"] == ["Milch", "Eier", "Butter"]
+    assert "Wäsche und Müll" in await env.say("Erinnere mich um 18 Uhr an Wäsche und Müll")
+
+
+async def test_question_comes_last(env: Env) -> None:
+    answer = await env.say("Mach das Licht aus und die Rollos runter")
+    assert answer.endswith("?") and [c for _, c in env.house.sent] == ["down", "down"]
+    await env.say("Flur")
+    assert env.house.sent[-1] == ("flur", "off")
+
+
+async def test_nothing_runs_when_a_part_is_unknown(env: Env) -> None:
+    await env.say("Mach das Flurlicht aus und bestell mir den neuen Roman von Kehlmann in blau")
+    assert env.asked_model and not env.house.sent
+
+
+# --- Auskünfte und Hilfe ---
+
+NOW = datetime(2026, 12, 24, 22, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+
+
+@pytest.mark.parametrize(
+    ("text", "answer"),
+    [
+        ("Welcher Tag war gestern", "Gestern war Mittwoch, der 23. Dezember 2026."),
+        ("Ist 2028 ein Schaltjahr", "Ja, 2028 ist ein Schaltjahr."),
+        ("Ist 91 eine Primzahl", "Nein, 91 ist durch 7 teilbar."),
+        ("Was ist die Hälfte von 90", "Das ist 45."),
+        ("Welche Mondphase haben wir", "Heute ist Vollmond."),  # 24.12.2026, 02:28 Uhr
+        ("Wann ist Vollmond", "Vollmond ist heute."),
+        ("Wann ist Neumond", "Neumond ist am Donnerstag, dem 7. Januar."),
+        ("Buchstabiere Käse", "Käse: K, Ä, S, E."),
+        ("Wie wird es heute", None),
+    ],
+)
+def test_facts(text: str, answer: str | None) -> None:
+    assert facts.answer(text, NOW) == answer
+
+
+async def test_help_names_real_devices(env: Env) -> None:
+    assert "Timer" in await env.say("Was kannst du?")
+    assert "Flurlicht" in await env.say("Was kannst du mit Licht?")
+    assert "{" not in help.as_markdown(env.state.devices)
+
+
+async def test_who_answers_changes_nothing(env: Env) -> None:
+    for text, by in (
+        ("Mach das Licht an", "Geräte schalten"),
+        ("Wirf eine Münze", "Eingebaute Alltagsfunktion"),
+        ("Mach das Flurlicht aus und die Stehlampe an", "Mehrere Befehle nacheinander"),
+        ("Gib mir ein Rätsel", "Spiele und Rätsel"),
+        ("Wie wird man Pilot", "Die KI"),
+    ):
+        assert (await who_answers(env.state, text))["by"] == by, text
+    assert not env.house.sent and not env.state.reflex.asking("chat")
+
+
+async def test_first_stage_is_fast(env: Env) -> None:
+    texts = [
+        "Mach das Flurlicht aus",
+        "Wie spät ist es",
+        "Mach das Flurlicht an und die Stehlampe aus",
+    ]
+    started = time.perf_counter()
+    for text in texts:
+        await env.say(text)
+    assert time.perf_counter() - started < 1.0
+
+
+async def test_switched_off_areas_stay_quiet(env: Env) -> None:
+    await env.quick.save_builtin(["unterhaltung", "hilfe"], True, {})
+    await env.say("Gib mir ein Rätsel")
+    assert env.asked_model
+
+
+# --- Gemeinsamer Verlauf der Stufen ---
+
+
+async def test_model_sees_what_the_first_stage_said(env: Env) -> None:
+    joke = await env.say("Erzähl mir einen Witz")
+    await env.say("Den Witz verstehe ich nicht, erklär ihn")
+    sent = str(env.provider.calls[-1])
+    assert joke[:60] in sent and "Eben im Gespräch" in sent
+
+
+def _message(role: str, text: str, **more: Any) -> ChatMessage:
+    return ChatMessage(id="x", role=role, text=text, ts=time.time(), **more)  # type: ignore[arg-type]
+
+
+def test_short_answers_keep_their_question() -> None:
+    rows = [
+        _message("user", "Mach das Licht an", tooled=True),
+        _message("assistant", "Welches Licht meinst du: Flur oder Küche?", tooled=True),
+        _message("user", "Küche", tooled=True),
+        _message("assistant", "Okay, Küchenlicht ist an.", tooled=True),
+    ]
+    assert "„Küche“ (auf „Welches Licht meinst du" in recent_exchanges(rows)
+
+
+def test_claude_sees_who_answered() -> None:
+    rows = [
+        _message("user", "Mach das Flurlicht an", tooled=True),
+        _message("assistant", "Okay, Flurlicht ist an.", tooled=True, stage="reflex"),
+        _message("user", "Warum ist der Himmel blau?"),
+        _message("assistant", "Wegen der Streuung.", stage="local"),
+        _message("user", "Genauer bitte"),
+    ]
+    prompt = build_prompt(rows, "", "", False)
+    assert "Cat (feste Antwort): Okay, Flurlicht ist an." in prompt
+    assert "Cat (lokales Modell): Wegen der Streuung." in prompt
+
+
+# --- Vorgezogene Spracherkennung ---
+
+
+def test_segmenter_reports_a_short_pause() -> None:
+    config = VadConfig(silence_s=1.0, early_s=0.45)
+    seg = Segmenter(FakeVad([1.0] * 20), config)
+    events = seg.feed(stream(80))
+    assert [e.kind for e in events] == ["start", "pause", "end"]
+    assert events[1].pcm == events[2].pcm
+
+
+def test_segmenter_guesses_at_most_twice() -> None:
+    burst = [1.0] * 15 + [0.0] * 20
+    seg = Segmenter(FakeVad(burst * 4), VadConfig(silence_s=1.0, early_s=0.45))
+    kinds = [e.kind for e in seg.feed(stream(200))]
+    assert kinds.count("pause") == 2 and kinds[-1] == "end"
+
+
+async def _speak(probs: list[float]) -> tuple[FakeStt, Collector]:
+    from cat.voice.pipeline import Reply, VoiceSession
+
+    stt = FakeStt()
+    engine, out = make_engine(stt, probs), Collector()
+    engine.vad_config = VadConfig(silence_s=1.0, early_s=0.45)
+
+    async def handle(text: str, room: str | None, on_delta: Any) -> Reply:
+        return Reply("Ok.", 0.0)
+
+    session = VoiceSession(engine, handle, out.send_json, out.send_audio)
+    for _ in range(100):  # Stück für Stück, damit die Erkennung in der Pause anläuft
+        await session.feed(stream(1))
+        await asyncio.sleep(0.002)
+        if session.busy:
+            break
+    await session.wait()
+    return stt, out
+
+
+async def test_early_recognition_is_reused() -> None:
+    stt, out = await _speak([1.0] * 20)
+    assert len(stt.prompts) == 1
+    assert out.types().count("voice.transcript") == 1
+
+
+async def test_early_recognition_is_dropped_when_speech_goes_on() -> None:
+    stt, out = await _speak([1.0] * 15 + [0.0] * 20 + [1.0] * 15)
+    assert len(stt.prompts) == 2  # eine verworfen, die zweite gilt
+    assert out.types().count("voice.transcript") == 1
+
+
+def test_command_docs_are_current() -> None:
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[2]
+    found = importlib.util.spec_from_file_location("docs", root / "scripts" / "command_docs.py")
+    assert found and found.loader
+    module = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    assert (root / "docs" / "befehle.md").read_text(encoding="utf-8") == module.render()

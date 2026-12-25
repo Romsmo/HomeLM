@@ -151,6 +151,16 @@ def test_context_contains_matching_memories_only(tmp_path: Path) -> None:
     assert mem.context_for("Wie spät ist es?") == ""
 
 
+def test_brief_context_for_spoken_questions(tmp_path: Path) -> None:
+    mem = memory(tmp_path)
+    for i in range(4):
+        mem.remember(f"Kaffee {i}", f"Kaffee Nummer {i}. " + "Sehr ausführlich. " * 40, "vorlieben")
+    full = mem.context_for("Welcher Kaffee?")
+    brief = mem.context_for("Welcher Kaffee?", brief=True)
+    assert full.count("\n- ") == 3 and brief.count("\n- ") == 2
+    assert len(brief) < 550 < len(full)
+
+
 def test_secrets_are_not_stored(tmp_path: Path) -> None:
     mem = memory(tmp_path)
     for text in (
@@ -324,20 +334,20 @@ def test_memory_survives_restart_and_model_change(tmp_path: Path) -> None:
     assert "memory_search" in model_b.calls[0]["tool_names"]
 
     # Unabhängige Frage: keine Erinnerungen im Prompt.
-    other = FakeProvider([TextDelta("Es ist spät.")])
-    chat(make_app(tmp_path), "Wie spät ist es?", other)
+    other = FakeProvider([TextDelta("Lima.")])
+    chat(make_app(tmp_path), "Wie heißt die Hauptstadt von Peru?", other)
     assert "Erinnerungen aus dem Gedächtnis" not in other.calls[0]["system"]
 
 
 def test_chat_is_logged_per_session_and_clear_starts_a_new_one(tmp_path: Path) -> None:
     app = make_app(tmp_path)
-    chat(app, "Hallo Cat", FakeProvider([TextDelta("Hallo!")]))
+    chat(app, "Bist du da?", FakeProvider([TextDelta("Hallo!")]))
     first = app.state.cat.memory.sessions.session_id
     files = list((tmp_path / "sessions").glob("*.jsonl"))
     assert len(files) == 1
     rows = [json.loads(x) for x in files[0].read_text(encoding="utf-8").splitlines()]
     assert [(r["role"], r["text"]) for r in rows] == [
-        ("user", "Hallo Cat"),
+        ("user", "Bist du da?"),
         ("assistant", "Hallo!"),
     ]
     with TestClient(app) as client:

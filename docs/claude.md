@@ -6,7 +6,7 @@ Cat beantwortet **alles selbst mit dem lokalen Modell** (Ollama auf dem Server, 
 Eingabe (Chat, Sprache, Satellit)
    |
    v
-Gelernter Kurzbefehl (ohne LLM, ohne Internet)  --- bekannt? ---> Antwort
+Stufe 1: feste Befehle (docs/reflex.md, ohne Internet)  --- verstanden? ---> Antwort
    |
    v
 Lokales Modell (Ollama, Werkzeuge: Geräte, Gedächtnis, Stage, Rechnen)  --- antwortet ---> Antwort
@@ -62,6 +62,14 @@ Gesichert ist das **im Backend**, nicht im Prompt:
 - Antworten mit Aktionen tragen die Fußzeile *Claude hat dabei geholfen*, reine Textantworten wie bisher *Antwort von Claude*.
 
 Ausschalten: `CAT_CLAUDE_SUPERVISE=false` (dann antwortet Claude nur mit Text). Das Gedächtnis, die Dateien und die Datenschutzgrenzen bleiben wie oben. **Datenschutz:** Der Gerätekatalog (Namen, Räume, Zustände der sichtbaren Geräte) geht dabei an Anthropic, genau wie die Notizen. Das ist Teil der ausdrücklichen Freigabe für Fragen über das Abo (Chatverlauf und Notizen), aber neu im Umfang: Wer das nicht möchte, setzt `CAT_CLAUDE_SUPERVISE=false`.
+
+## Claude baut Skills
+
+Für Skills, die das lokale Modell nicht schafft, liefert Claude einen Plan als JSON (`docs/skills.md`). Cat prüft ihn, spielt ihn zur Probe durch und speichert ihn erst nach dem Ja des Nutzers. Das zählt als eine Frage im Tageslimit.
+
+## Fehlerhilfe
+
+In der Verwaltung sucht Claude mit dir Fehler von Cat: `docs/doctor.md`. Dafür liest es auch Log und Protokoll. Eine Nachricht zählt als eine Frage im Tageslimit.
 
 ## Schutz und Grenzen
 

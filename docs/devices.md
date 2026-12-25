@@ -4,6 +4,8 @@
 
 Cat sieht und steuert nur Geräte aus der **Allowlist** `data/config/devices.yaml` (auf dem Server `/srv/homelm/data/config/devices.yaml`) und, wenn eingeschaltet, die automatisch erkannten openHAB-Items (nächster Abschnitt). openHAB hat auf diesem Server rund 500 Items. Die Datei wird beim Start gelesen: nach einer Änderung `docker compose restart` im Ordner `/srv/homelm`.
 
+Namen, Räume und Sperren lassen sich auch in der Verwaltung ändern (`docs/admin.md`), ohne Neustart. Sie liegen in `overrides.json` und gelten vor `devices.yaml`.
+
 Ist die Datei fehlerhaft, sieht Cat **keine** Geräte (fail closed), und das Geräte-Panel zeigt die Fehlermeldung.
 
 ## Alle openHAB-Items automatisch (empfohlen)
@@ -108,6 +110,9 @@ Bei einem Befehl ("Schließe die Markisen") sucht Cat den Namen in **allen** ope
 - **Passender Befehl:** Schickt das Modell zu einem Rollladen "on" oder "off", obwohl der Nutzer eindeutig "schließen" oder "öffnen" gesagt hat, nimmt Cat `down` bzw. `up`. Ohne eindeutiges Wort ("Mach die Markise aus") passiert nichts.
 - **Neue Geräte sofort:** Findet Cat einen Namen nicht (oder nur einen Sensor), liest es die Item-Liste von openHAB **sofort** neu und sucht noch einmal (höchstens alle 15 Sekunden; die regelmäßige Erkennung alle 10 Minuten bleibt). Ein gerade in openHAB angelegtes Item ist so gleich ansprechbar. Das gilt für Befehle und Zustandsfragen.
 - Was Cat nie steuert, bleibt wie oben beschrieben nur lesbar (Schlösser, Tore, Alarm, Technik).
+
+- **Art und Ort** (seit 2026-12-24): "Rollladen Treppenhaus" findet das "Treppenrollo", wenn genau ein Rollladen dort passt.
+- **Raum des Satelliten:** Hängt das Modell ihn von selbst an ("Terrassenlicht Wohnzimmer"), obwohl ihn niemand gesagt hat, gilt zuerst der Name ohne Raum.
 
 ### Szenarien, Gruppen und "alle Rollos" (seit 2026-12-11)
 

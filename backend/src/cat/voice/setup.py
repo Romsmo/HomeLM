@@ -10,8 +10,9 @@ from cat.devices.service import DeviceService
 from cat.voice.pipeline import VoiceEngine
 from cat.voice.speaker import SpeakerEncoder, ensure_model
 from cat.voice.stt import WhisperStt
+from cat.voice.supertonic import SupertonicTts
 from cat.voice.tts import PiperTts
-from cat.voice.vad import SileroVad, VadConfig
+from cat.voice.vad import EARLY_S, SileroVad, VadConfig
 
 log = logging.getLogger("cat.voice")
 
@@ -23,7 +24,7 @@ def recognition_prompt(devices: DeviceService) -> str:
     "Kiche"). Whisper nutzt nur die letzten ~220 Zeichen, daher kurz halten."""
     rooms = sorted({s.room for s in devices.listed_specs})[:12]
     names = [s.name for s in devices.listed_specs][:12]
-    wake = " Hey Cat. Hallo Cat. Okay Cat."
+    wake = " Lauter. Leiser. Stopp. Pause. Hey Cat. Hallo Cat. Okay Cat."
     if not rooms:
         return wake.strip()
     text = "Smart Home: " + ", ".join([*rooms, *names, "Licht", "Rollladen", "Heizung"]) + "."
@@ -32,6 +33,19 @@ def recognition_prompt(devices: DeviceService) -> str:
 
 def voice_file(settings: Settings) -> Path:
     return settings.models_dir / "piper" / f"{settings.tts_voice}.onnx"
+
+
+def build_tts(settings: Settings) -> SupertonicTts | PiperTts:
+    piper = PiperTts(voice_file(settings), nice=settings.voice_nice)
+    if settings.tts_engine == "piper":
+        return piper
+    return SupertonicTts(
+        settings.models_dir,
+        piper,
+        lambda: settings.supertonic_voice,
+        settings.tts_threads,
+        settings.voice_nice,
+    )
 
 
 def build_engine(settings: Settings, devices: DeviceService) -> VoiceEngine:
@@ -43,9 +57,11 @@ def build_engine(settings: Settings, devices: DeviceService) -> VoiceEngine:
             settings.stt_threads,
             nice=settings.voice_nice,
         ),
-        tts=PiperTts(voice_file(settings), nice=settings.voice_nice),
+        tts=build_tts(settings),
         vad_factory=SileroVad,
-        vad_config=VadConfig(silence_s=settings.vad_silence_s),
+        vad_config=VadConfig(
+            silence_s=settings.vad_silence_s, early_s=EARLY_S if settings.voice_early else 0.0
+        ),
         prompt=lambda: recognition_prompt(devices),
     )
 
@@ -74,7 +90,7 @@ async def load_engine(engine: VoiceEngine, settings: Settings) -> None:
     log.info(
         "Sprachmodelle bereit (STT %s, Stimme %s) in %.1f s",
         settings.stt_model,
-        settings.tts_voice,
+        engine.tts.voice_name,  # type: ignore[attr-defined]
         time.perf_counter() - started,
     )
     if settings.speaker and settings.people:

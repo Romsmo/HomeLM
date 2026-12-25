@@ -16,6 +16,13 @@ def _no_people_questions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CAT_PEOPLE", "false")
 
 
+@pytest.fixture(autouse=True)
+def _no_quick_responses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Eindeutige Gerätebefehle erreichen das Modell sonst nicht mehr: Die Tests des Weges über
+    das Modell laufen ohne Quick-Response, tests/test_quick.py schaltet sie ausdrücklich ein."""
+    monkeypatch.setenv("CAT_QUICK", "false")
+
+
 @pytest.fixture
 def settings() -> Settings:
     return Settings(
@@ -38,3 +45,14 @@ def client(settings: Settings) -> Iterator[TestClient]:
 def authed(client: TestClient) -> TestClient:
     assert client.post("/api/login", json={"password": PASSWORD}).status_code == 200
     return client
+
+
+@pytest.fixture(autouse=True)
+def fixed_acknowledgements(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gesprochene Antworten wechseln sonst zufällig zwischen "Okay", "Gut" und "Alles klar"."""
+
+    class Fixed:
+        def vary(self, text: str) -> str:
+            return text
+
+    monkeypatch.setattr("cat.state.Acknowledger", Fixed)

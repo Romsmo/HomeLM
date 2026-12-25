@@ -4,9 +4,10 @@ import asyncio
 import logging
 import re
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from rapidfuzz import fuzz
 
@@ -22,6 +23,7 @@ from cat.devices.commands import (
 from cat.devices.confirm import ConfirmManager
 from cat.devices.discovery import DiscoverConfig, GroupTerm
 from cat.devices.models import Control, DeviceInfo, DeviceSpec
+from cat.devices.overrides import DeviceOverride, DeviceOverrides
 from cat.devices.scenes import Scene, SceneBook
 from cat.intents.lexicon import Lexicon
 from cat.intents.text import fold, tokenize
@@ -30,6 +32,20 @@ from cat.ws.protocol import DeviceList, DeviceStateEvent, ServerEvent
 log = logging.getLogger("cat.devices")
 
 SETTLE_DELAY_S = 0.4
+
+
+HISTORY = 40  # so viele Schaltungen für "rückgängig" und "was hast du gemacht?"
+MOVING_S = 75.0  # so lange kann ein Rollladen noch unterwegs sein
+
+
+class Recent(NamedTuple):
+    """Eine ausgeführte Schaltung im Kurzzeitgedächtnis."""
+
+    device: str
+    command: str
+    at: float  # time.monotonic()
+    before: str | None  # Zustand davor
+    turn: int = 0  # Runde des Gesprächs: was der Nutzer mit einem Satz geschaltet hat
 
 
 @dataclass(frozen=True)
@@ -74,8 +90,12 @@ class DeviceService:
         emit: Callable[[ServerEvent], Awaitable[None]],
         audit: AuditLog,
         confirm: ConfirmManager,
+        overrides: DeviceOverrides | None = None,
     ) -> None:
         self._allowlist = allowlist
+        # Anpassungen aus der Verwaltung (Name, Raum, Sperre), siehe devices/overrides.py
+        self.overrides = overrides or DeviceOverrides()
+        self._base: dict[str, DeviceSpec] = {}  # ohne Anpassungen
         self._control: Control = control
         self._emit = emit
         self._audit = audit
@@ -84,6 +104,7 @@ class DeviceService:
         self._states: dict[str, RawState] = {}
         self._offline: set[str] = set()
         self.settle_delay = SETTLE_DELAY_S
+        self._settling: set[asyncio.Task[None]] = set()
         self._discovered: list[DeviceSpec] = []
         self._all: list[DeviceSpec] = []
         self._by_item: dict[tuple[str, str], list[DeviceSpec]] = {}
@@ -96,8 +117,12 @@ class DeviceService:
         self.scenes = SceneBook()
         self.trigger_scene: Callable[[Scene], Awaitable[None]] | None = None
         self.lexicon: Lexicon | None = None  # vom Nutzer erklärte Begriffe (intents/lexicon.py)
-        # (id, Befehl, Zeit, Zustand davor) der zuletzt ausgeführten Befehle
-        self.recent: list[tuple[str, str, float, str | None]] = []
+        # Meldungen des Backends mitlesen (Gerät, Zustand davor, Zustand danach): skills/service.py
+        self.state_listeners: list[Callable[[DeviceSpec, RawState | None, RawState], None]] = []
+        self.recent: list[Recent] = []  # verfällt nach `context_ttl_s`
+        # Verfällt nicht nach Zeit: Älteres nimmt Cat nur nach einer Rückfrage zurück.
+        self.history: deque[Recent] = deque(maxlen=HISTORY)
+        self.turn = 0  # zählt dialog.py mit jeder Nutzernachricht hoch
         # Kurzzeit-Gedächtnis des Gesprächs: Folgeanfragen ("mach sie wieder auf", "Ost auch")
         # beziehen sich auf die letzte Schaltung. Es verfällt nach `context_ttl_s` Sekunden.
         self.context_ttl_s = 600.0
@@ -119,6 +144,8 @@ class DeviceService:
                 continue
             merged.append(spec)
             ids.add(spec.id)
+        self._base = {s.id: s for s in merged}
+        merged = [self.overrides.apply(s) for s in merged]
         self._all = merged
         index: dict[tuple[str, str], list[DeviceSpec]] = {}
         for spec in merged:
@@ -133,6 +160,44 @@ class DeviceService:
                     stems.update(_stems(text))
         stems.update(TYPE_STEMS)
         self._stems = stems
+
+    # --- Verwaltung ---
+
+    def base(self, device_id: str) -> DeviceSpec | None:
+        """Das Gerät ohne Anpassungen (Name und Raum aus openHAB bzw. devices.yaml)."""
+        return self._base.get(device_id)
+
+    def room_of(self, base: DeviceSpec) -> str:
+        """Der Raum ohne eigene Anpassung des Geräts, aber mit umbenannten Räumen."""
+        return self.overrides.room_name(base.room)
+
+    def is_explicit(self, device_id: str) -> bool:
+        return self._allowlist.by_id(device_id) is not None
+
+    async def set_override(self, device_id: str, override: DeviceOverride) -> None:
+        self.overrides.set_device(device_id, override)
+        self._rebuild()
+        await self._emit(self.list_event())
+
+    async def rename_room(self, old: str, new: str) -> None:
+        self.overrides.rename_room(old, new, {s.room for s in self._base.values()})
+        self._rebuild()
+        await self._emit(self.list_event())
+
+    async def set_control(self, control: Control) -> None:
+        self._control = control
+        await self._emit(self.list_event())
+
+    def is_offline(self, device_id: str) -> bool:
+        return device_id in self._offline
+
+    @property
+    def backends(self) -> list[str]:
+        return sorted(self._backends)
+
+    @property
+    def errors(self) -> list[str]:
+        return [e for e in (self._allowlist.error, self.overrides.error) if e]
 
     def set_discovered(self, specs: list[DeviceSpec]) -> None:
         """Vom Backend erkannte Geräte (docs/devices.md). Ersetzt die vorige Erkennung."""
@@ -309,12 +374,13 @@ class DeviceService:
     def forget_context(self) -> None:
         """Vergisst das Kurzzeit-Gedächtnis (letzte Schaltungen und letztes Gerät)."""
         self.recent = []
+        self.history.clear()
         self._last_device = None
 
     def _prune_context(self) -> None:
         """Wirft Schaltungen weg, die länger als `context_ttl_s` her sind."""
         now = time.monotonic()
-        self.recent = [r for r in self.recent if now - r[2] <= self.context_ttl_s]
+        self.recent = [r for r in self.recent if now - r.at <= self.context_ttl_s]
 
     def context_family(self, group: list[tuple[DeviceSpec, str]]) -> list[DeviceSpec]:
         """Geräte "derselben Sorte" wie die der letzten Schaltung: gleicher Typ und Raum
@@ -330,24 +396,26 @@ class DeviceService:
         self._prune_context()
         now = time.monotonic()
         limit = self.context_ttl_s if max_age_s is None else max_age_s
-        if not self.recent or now - self.recent[-1][2] > limit:
+        if not self.recent or now - self.recent[-1].at > limit:
             return []
-        newest = self.recent[-1][2]
         known = {s.id: s for s in self._all}
-        return [(known[i], c) for i, c, t, _ in self.recent if newest - t < 8.0 and i in known]
+        return [(known[r.device], r.command) for r in _batch(self.recent) if r.device in known]
 
-    def undo_group(self, max_age_s: float | None = None) -> list[tuple[DeviceSpec, str | None]]:
-        """Die Geräte der letzten Schaltung mit ihrem Zustand VOR dem Befehl (für "rückgängig")."""
-        self._prune_context()
-        now = time.monotonic()
-        limit = self.context_ttl_s if max_age_s is None else max_age_s
-        if not self.recent or now - self.recent[-1][2] > limit:
+    def spec(self, device_id: str) -> DeviceSpec | None:
+        return next((s for s in self._all if s.id == device_id), None)
+
+    def is_name(self, text: str) -> bool:
+        """Heißt ein Gerät genau so ("Terrassenlicht" oder "Terrassen Licht")?"""
+        key = "".join(tokenize(text))
+        return any(key == "".join(tokenize(n)) for s in self._all for n in (s.name, *s.synonyms))
+
+    def last_batch(self, max_age_s: float) -> list[Recent]:
+        """Die letzte Schaltung zum Zurücknehmen (alle Geräte eines Satzes). Ein Anhalten zählt
+        nicht: Nach "Stopp" meint "rückgängig" die Fahrt davor."""
+        rows = [r for r in self.history if r.command != "stop"]
+        if not rows or time.monotonic() - rows[-1].at > max_age_s:
             return []
-        newest = self.recent[-1][2]
-        known = {s.id: s for s in self._all}
-        return [
-            (known[i], prev) for i, _, t, prev in self.recent if newest - t < 8.0 and i in known
-        ]
+        return _batch(rows)
 
     def has_item(self, backend: str, item: str) -> bool:
         return (backend, item) in self._by_item
@@ -392,7 +460,7 @@ class DeviceService:
         return [s for s in self._all if s.backend == backend]
 
     def _controllable(self, spec: DeviceSpec) -> bool:
-        if not is_controllable(spec.type) or spec.backend not in self._backends:
+        if spec.locked or not is_controllable(spec.type) or spec.backend not in self._backends:
             return False
         if self._control == "full":
             return True
@@ -443,7 +511,7 @@ class DeviceService:
 
     def list_event(self) -> DeviceList:
         return DeviceList(
-            control=self._control, error=self._allowlist.error, devices=self.snapshot()
+            control=self._control, error=next(iter(self.errors), None), devices=self.snapshot()
         )
 
     def resolve(self, ref: str, only_controllable: bool = False) -> DeviceSpec:
@@ -549,6 +617,10 @@ class DeviceService:
             primary = [s for s in contained if s.item not in hidden] or contained
             if len(primary) == 1:
                 return primary
+            pool = self._all if candidates is None else candidates
+            by_kind = [s for s in pool if s.item not in hidden and _kind_and_place(s, key)]
+            if len(by_kind) == 1:
+                return by_kind
         scored = sorted(
             ((max(fuzz.WRatio(key, n) for n in names), spec) for spec, names in folded),
             key=lambda x: -x[0],
@@ -596,8 +668,11 @@ class DeviceService:
     async def on_state_change(self, backend: str, item: str, raw: RawState) -> None:
         """Vom Backend bei Änderungen aufgerufen (SSE bzw. WebSocket)."""
         for spec in self._by_item.get((backend, item), []):
+            before = self._states.get(spec.id)
             self._states[spec.id] = raw
             self._offline.discard(spec.id)
+            for listener in self.state_listeners:
+                listener(spec, before, raw)
             if spec.listed:  # technische Geräte melden sich nicht ständig beim Browser
                 await self._emit(
                     DeviceStateEvent(id=spec.id, state=raw.state, unit=raw.unit, online=True)
@@ -615,14 +690,30 @@ class DeviceService:
 
     # --- Steuern ---
 
+    async def _settle(self, spec: DeviceSpec) -> None:
+        await asyncio.sleep(self.settle_delay)
+        await self.refresh_one(spec)
+
     async def command(self, ref: str, raw_command: str, source: str = "agent") -> str:
         """Wie `command_detailed`, gibt nur den Ergebnistext zurück."""
         return (await self.command_detailed(ref, raw_command, source)).text
 
+    def _before(self, spec: DeviceSpec) -> str | None:
+        """Der Zustand vor einem Befehl. Fährt ein Rollladen noch, zählt sein Ziel und nicht die
+        Stelle, an der er gerade zufällig ist."""
+        if spec.type == "shutter":
+            last = next((r for r in reversed(self.history) if r.device == spec.id), None)
+            if last and last.command != "stop" and time.monotonic() - last.at <= MOVING_S:
+                return {"up": "0", "down": "100"}.get(last.command, last.command)
+        raw = self._states.get(spec.id)
+        return raw.state if raw else None
+
     async def command_detailed(
-        self, ref: str, raw_command: str, source: str = "agent"
+        self, ref: str, raw_command: str, source: str = "agent", settle: bool = True
     ) -> CommandResult:
         """Führt einen Befehl aus. Wirft DeviceError, wenn er nicht ausgeführt wurde.
+        `settle=False`: nicht auf den neuen Zustand warten, er wird danach im Hintergrund gelesen
+        (Stufe 1 antwortet so sofort; ob der Befehl ankam, steht vorher schon fest).
 
         Die Prüfreihenfolge ist fest und gilt für Chat, Sprache und Oberfläche gleichermaßen:
         Allowlist, Modus, Befehl, Bestätigung (nur bei "high"), erst dann das Backend.
@@ -639,6 +730,10 @@ class DeviceService:
         if self._control == "test" and not spec.test:
             raise DeviceError(
                 f"'{spec.name}' ist kein Testgerät. Echte Geräte sind noch nicht freigegeben."
+            )
+        if spec.locked:
+            raise DeviceError(
+                f"'{spec.name}' ist in der Verwaltung gesperrt. Ich kann es nur lesen."
             )
         backend = self._backends.get(spec.backend)
         if backend is None:
@@ -662,15 +757,19 @@ class DeviceService:
                     f"Nicht ausgeführt: Bestätigung für '{spec.name}' fehlt oder wurde abgelehnt."
                 )
 
-        before = self._states.get(spec.id)
+        before = self._before(spec)
         await backend.send(spec, command)
-        self.recent = [
-            *self.recent[-7:],
-            (spec.id, command, time.monotonic(), before.state if before else None),
-        ]
+        entry = Recent(spec.id, command, time.monotonic(), before, self.turn)
+        self.recent = [*self.recent[-15:], entry]
+        self.history.append(entry)
+        if not settle:
+            task = asyncio.create_task(self._settle(spec))
+            self._settling.add(task)
+            task.add_done_callback(self._settling.discard)
+            return CommandResult(spec, command, f"Befehl gesendet: {what}.", self.info(spec))
         await asyncio.sleep(self.settle_delay)
         info = await self.refresh_one(spec)
-        shown = f"{info.state} {info.unit}".strip() if info.state is not None else "unbekannt"
+        shown = f"{info.state} {info.unit or ''}".strip() if info.state is not None else "unbekannt"
         text = f"Befehl gesendet: {what}. Zustand jetzt: {shown}."
         return CommandResult(spec, command, text, info)
 
@@ -693,6 +792,25 @@ _AREA_WORDS = frozenset(
     "aussen außen draussen draußen aussenbereich außenbereich drinnen innen haus im der die das "
     "den bei auf in am".split()
 )
+
+
+def _kind_and_place(spec: DeviceSpec, key: str) -> bool:
+    """ "Rollladen Treppenhaus" ist das "Treppenrollo": Die Art stimmt (jedes Wort für Rollladen
+    ist gleich gut), und der Rest des Namens nennt seinen Ort."""
+    words = [t for t in tokenize(key) if len(t) >= 4]
+    kinds = [w for w in words if w[:5] in SHUTTER_STEMS and not w.startswith("marki")]
+    places = {w[:5] for w in words if w not in kinds}
+    if spec.type != "shutter" or not kinds or not places or "marki" in fold(spec.name):
+        return False
+    have = _stems(f"{spec.name} {spec.room}")
+    return places <= have
+
+
+def _batch(rows: list[Recent]) -> list[Recent]:
+    """Was zusammen mit der letzten Schaltung kam: dieselbe Runde, kurz hintereinander."""
+    last = rows[-1]
+    span = 15.0 if last.turn else 8.0  # das Modell braucht zwischen zwei Geräten manchmal Zeit
+    return [r for r in rows if r.turn == last.turn and last.at - r.at < span]
 
 
 def _stems(text: str) -> set[str]:

@@ -1,5 +1,6 @@
 """Kurze deutsche Antworttexte für Gerätebefehle und Zustände (ohne LLM)."""
 
+from cat.devices.colors import PREFIX, shown
 from cat.devices.models import DeviceInfo, DeviceSpec
 
 
@@ -22,6 +23,8 @@ def confirm_text(spec: DeviceSpec, command: str) -> str:
     }
     if command in texts:
         return texts[command]
+    if command.startswith(PREFIX):
+        return f"Okay, {n} leuchtet in {shown(command)}."
     if spec.type == "thermostat":
         return f"Okay, {n} ist auf {_num(command)} Grad gestellt."
     if spec.type == "shutter":
@@ -60,6 +63,8 @@ def join_names(names: list[str]) -> str:
 def _plural_tail(spec: DeviceSpec, command: str) -> str:
     if command in _PLURAL:
         return _PLURAL[command]
+    if command.startswith(PREFIX):
+        return f"leuchten in {shown(command)}"
     number = command.replace(".0", "")
     if spec.type == "thermostat":
         return f"sind auf {_num(command)} Grad gestellt"
@@ -90,6 +95,19 @@ def confirm_many(items: list[tuple[DeviceSpec, str]]) -> list[str]:
     return lines
 
 
+def confirm_group(specs: list[DeviceSpec], command: str) -> str:
+    """Viele Geräte auf einmal: Anzahl statt aller Namen."""
+    kinds = {s.type for s in specs}
+    noun = "Lichter" if kinds <= {"light", "dimmer"} else "Geräte"
+    noun = "Rollläden" if kinds == {"shutter"} else noun
+    return f"Okay, {len(specs)} {noun} {_plural_tail(specs[0], command)}."
+
+
+def done_line(line: str) -> str:
+    """ "Okay, Rollo Küche fährt runter." -> "Rollo Küche fährt runter." """
+    return line.removeprefix("Okay, ")
+
+
 def state_line(spec: DeviceSpec, info: DeviceInfo) -> str:
     n = spec.name
     if not info.online:
@@ -97,7 +115,7 @@ def state_line(spec: DeviceSpec, info: DeviceInfo) -> str:
     if info.state is None:
         return f"Den Zustand von {n} kenne ich nicht."
     state = info.state
-    unit = info.unit or ""
+    unit = info.unit or {"dimmer": "Prozent", "thermostat": "Grad"}.get(spec.type, "")
     if state.upper() in ("ON", "OFF"):
         return f"{n} ist {'an' if state.upper() == 'ON' else 'aus'}."
     if spec.type == "shutter" and state.replace(".", "", 1).isdigit():

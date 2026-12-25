@@ -15,6 +15,11 @@ from pathlib import Path
 
 log = logging.getLogger("cat.claude")
 
+# Wie lange Claude nach einem Fehler ruht (Sekunden).
+BLOCK_LIMIT_S = 30 * 60
+BLOCK_AUTH_S = 60 * 60
+BLOCK_DOWN_S = 60
+
 
 def _today() -> str:
     return datetime.now().astimezone().date().isoformat()
@@ -29,7 +34,7 @@ class ClaudeBudget:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._path = path
-        self._limit = daily_limit
+        self.limit = daily_limit
         self._today = today
         self._clock = clock
         self._blocked_until = 0.0
@@ -50,10 +55,10 @@ class ClaudeBudget:
         """Grund, warum jetzt nicht an Claude gefragt werden darf, sonst None."""
         if self._clock() < self._blocked_until:
             return self._blocked_reason
-        if self._limit <= 0:
+        if self.limit <= 0:
             return "Claude ist abgeschaltet (Tageslimit 0)."
-        if self._count() >= self._limit:
-            return f"Das Tageslimit für Claude ist erreicht ({self._limit} Fragen)."
+        if self._count() >= self.limit:
+            return f"Das Tageslimit für Claude ist erreicht ({self.limit} Fragen)."
         return None
 
     def record(self) -> None:
@@ -71,3 +76,12 @@ class ClaudeBudget:
     def block(self, seconds: float, reason: str) -> None:
         self._blocked_until = self._clock() + seconds
         self._blocked_reason = reason
+
+    def block_for(self, kind: str, message: str) -> None:
+        """Pause passend zum Fehler der Brücke (ClaudeResult.kind)."""
+        if kind == "limit":
+            self.block(BLOCK_LIMIT_S, "Das Abo-Limit von Claude ist gerade erreicht.")
+        elif kind == "auth":
+            self.block(BLOCK_AUTH_S, "Claude ist nicht angemeldet (Token prüfen).")
+        elif kind == "unreachable":
+            self.block(BLOCK_DOWN_S, message)
