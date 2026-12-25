@@ -12,7 +12,8 @@ import pytest
 
 from cat.agent.context import recent_exchanges
 from cat.assistant import weather_talk
-from cat.claude.text import build_prompt
+from cat.claude.text import build_prompt, looks_like_refusal
+from cat.intents.claims import claims_action
 from cat.intents.text import awning_terms
 from cat.quick.stage import who_answers
 from cat.reflex import facts, help
@@ -585,6 +586,10 @@ def test_the_first_clause_is_spoken_early() -> None:
         ("Fahr das Rollo Roman runter, die Sonne blendet", [("rollo_roman", "down")]),
         ("Ich möchte, dass das Rollo Roman runter geht", [("rollo_roman", "down")]),
         ("Das Flurlicht könnte mal jemand ausmachen", [("flur", "off")]),
+        ("Hol die Markisen rein", [("mark_n", "up"), ("mark_o", "up")]),
+        ("Es regnet, fahr die Markisen ein", [("mark_n", "up"), ("mark_o", "up")]),
+        ("Fahr die Markise auf der Nordseite aus", [("mark_n", "down")]),
+        ("Das Licht auf der Terrasse ist noch an, mach das aus", [("terrasse", "off")]),
         # Hier hängt noch etwas daran: nicht einfach schalten
         ("Mach das Flurlicht aus, aber nur kurz", None),
         ("Mach das Flurlicht aus, wenn ich gehe", None),
@@ -614,3 +619,49 @@ async def test_everyday_sentences_need_no_model(env: Env, said: str, reply: str)
     answer = await env.say(said)
     assert not env.asked_model
     assert reply in answer
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        # Echte Sätze vom 24. und 25.12.2026, die unnötig beim Modell gelandet sind
+        "Danke für deine Hilfe.",
+        "Hey, ich hab ein Witz.",
+        "Ich meine, wie wird das Wetter morgen?",
+        "Wie spät ist das?",
+        "Schau, was demnächst in meinem Kalender ansteht.",
+        "Fahren das Dachrullo bei Roman runter.",
+        # und ihre Verwandten
+        "Ist noch was an?",
+        "Mach es wärmer im Bad",
+        "Ist es kalt draußen?",
+        "Wir gehen jetzt",
+        "Wie bitte?",
+        "Das war gut",
+        "Käse fehlt noch",
+        "Wir haben keinen Käse mehr",
+        "Alles klar",
+        "Scheint morgen die Sonne?",
+        "Woran sollst du mich erinnern?",
+        "Erzähl mir etwas Lustiges",
+    ],
+)
+async def test_real_sentences_stay_in_stage_one(env: Env, said: str) -> None:
+    assert await env.say(said)
+    assert not env.asked_model
+
+
+def test_claims_without_a_verb_are_noticed() -> None:
+    assert claims_action("Licht im Wohnzimmer an. Kaffee serviert.")
+    assert not claims_action("Möchtest du das Licht dabei anmachen?")
+    assert looks_like_refusal("führe A|Playlist|aktive aus")
+    assert not looks_like_refusal("Das ist A oder B.")
+
+
+async def test_yes_after_a_question_is_an_answer(env: Env) -> None:
+    """Ohne Frage davor ist "Ja" nur ein Nicken, danach entscheidet das Modell."""
+    await env.say("Ja")
+    assert not env.asked_model
+    env.state.chat.append(ChatMessage(id="q", role="assistant", text="Soll ich?", ts=time.time()))
+    await env.say("Ja")
+    assert env.asked_model

@@ -69,6 +69,7 @@ _GOES_ON = frozenset(
     "und oder aber mit ohne auf um in im am bei vom von fur ausser der die das den dem "
     "ein eine einen mein meine wenn dass bis".split()
 )
+_NODS = frozenset(("ja", "nein", "nee", "ne", "alles klar", "ok", "okay", "gut", "passt"))
 _SHORT_ORDERS = frozenset(
     ("stopp", "stop", "leiser", "lauter", "pause", "weiter", "ruhe", "stumm", "danke")
     + ("wie spat ist es", "wie viel uhr ist es", "abbrechen")
@@ -126,7 +127,7 @@ class Reflex:
             if found := await self._pending(Turn(text.strip(" .!?"), channel, room)):
                 return found
             short = _THANKS.sub("", text).strip()
-            if short and flat(short) not in ("ja", "nein", "ne", "nee"):
+            if short and flat(short) not in ("ja", "nein", "ne", "nee", "wie"):
                 text = short  # "Licht im Flur aus, danke"
                 turn = Turn(strip_lead(text), channel, room)
         if (
@@ -149,6 +150,8 @@ class Reflex:
             log.info("Umgeschrieben: %r -> %r", text, other)
             if found := await self._one(other, channel, room):
                 return Answer(found.text, f"{found.reader}+")
+            if found := await self._offers(Turn(other, channel, room)):
+                return found
         return await self._offers(turn)
 
     async def _one(self, text: str, channel: str, room: str | None) -> Answer | None:
@@ -207,6 +210,8 @@ class Reflex:
             return None
         turn = Turn(strip_lead(text), channel, room)
         plain = " ".join(turn.plain.split())
+        if flat(text).strip(" .!?") in _NODS and not self._was_asked():
+            return Answer("Okay.", "smalltalk")
         if state.quick.on("auskunft") and (
             told := facts.answer(turn.text, state.assistant.clock.now())
         ):
@@ -221,6 +226,11 @@ class Reflex:
         if told := self.chatter.answer(text, channel):
             return Answer(told, "chatter")
         return None
+
+    def _was_asked(self) -> bool:
+        """Endete die letzte Antwort mit einer Frage? Dann ist "Ja" eine Antwort darauf."""
+        last = next((m for m in reversed(self._state.chat) if m.role == "assistant"), None)
+        return last is not None and "?" in last.text[-120:]
 
     async def _show_commands(self) -> None:
         state = self._state

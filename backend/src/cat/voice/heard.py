@@ -19,6 +19,7 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^(?:yeah|yah)[.!]?$", "Ja."),
         (r"^wie spät es\b", "Wie spät ist es"),
         (r"\bweg mich (?=.*\b(?:um|in|morgen|früh)\b)", "Weck mich "),
+        (r"^wie wird das\W+(?:netter|wetter|nette[ns]?) morgen\b", "Wie wird das Wetter morgen"),
         # Rollo
         (rf"\b(?:dach|tag)[ -]?(?:{_ROLLO}|rollen)\b", "Dachrollo"),
         (rf"^(?P<v>(?:fahre?|mach|das|die) (?:das |die )?)?{_ROLLO}(?= (?!cat|kat)(?:[\w-]+ ){{0,3}}?{_ACTION}\b)",

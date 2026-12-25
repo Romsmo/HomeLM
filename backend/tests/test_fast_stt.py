@@ -124,6 +124,7 @@ async def test_what_the_first_stage_trusts(tmp_path: Path, text: str, enough: bo
         (". Lauter.", "Lauter."),
         ("Lower.", "Lauter."),
         ("Yeah.", "Ja."),
+        ("Wie wird das? Netter Morgen?", "Wie wird das Wetter morgen?"),
         ("Schalte das Deckendicht Roman an.", "Schalte das Deckenlicht Roman an."),
         ("Schalte die Jammer aus.", "Schalte die Yamaha aus."),
     ],

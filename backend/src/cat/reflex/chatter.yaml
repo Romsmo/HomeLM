@@ -10,7 +10,7 @@
     - "[noch] (einen|ein) [guten|anderen|weiteren] (witz|flachwitz|kalauer)"
     - "(witz|flachwitz|witze)"
     - "bring (mich|uns) zum lachen"
-    - "(erzaehl|erzaehle|sag) [mir|uns] [et]was (lustiges|witziges)"
+    - "(erzaehl|erzaehle|sag) [mir|uns] (etwas|was) (lustiges|witziges)"
     - "sei [mal] (lustig|witzig)"
   reply:
     - "Was ist orange und geht über die Berge? Eine Wanderine."
@@ -398,3 +398,58 @@
     - "bluetooth [an|aus|verbinden|koppeln|trennen]"
   need: bluetooth
   reply: ["Bluetooth-Geräte kann ich nicht verbinden."]
+
+- id: witz_vom_nutzer
+  area: smalltalk
+  say:
+    - "[hey] ich (habe|hab|kenne) [auch] [noch] (einen|ein|nen) [guten|neuen] witz [fuer dich]"
+    - "(willst|moechtest) du [noch] einen witz hoeren"
+    - "ich erzaehle dir [jetzt] [mal] einen witz"
+  reply: ["Schieß los!", "Ich bin gespannt.", "Lass hören!"]
+
+- id: aufbruch
+  area: smalltalk
+  say:
+    - "(wir|ich) (gehen|gehe|fahren|fahre|muessen|muss) [jetzt] [mal|dann] [los|weg|einkaufen|zur arbeit|zur schule]"
+    - "(wir|ich) (sind|bin) [dann] [mal] weg"
+  reply: ["Bis später!", "Alles klar, bis später."]
+
+- id: tiere
+  area: unterhaltung
+  say:
+    - "wie macht (die kuh|eine kuh)"
+    - "mach [mal] (die|eine) kuh [nach]"
+  reply: ["Muh!"]
+
+- id: hund
+  area: unterhaltung
+  say:
+    - "wie macht (der hund|ein hund)"
+    - "(belle|bell) [mal] [wie ein hund]"
+  reply: ["Wau, wau! Als Katze fällt mir das schwer."]
+
+- id: katze
+  area: unterhaltung
+  say:
+    - "wie macht (die katze|eine katze)"
+    - "(miau|miaue) [mal]"
+  reply: ["Miau!"]
+
+- id: bis_zehn
+  area: unterhaltung
+  say:
+    - "(zaehl|zaehle) [mal] [bitte] bis (zehn|10)"
+  reply: ["Eins, zwei, drei, vier, fünf, sechs, sieben, acht, neun, zehn."]
+
+- id: weihnachtsmann
+  area: unterhaltung
+  say:
+    - "wann kommt (der weihnachtsmann|das christkind)"
+    - "(gibt es|gibts) (den weihnachtsmann|das christkind)"
+  reply: ["Am Heiligabend, wenn alle brav waren. Mehr verrate ich nicht."]
+
+- id: wunsch
+  area: unterhaltung
+  say:
+    - "was wuenschst du dir [zu weihnachten|zum geburtstag]"
+  reply: ["Etwas mehr Arbeitsspeicher. Und dass ihr mich nicht zu laut anschreit."]

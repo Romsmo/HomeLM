@@ -63,7 +63,8 @@ _NEEDS_CLAUDE = re.compile(
 _REFUSAL = re.compile(
     r"\b(ich\s+)?(kann|könnte|vermag)\b[^.!?\n]{0,40}\b(leider\s+)?(nicht|keine?n?)\b"
     r"|nicht in der lage|keine möglichkeit|weiß\s+(ich\s+)?(es\s+)?(leider\s+)?nicht"
-    r"|ich bin (mir\s+)?(da\s+)?nicht sicher|keine ahnung|leider (nicht|kein)",
+    r"|ich bin (mir\s+)?(da\s+)?nicht sicher|keine ahnung|leider (nicht|kein)"
+    r"|\b[SGLAE]\|\w",  # eine Kurzzeile mitten im Text ist keine Antwort für Menschen
     re.IGNORECASE,
 )
 

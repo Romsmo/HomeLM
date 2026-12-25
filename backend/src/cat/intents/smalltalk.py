@@ -12,11 +12,12 @@ from cat.intents.text import tokenize
 _THANKS = re.compile(
     r"^(?:(?:ok|okay|gut|super|prima|perfekt|alles klar|ja|nein|cat) )*"
     r"(?:danke|dankeschoen|vielen dank|dank dir|danke dir|merci)"
-    r"(?: (?:schoen|sehr|dir|cat|fuer die hilfe|das war alles|das wars))*$"
+    r"(?: (?:schoen|sehr|dir|cat|fuer (?:die|deine|eure) (?:hilfe|antwort|info)|"
+    r"das war (?:sehr |echt )?(?:super|toll|gut|nett|lieb)|das war alles|das wars))*$"
 )
 _PRAISE = re.compile(
     r"^(?:(?:das |du )?(?:hast du |war |ist |bist )?(?:sehr |echt |wirklich )?"
-    r"(?:super|prima|perfekt|toll|klasse|gut gemacht|spitze|genial|gute arbeit))"
+    r"(?:super|prima|perfekt|toll|klasse|gut|gut gemacht|spitze|genial|gute arbeit))"
     r"(?: gemacht)?(?: cat)?$"
 )
 _MORNING = re.compile(r"^(?:guten morgen|morgen|moin)(?: cat)?$")

@@ -29,7 +29,7 @@ _MUSIC = re.compile(
     r"\b(?:musik|lied(?:er)?|songs?|album|playlists?|wiedergabelisten?|apple music|titel|platte|horen)\b"
 )
 _SMALL = re.compile(
-    r"^(?:(?:mir|uns|bitte|mal|doch|jetzt|noch|einfach|gerne?|wieder|etwas|was)\s+)+"
+    r"^(?:(?:mir|uns|bitte|mal|doch|jetzt|noch|einfach|gerne?|wieder|etwas|was|(?:ein )?(?:bisschen|wenig)|ein paar)\s+)+"
 )
 _TAIL = re.compile(r"\s+(?:ab|an|auf|horen|bitte|laufen)$")
 _APPLE = re.compile(r"\s*\b(?:(?:bei|auf|uber|von|mit|in) apple music|apple music)\b")
@@ -170,7 +170,7 @@ def _cut(pattern: re.Pattern[str], text: str) -> tuple[str, bool]:
 def parse_wish(text: str, places: list[str]) -> Wish | None:
     """`places`: Namen, die als Ort gelten (Anlagen, Räume)."""
     start = _START.match(flat(text))
-    if start is None:
+    if start is None or re.search(r"\bmusik wieder an$", flat(text)):  # "weiter", kein Titel
         return None
     direct = flat(text).startswith("spiel")
     rest, apple = _cut(_APPLE, text[start.end() :])

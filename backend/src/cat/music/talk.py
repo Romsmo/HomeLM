@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING
 from cat.assistant.echo_words import EVERYWHERE, EchoCommand
 from cat.assistant.speakers import same_room
 from cat.assistant.turn import Done, Turn
-from cat.assistant.words import german, join
+from cat.assistant.words import flat, german, join
 from cat.music.client import MusicError, Row
 from cat.music.words import (
+    AMP_NAMES,
     Wish,
     asks_now,
     asks_playlists,
@@ -53,6 +54,12 @@ class MusicTalk:
     @property
     def enabled(self) -> bool:
         return self._music is not None
+
+    def amp_names(self) -> list[str]:
+        """So kann die Anlage in "Mach die Yamaha lauter" heißen, geglättet."""
+        if self._music is None or not (self._music.playing and self._music.on_amp):
+            return []
+        return [*AMP_NAMES, flat(self._music.place).strip()]
 
     def takes_radio(self, room: str | None) -> bool:
         """Soll ein Radiosender über die Anlage laufen statt über den Echo selbst?"""

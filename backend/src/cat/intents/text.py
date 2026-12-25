@@ -216,7 +216,7 @@ _AWNING_WORDS = tuple(
         (r"\b(?:aus|raus|heraus)(?:zu)?fahren\b", "schließen"),
         (r"\b(?:ein|rein|herein)(?:zu)?fahren\b", "öffnen"),
         (r"\b(?:aus|raus)gefahren\b|\bdraußen\b", "zu"),
-        (r"\b(?:ein|rein)gefahren\b", "offen"),
+        (r"\b(?:ein|rein)gefahren\b|\bdrin(?:nen)?\b", "offen"),
         (r"(?<=\s)(?:aus|raus|heraus)(?=[\s.!?]*$|\s+(?:und|bitte)\b)", "zu"),
         (r"(?<=\s)(?:ein|rein|herein)(?=[\s.!?]*$|\s+(?:und|bitte)\b)", "auf"),
     )

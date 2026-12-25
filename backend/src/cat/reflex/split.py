@@ -20,7 +20,7 @@ _CUT = re.compile(
 _WHOLE = re.compile(
     r"^(?:(?:mache? )?(?:eine )?(?:durchsage|ansage)|(?:sage?|rufe?|melde) (?:allen|uberall|in |im |an )|"
     r"wenn\b|falls\b|sobald\b|merke? dir|frage? claude|lerne?|erstelle?|bring dir|nein\b|"
-    r"entscheide|wahle?|mit .+ meine ich|was (?:ist|sind|bedeutet|heist)|wer|warum|wieso|erklar)"
+    r"entscheide|wahle?|mit .+ meine ich|was (?:ist|sind|bedeutet|heist)|schlage?\b.*\bvor\b|wer|warum|wieso|erklar)"
 )
 _LOOSE = re.compile(
     r"^(?:erinner|weck|setz|schreib|pack|fug|trag|notier|spiel|stelle? .*(?:timer|wecker)|.*timer)"

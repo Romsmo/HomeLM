@@ -67,7 +67,36 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^was (?:lauft|spielt)(?: da| gerade| hier| jetzt)* fur (?:ein lied|musik|ein song)$", "Was läuft gerade"),
         (r"^(?:mach\w*|schalt\w*|stell\w*|stopp\w*) (?:die |das )?(?:musik |radio |wiedergabe )?(?P<x>in .+?) (?:(?:die |das )?(?:musik|radio|wiedergabe) )?(?:aus|ab)$",
          r"Sleeptimer \g<x>"),
+        (r"^(?:schlage?|empfiehl|empfehle?) (?:mir |uns )?(?:mal )?(?:etwas |ein paar )?(?P<x>.*(?:musik|lieder|songs?|playlist).*?) vor(?:,? und spiele? (?:sie|es|das|die))?(?: ab)?$",
+         r"Spiele \g<x>"),
+        (r"^(?P<x>(?:(?!mach|schalt|stell|dreh|die\b)[\w-]+ )?[\w-]*(?:musik|lieder)) (?:anmachen|abspielen|spielen|starten|an)$", r"Spiele \g<x>"),
+        (r"^(?:zahle?|liste?|lies|nenne?|zeige?) (?:(?:mir|uns|mal|alle) )*(?:meine |unsere )?(?:playlists?|wiedergabelisten?)(?: (?:auf|vor))?$", "Welche Playlists habe ich"),
+        (r"^(?:mache?|schalte?) (?:die |das )?(?:musik|radio) wieder (?:an|ein)$", "Weiter"),
+        (r"^mache? (?:mal )?(?P<x>(?:et)?was von .+|(?!die |das )[\w-]*(?:musik|lieder|songs)) (?:an|rein)$", r"Spiele \g<x>"),
+        (r"^(?:ein |spiele? ein )?(?:anderes|neues) lied$|^(?:das|dieses) (?:lied|song) (?:gefallt mir nicht|mag ich nicht|ist (?:blod|doof|schlecht))$", "Nächstes Lied"),
+        (r"^dreh (?:mal )?(?:richtig )?auf$", "Lauter"),
+        # Noch mehr Umwege zum Licht und zur Markise
+        (r"^(?P<x>.+?) (?:ist|sind) (?:immer )?noch an,? (?:mach|schalte?) (?:das|es|die|sie) (?:mal |bitte |doch )*aus$", r"Mach \g<x> aus"),
+        (r"^hast du (?P<x>.*(?:licht|lampe|lichter|lampen)\b.*?) aus(?:gemacht|geschaltet)$", r"Ist \g<x> aus"),
+        (r"^hast du (?P<x>.*(?:licht|lampe|lichter|lampen)\b.*?) (?:an|ein)(?:gemacht|geschaltet)$", r"Ist \g<x> an"),
+        (r"^(?P<v>mache?|schalte?) (?:drausen|ausen) das licht (?P<x>an|aus|ein)$|^(?P<w>mache?|schalte?) das licht (?:drausen|ausen) (?P<y>an|aus|ein)$",
+         r"\g<v>\g<w> das Licht auf der Terrasse \g<x>\g<y>"),
+        (r"^(?:hole?|zieh) (?P<x>(?:die )?markisen?(?: [\w-]+)?) (?:rein|herein|ein|hoch|auf)$", r"Fahr \g<x> hoch"),
+        # Einkauf und Erinnerungen
+        (r"^(?P<x>[\w-]+) fehlt(?: noch| uns)?$|^(?:wir haben|es ist|ich habe) keine?n? (?P<y>[\w-]+) mehr(?: da)?$", r"Wir brauchen \g<x>\g<y>"),
+        (r"^was fehlt (?:noch )?auf der (?:einkaufs ?)?liste$", "Was steht auf der Einkaufsliste"),
+        (r"^(?:woran|an was) (?:sollst|willst|musst|wirst) du mich(?: noch)? erinnern$", "Welche Erinnerungen habe ich"),
+        # Bescheid sagen, Heizung, was noch an ist
+        (r"^sage? (?!mir|uns|bitte|mal)(?P<n>[\w-]+) bescheid,? (?:dass )?(?P<x>.{4,})$", r"Durchsage: \g<n>, \g<x>"),
+        (r"^mache? es (?P<w>warmer|kalter|kuhler) (?P<x>(?:im|in der) [\w-]+)$", r"Mach die Heizung \g<x> \g<w>"),
+        (r"^(?:ist|sind) (?:hier |irgendwo |uberall )?(?:noch )?(?:was|etwas|irgendwas|irgendwo was) an$", "Welche Lichter sind an"),
+        (r"^rollo auf halb$", "Rollo halb zu"),
+        (r"^wie spat (?:ist|es|wird) (?:das|er|sie|s)$", "Wie spät ist es"),
+        (r"^ist es (?:heute |gerade |sehr )*(?:kalt|warm|heis|kuhl|schon) (?:drausen|ausen)(?: (?:heute|gerade))?$", "Wie ist das Wetter"),
         # Wetter
+        (r"^(?:ist|wird) es (?P<x>heute |morgen |ubermorgen |am \w+ )?(?:schon|sonnig|nass|glatt|windig|sturmisch|nebelig|neblig)(?: (?:drausen|ausen))?$|"
+         r"^scheint (?P<y>heute |morgen |ubermorgen |am \w+ )?die sonne$", r"Wie wird das Wetter \g<x>\g<y>"),
+        (r"^wie viel grad (?:wird es|werden es|gibt es) (?P<x>heute|morgen|ubermorgen|am \w+)$", r"Wie warm wird es \g<x>"),
         (r"^was wird (?:das |es )?(?:denn )?(?P<x>heute |morgen |ubermorgen )?fur (?:ein )?wetter$", r"Wie wird das Wetter \g<x>"),
         (r"^(?:lohnt es sich|kann ich|konnen wir|kann man|soll ich)(?: denn)? (?P<x>heute|morgen|ubermorgen)?,? ?(?:die |unsere |meine )?wasche"
          r"(?: (?:drausen|raus|im garten|auf der terrasse))? ?(?:raus ?zu ?hangen|raus ?hangen|auf ?hangen|auf ?zu ?hangen|trocknen|zu trocknen)$",
@@ -117,9 +146,51 @@ def without_reason(text: str) -> str | None:
     return text[: found.start()].strip() or None
 
 
+# "Ich meine, wie wird das Wetter morgen?", "Macht das Licht aus", "Fahren die Rollos runter"
+_START = re.compile(
+    r"^(?:(?:ich meine?|ich meinte?|horen? mal|hor mal|schau mal|guck mal|hey|sorry|nein|nee|ne|computer)\b[,.!]? )+(?=\w)"
+)
+_VERBS = {
+    "macht": "mach", "schaltet": "schalte", "stellt": "stell", "fahrt": "fahr", "fahren": "fahr",
+    "spielt": "spiel", "dreht": "dreh", "setzt": "setz", "offnet": "öffne", "schliest": "schließe",
+    "dimmt": "dimm",
+}  # fmt: skip
+_PLURAL = re.compile(
+    rf"^(?P<v>{'|'.join(_VERBS)}) (?=(?:das|die|den|dem|alle|beide|mir|uns|bitte)\b)"
+)
+
+
+_BECAUSE = re.compile(
+    r"^(?:es|mir|uns|hier|da|die sonne|ich|wir) (?!mochte|will|hatte)[^,.]{3,40}[,.] "
+    r"(?=(?:mach|fahr|schalt|stell|dreh|hol|dimm|schlies|offne|zieh)\w* )"
+)
+
+
+def _simpler(text: str) -> str:
+    """Anfang, Verbform und Begründung so, wie die festen Muster sie erwarten."""
+    if found := _START.match(flat(text)):
+        text = text[found.end() :]
+    if found := _PLURAL.match(flat(text)):
+        text = _VERBS[found["v"]] + text[found.end("v") :]
+    if found := _BECAUSE.match(flat(text)):  # "Es regnet, fahr die Markisen ein"
+        text = text[found.end() :]
+    text = re.sub(r"\bauf der (Nord|Ost|Süd|West)seite\b", r"\1", text, flags=re.IGNORECASE)
+    text = _URGE.sub("", without_reason(text) or text)
+    return text[:1].upper() + text[1:]
+
+
 def rephrase(text: str) -> str | None:
     """Der umgeschriebene Satz, None wenn keine Regel passt. `text` ohne Anrede und Satzzeichen."""
     text = " ".join(text.split())
+    if out := _by_rule(text):
+        return out
+    short = _simpler(text)
+    if flat(short) == flat(text):
+        return None
+    return _by_rule(short) or short
+
+
+def _by_rule(text: str) -> str | None:
     plain = flat(text)
     for pattern, new in _RULES:
         if found := pattern.match(plain):
@@ -129,5 +200,4 @@ def rephrase(text: str) -> str | None:
             }
             out = re.sub(r"\\g<(\w+)>", lambda m, values=named: values[m.group(1)], new)
             return " ".join(out.split())
-    short = _URGE.sub("", without_reason(text) or text)
-    return short if short != text else None
+    return None

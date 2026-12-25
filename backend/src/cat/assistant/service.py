@@ -19,7 +19,6 @@ from cat.agent.tools import Tool, ToolContext, ToolError
 from cat.assistant import caldav, calendar_edit, calendar_openhab, quick, weather_talk
 from cat.assistant import timeparse as tp
 from cat.assistant.clock import SNOOZE_S, Clock, Entry
-from cat.assistant.echo_words import parse_echo
 from cat.assistant.house_talk import HouseTalk
 from cat.assistant.later_talk import LaterTalk
 from cat.assistant.lists import SHOPPING, TASKS, Lists
@@ -384,7 +383,7 @@ class AssistantService:
         lists = Lists(NullStore())
         lists.lists = {n: ["Probe"] for n in (SHOPPING, TASKS, *self.lists.lists)}
         named = self._names_device(turn.text)
-        if parse_echo(turn.plain):
+        if self.house.echo.parse(turn.plain)[0]:
             return None
         done = await house.handle(turn)
         if done is None and not named:

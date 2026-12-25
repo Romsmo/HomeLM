@@ -41,7 +41,7 @@ _SMALL_TALK = re.compile(r"\b(?:bitte|mal|doch|jetzt|sofort|gleich|cat)\b")
 # Diese Wörter ändern nichts daran, was mit "lauter" oder "Lautstärke 5" gemeint ist. Jedes andere
 # Wort ("Fernseher") heißt: Es geht nicht um den Echo.
 _FILLER = frozenset(
-    """mach mache machen stell stelle stellen dreh drehe drehen setz setze setzen schalte schalten
+    """mach mache macht machen stell stelle stellen dreh drehe drehen setz setze setzen schalte schalten
     regle regel andere es das dich die den der du ich ton musik radio lautsprecher echo wiedergabe
     stimme deine deinen dein sprich spreche rede noch wieder ein einen um auf stufe ist bist mir
     kannst der stufe andern verandern einstellen""".split()
@@ -202,6 +202,21 @@ _EXACT: tuple[tuple[re.Pattern[str], Action, float, bool], ...] = (
         False,
     ),
 )
+
+
+def about_music(plain: str, amps: list[str]) -> tuple[str, bool]:
+    """ "Mach die Weihnachtsmusik auf der Yamaha lauter" meint die laufende Musik. `amps`: Namen der
+    Anlagen, geglättet. Zurück kommt der Satz mit "musik" und ob eine Anlage genannt war."""
+    out = re.sub(r"\b[a-z]+musik\b", "musik", plain)
+    if not amps:
+        return out, False
+    names = "|".join(re.escape(a) for a in sorted(amps, key=len, reverse=True))
+    out = re.sub(rf"\b(?:auf|an|von|bei) (?:der|dem|die|den) (?:{names})\b", "", out)
+    out = re.sub(rf"\b(?:die|den|der|das) (?:{names})\b|\b(?:{names})\b", "musik", out)
+    named = re.search(rf"\b(?:{names})\b", plain) is not None
+    if named:  # "Stell die Yamaha auf 30 Prozent"
+        out = re.sub(rf"\bmusik auf ({NUM}) ?(prozent|%)", r"lautstarke \1 \2", out)
+    return " ".join(out.split()), named
 
 
 def parse_echo(plain: str) -> EchoCommand | None:

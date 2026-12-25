@@ -7,7 +7,7 @@ import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from cat.assistant.echo_words import EVERYWHERE, STEP, EchoCommand, parse_echo
+from cat.assistant.echo_words import EVERYWHERE, STEP, EchoCommand, about_music, parse_echo
 from cat.assistant.speakers import Speakers, same_room
 from cat.assistant.turn import Done, Turn
 from cat.assistant.words import german
@@ -53,24 +53,33 @@ class EchoTalk:
                 return None
         return self.speakers.device(room)
 
+    def parse(self, plain: str) -> tuple[EchoCommand | None, bool]:
+        """Der Befehl, und ob er ausdrücklich der Anlage gilt ("Mach die Yamaha lauter")."""
+        text, named = about_music(plain, self._music.amp_names())
+        return parse_echo(text), named
+
     async def volume(self, turn: Turn) -> Done | None:
         """Nur Lautstärke und Stummschalten: eindeutig, egal worüber gerade gesprochen wird."""
         if done := self._music.ducking(turn):
             return done
-        command = parse_echo(turn.plain)
+        command, amp = self.parse(turn.plain)
         if command is None or command.action not in _VOLUME:
             return None
-        return await self._music.transport(turn, command) or self._run(turn, command)
+        if done := await self._music.transport(turn, command):
+            return done
+        return None if amp else self._run(turn, command)  # nie den Echo statt der Anlage
 
     async def handle(self, turn: Turn, sure: bool = False) -> Done | None:
         """`sure`: Das Modell hat entschieden, dass der Echo gemeint ist."""
         if done := self._music.ducking(turn):
             return done
-        command = parse_echo(turn.plain)
+        command, amp = self.parse(turn.plain)
         if command is None or (not sure and self._skip(turn.text)):
             return None
         if done := await self._music.transport(turn, command):
             return done
+        if amp:
+            return None
         if command.vague and not sure:
             device = self._find(command.room or turn.room, named=bool(command.room))
             if command.room != EVERYWHERE and device is None:

@@ -19,6 +19,9 @@ _CLAIM = re.compile(
     r"|^\W*(?:okay,?\s+)?(?:(?:ist|wurde|habe ich|hab ich)\s+)?"
     r"(revidiert|widerrufen|rückgängig gemacht|abgebrochen|angehalten|gestoppt|zurückgesetzt)\b"
     r"|\b(ist|wurde|alles)\s+erledigt\b|^\W*erledigt\b"
+    # "Licht im Wohnzimmer an. Kaffee serviert."
+    r"|\b\w*(?:licht|lichter|lampen?|rollos?|rolll[aä]den|markisen?|heizung|steckdose)\b"
+    r"(?:\s+(?:im|in der|bei|auf der|am)\s+\w+)?\s+(?:an|aus|hoch|runter|zu|auf)(?=\s*[.!])"
     r"|\bfährt\s+(jetzt\s+)?(hoch|runter|herunter)\b",
     re.IGNORECASE,
 )

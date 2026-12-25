@@ -240,6 +240,11 @@ _READ_WORDS = frozenset(
     unsere nachster nachstes nachsten nachste kalendereintrag lies zeig sag nenn mir uns die den
     einen heutigen diese woche wochenende auf der am und kommende kommenden tage tagen""".split()
 )
+# "Schau, was demnächst in meinem Kalender ansteht": die nächsten zwei Wochen
+_SOON = re.compile(
+    r"\b(?:demnachst|bald|in nachster zeit|die nachsten tage|in den nachsten tagen)\b"
+)
+_SOON_WORDS = frozenset("schau guck sieh mal bitte ansteht kommt sagst du kannst nach".split())
 _ADD = re.compile(
     r"^(?:(?:trag|trage|schreib|schreibe|setz|setze|fug|fuge|nimm|mach|mache|erstelle?|leg|lege)\s+"
     r"(?:(?:mir|uns|bitte|mal|einen|den)\s+)*)(?P<rest>.*\b(?:kalender|termin)\b.*)$"
@@ -258,7 +263,12 @@ def plain_calendar(text: str) -> str:
 
 def asks_calendar(text: str, now: datetime) -> tuple[date, date, bool] | None:
     """(erster Tag, letzter Tag, nur der nächste Termin) oder None."""
-    plain = " ".join(flat(plain_calendar(text)).split())
+    plain = " ".join(flat(plain_calendar(text)).replace(",", " ").split())
+    if _SOON.search(plain) and re.search(
+        r"\b(?:termine?|kalender|(?:steht|liegt) an|ansteht)\b", plain
+    ):
+        if set(re.findall(r"[a-z]+", _SOON.sub(" ", plain))) <= _READ_WORDS | _SOON_WORDS:
+            return now.date(), now.date() + timedelta(days=14), False
     if not _READ.match(plain):
         return None
     when = tp.parse_when(plain, now)

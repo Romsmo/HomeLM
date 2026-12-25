@@ -442,3 +442,19 @@ async def test_second_talk_is_not_cut_short_by_the_first(
     home.music.talking(True)
     await asyncio.sleep(0.035)  # jetzt liefe die Frist des ersten Gesprächs ab
     assert home.player.did("duck") == [{"on": True}, {"on": False}, {"on": True}]
+
+
+async def test_the_music_can_have_any_name(home: Home) -> None:
+    """ "Macht die Weihnachtsmusik viel lauter" ging am 25.12. ans Modell."""
+    echo = home.echo("Wohnzimmer")
+    await home.say("Spiel Queen")
+    assert await home.say("Macht die Weihnachtsmusik viel lauter") == "Okay, Yamaha auf 42 Prozent."
+    assert await home.say("Mach die Yamaha leiser") == "Okay, Yamaha auf 38 Prozent."
+    assert await home.say("Mach die Musik auf der Yamaha lauter") == "Okay, Yamaha auf 42 Prozent."
+    assert await home.say("Stell die Yamaha auf 30 Prozent") == "Okay, Yamaha auf 30 Prozent."
+    assert echo.calls == []
+
+
+def test_a_little_music() -> None:
+    assert parse_wish("Mach die Musik wieder an", []) is None  # heißt "weiter"
+    assert parse_wish("Spiel mal ein bisschen Weihnachtsmusik", []) == Wish("Weihnachtsmusik")
