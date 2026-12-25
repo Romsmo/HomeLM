@@ -713,7 +713,9 @@ async def test_music_on_the_echo_stays_loud_when_ducking_is_off(hub: Any) -> Non
     device.on_state(NumberState(key=31, state=-3))  # hier lehnt das Gerät die 0 ab: kein Dauerlauf
     # Auch nach einem Neustart von Cat weiß es den alten Wert.
     state.music.echo_ducking = EchoDucking(state)
+    state.music.duck_changed()  # es bittet einmal neu um die 0 und merkt sich dabei nicht die -3
+    state.music.duck_changed()
     state.music.set_ducking(True)
     device.on_state(NumberState(key=31, state=-20))
     state.music.duck_changed()
-    assert [c[2] for c in device.commands] == [-3, 0, -3, 0, -20]
+    assert [c[2] for c in device.commands] == [-3, 0, -3, 0, -3, 0, -20]

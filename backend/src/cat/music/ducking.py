@@ -28,6 +28,7 @@ class EchoDucking:
         self._state = state
         self._path = state.settings.data_dir / "config" / "echo-ducking.json"
         self._before: dict[str, float] = {}  # Gerät -> Wert vor dem Ausschalten
+        self._asked: set[str] = set()  # Geräte, die seit dem Start die 0 bekommen haben
         try:
             raw: Any = json.loads(self._path.read_text(encoding="utf-8"))
             self._before = {str(k): float(v) for k, v in raw.items()}
@@ -49,15 +50,18 @@ class EchoDucking:
             if now is None:
                 return  # noch nicht gemeldet
             if self._state.settings.music_duck:
+                self._asked.discard(name)
                 if name in self._before:
                     link.choose(LEVEL, self._before[name])
                     del self._before[name]
                     self._save()
                 return
             most = min(0.0, link.limits(LEVEL)[1])
-            if now < most or (now < 0 and name not in self._before):
-                self._before[name] = float(now)
-                self._save()
+            if now < most or (now < 0 and name not in self._asked):
+                self._asked.add(name)
+                if now < most or name not in self._before:
+                    self._before[name] = float(now)
+                    self._save()
                 # Lehnt das Gerät die 0 ab, bleibt wenigstens der höchste erlaubte Wert.
                 link.choose(LEVEL, most)
                 link.force_number(LEVEL, 0.0)
