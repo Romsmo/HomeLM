@@ -10,6 +10,7 @@ from cat.audit import AuditLog
 from cat.intents.claims import claims_action
 from cat.intents.text import intent_kind, power_conflict
 from cat.llm.base import LLMProvider, Message, TextDelta, ToolCall, ToolSchema
+from cat.voice.sentences import opening
 
 log = logging.getLogger("cat.agent")
 
@@ -126,7 +127,7 @@ class Agent:
                     joined = "".join(held)
                     if ctx.device_related or claims_action(joined):
                         continue  # erst am Ende des Schritts entscheiden (kommt noch ein Werkzeug?)
-                    if len(joined) < HOLD_CHARS and not _sentence_end(joined):
+                    if len(joined) < HOLD_CHARS and not (_sentence_end(joined) or opening(joined)):
                         continue
                     hold = False
                     if wrote_text and not started:

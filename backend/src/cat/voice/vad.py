@@ -20,8 +20,8 @@ log = logging.getLogger("cat.voice")
 
 WINDOW = 512
 CONTEXT = 64
-EARLY_S = 0.35  # kürzer wäre oft nur eine Lücke zwischen zwei Wörtern
-MAX_EARLY = 3  # so oft je Äußerung, damit Denkpausen den Server nicht beschäftigen
+EARLY_S = 0.25  # kürzer wäre oft nur eine Lücke zwischen zwei Wörtern
+MAX_EARLY = 6  # so oft je Äußerung, damit Denkpausen den Server nicht beschäftigen
 
 
 class SileroVad:
@@ -158,6 +158,10 @@ class Segmenter:
     def silent_since(self, pcm: bytes) -> bool:
         """Hat seit dem Ereignis "pause" mit diesem pcm niemand weitergesprochen?"""
         return self._in_speech and self._silent_windows > 0 and self._trimmed() == pcm
+
+    @property
+    def silence_s(self) -> float:
+        return self._silent_windows * self._window_s
 
     def flush(self) -> list[SegmentEvent]:
         """Das Gerät hat das Sprachende selbst erkannt: die laufende Äußerung sofort abschließen."""

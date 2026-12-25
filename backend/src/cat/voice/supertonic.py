@@ -44,7 +44,7 @@ VOICES = {
 STEPS = 5  # Rechenschritte: mehr klingt kaum anders, dauert aber länger
 RATE = 22050  # wie Piper. Das Modell liefert 44100 Hz.
 CACHE_BYTES = 6_000_000  # gut 2 Minuten Sprache, nur im Arbeitsspeicher
-CACHE_TEXT = 80  # nur kurze Sätze wiederholen sich ("Okay, Küchenlicht ist an.")
+CACHE_TEXT = 160  # längere Sätze wiederholen sich kaum
 
 # Wird als eigenes Stück gesprochen: Es liegt immer bereit und klingt schon, während der Rest noch
 # entsteht. Außerdem braucht "Flurlicht ist an." so nur eine Aufnahme für alle Anfänge.
@@ -211,11 +211,15 @@ class SupertonicTts:
             async for chunk in self._fallback.synthesize(part):
                 yield resample(chunk, self._fallback.sample_rate, RATE)
 
-    async def keep_warm(self) -> None:
-        """Einmal kurz rechnen, damit der Server das Modell nicht auslagert."""
-        if self._model is not None:
-            loop = asyncio.get_running_loop()
-            await loop.run_in_executor(self._pool, self._render, "Ja.", self._voice())
+    async def keep_ready(self, texts: Iterable[str]) -> None:
+        """Sätze, die jemand gleich fragen könnte, schon jetzt sprechen. Hält zugleich das Modell
+        im Speicher, das der Server sonst auslagert."""
+        if self._model is None:
+            return
+        for text in texts:
+            for part in split_lead(speakable(text)):
+                if part:
+                    await self._speak(part)
 
     # --- Vorbereitete Sätze (voice/prepare.py) ---
 

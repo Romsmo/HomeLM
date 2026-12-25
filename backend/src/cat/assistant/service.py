@@ -489,6 +489,9 @@ class AssistantService:
         plugin = manager.running("weather") if manager else None
         return await plugin.current() if isinstance(plugin, WeatherPlugin) else None
 
+    async def weather(self) -> dict[str, Any] | None:
+        return await self._weather()
+
     # --- Kalender ---
 
     async def _calendar(self, turn: Turn) -> Done | None:

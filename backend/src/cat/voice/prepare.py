@@ -8,10 +8,13 @@ nie etwas aus Gesprächen, Kalender oder Notizen.
 import asyncio
 import logging
 import time
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from cat.assistant import quick, weather_talk
 from cat.devices.commands import is_controllable
 from cat.intents.replies import confirm_text
+from cat.voice.sentences import SentenceChunker
 from cat.voice.supertonic import LEADS, SupertonicTts
 
 if TYPE_CHECKING:
@@ -103,6 +106,23 @@ class Preparer:
             await asyncio.sleep(EVERY_S)
 
 
+async def coming_answers(state: "AppState") -> list[str]:
+    """Antworten auf die häufigsten Fragen, wie sie in der nächsten Minute lauten."""
+    now = state.assistant.clock.now()
+    soon = now + timedelta(seconds=WARM_EVERY_S)
+    answers = [quick.answer("Wie spät ist es", at) for at in (now, soon)]
+    if data := await state.assistant.weather():
+        for question in ("Wie ist das Wetter", "Wie wird das Wetter morgen"):
+            if when := weather_talk.asks_weather(question, now):
+                answers.append(weather_talk.answer(question, when, data, now))
+    out: list[str] = []
+    for answer in answers:
+        if answer:
+            chunker = SentenceChunker()  # genau die Stücke, die später gesprochen werden
+            out += [*chunker.feed(answer), *([rest] if (rest := chunker.flush()) else [])]
+    return out
+
+
 async def keep_warm(state: "AppState") -> None:
     """Alle Teile der ersten Stufe jede Minute kurz benutzen. Der Arbeitsspeicher des Servers ist
     knapp: Was Minuten ungenutzt ist, lagert er aus, und der nächste Befehl wartet dann darauf."""
@@ -112,9 +132,10 @@ async def keep_warm(state: "AppState") -> None:
         if engine is None or not engine.ready or time.monotonic() - state.last_activity < 20:
             continue
         try:
-            for part in (engine.stt, engine.tts):
-                if warm := getattr(part, "keep_warm", None):
-                    await warm()
+            if warm := getattr(engine.stt, "keep_warm", None):
+                await warm()
+            if isinstance(engine.tts, SupertonicTts):
+                await engine.tts.keep_ready(await coming_answers(state))
             await state.reflex.understands("Mach das Licht im Flur aus", "warm", None)
             await state.reflex.understands("Wie wird das Wetter morgen", "warm", None)
         except Exception:

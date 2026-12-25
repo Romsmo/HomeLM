@@ -17,7 +17,7 @@ from cat.intents.text import awning_terms
 from cat.quick.stage import who_answers
 from cat.reflex import facts, help
 from cat.reflex.help import catalogue
-from cat.voice.vad import Segmenter, VadConfig
+from cat.voice.vad import MAX_EARLY, Segmenter, VadConfig
 from cat.ws.protocol import ChatMessage
 from tests.test_assistant import WEATHER
 from tests.test_quick import DEVICES, Env, spec
@@ -407,11 +407,11 @@ def test_segmenter_reports_a_short_pause() -> None:
     assert events[1].pcm == events[2].pcm
 
 
-def test_segmenter_guesses_at_most_three_times() -> None:
+def test_segmenter_does_not_guess_forever() -> None:
     burst = [1.0] * 15 + [0.0] * 20
-    seg = Segmenter(FakeVad(burst * 4), VadConfig(silence_s=1.0, early_s=0.45))
-    kinds = [e.kind for e in seg.feed(stream(200))]
-    assert kinds.count("pause") == 3 and kinds[-1] == "end"
+    seg = Segmenter(FakeVad(burst * 9), VadConfig(silence_s=1.0, early_s=0.45))
+    kinds = [e.kind for e in seg.feed(stream(400))]
+    assert kinds.count("pause") == MAX_EARLY and kinds[-1] == "end"
 
 
 async def _speak(probs: list[float]) -> tuple[FakeStt, Collector]:
@@ -541,3 +541,36 @@ def test_weather_elsewhere_is_named(text: str, place: str | None, day: str | Non
     assert (found[0] if found else None) == place
     if found and day:
         assert found[1].day is not None and found[1].day.isoformat() == day
+
+
+@pytest.mark.parametrize(
+    ("text", "understood", "pause"),
+    [
+        ("Setz Milch auf die Einkaufsliste.", True, 0.7),
+        ("Was ist die Hauptstadt von Australien?", False, 0.8),
+        ("Erinnere mich in 20 Minuten.", True, 1.1),  # woran?
+        ("Erinnere mich in 20 Minuten an die Wäsche.", True, 0.7),
+        ("Mach das Licht im Flur und", True, 1.1),
+        ("Ich glaube ja, dass", False, 1.1),
+        ("Lukas kommt heute vorbei.", False, 1.1),
+    ],
+)
+def test_how_long_cat_waits_for_more(text: str, understood: bool, pause: float) -> None:
+    from cat.voice.pipeline import VoiceSession
+
+    engine, out = make_engine(FakeStt(), []), Collector()
+    engine.vad_config = VadConfig(silence_s=1.1)
+    session = VoiceSession(engine, None, out.send_json, out.send_audio)  # type: ignore[arg-type]
+    session._understood = text if understood else None
+    assert session._enough_pause(text) == pause
+
+
+def test_the_first_clause_is_spoken_early() -> None:
+    from cat.voice.sentences import SentenceChunker
+
+    chunker = SentenceChunker()
+    text = "Der Himmel ist tagsüber blau, weil die Luft das Licht streut, vor allem das blaue. Gut."
+    pieces = [p for word in text.split(" ") for p in chunker.feed(word + " ")]
+    assert pieces[0] == "Der Himmel ist tagsüber blau," and len(pieces) == 3
+    fixed = SentenceChunker()  # eine fertige Antwort bleibt am Stück
+    assert fixed.feed("Okay, Rollo Roman fährt jetzt runter, das dauert etwas.") == []

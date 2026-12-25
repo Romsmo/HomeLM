@@ -48,6 +48,7 @@ from cat.intents.text import tokenize
 from cat.llm.base import LLMError, Message, ToolSchema
 from cat.stage.tools import show_html
 from cat.state import AppState
+from cat.voice.sentences import opening
 from cat.ws.protocol import ChatMessage
 
 log = logging.getLogger("cat.agent")
@@ -287,7 +288,8 @@ class RoutedResponder:
                     yield delta
                     continue
                 head += delta
-                if len(head) < HEAD_CHARS and not _FIRST_SENTENCE.match(head):
+                begun = _FIRST_SENTENCE.match(head) or (spoken and opening(head))
+                if len(head) < HEAD_CHARS and not begun:
                     continue
                 deciding = False
                 if looks_like_refusal(head):

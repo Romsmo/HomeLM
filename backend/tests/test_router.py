@@ -352,6 +352,7 @@ async def test_the_next_question_starts_with_what_was_prepared(tmp_path: Path) -
 
     provider = Reader([TextDelta("Weil er blau ist.")], [TextDelta("Canberra ist es.")])
     env = Env(tmp_path, provider, None, 10)
+    env.state.responder = env.responder
     await handle_user_text(env.state, "Warum ist der Himmel blau?", "Küche", spoken=True)
     await env.responder.prepare("Küche")  # type: ignore[union-attr]
     await env.responder.prepare("Küche")  # type: ignore[union-attr]
