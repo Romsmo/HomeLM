@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     local_keep_alive: str = "24h"
     # Geräte per Kurzzeile ("S|Licht|off") statt Werkzeugaufruf: ca. 3 s schneller je Befehl.
     local_compact: bool = True
+    # Anweisungen im kompakten Modus: "compact" (nur Geräte im Blick) oder "routed" (erst die Art
+    # der Nachricht, besser bei Wissen und Gespräch). Messwerte in docs/offline.md.
+    local_prompt: Literal["compact", "routed"] = "compact"
     # Wartezeit zwischen zwei Teilen der Antwort; die Verarbeitung eines langen Prompts auf der
     # CPU braucht oft über eine Minute, bevor das erste Wort kommt.
     local_timeout_s: float = 240.0

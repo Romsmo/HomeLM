@@ -123,7 +123,9 @@ LOCAL_BRIEFS = {
 }
 
 
-def build_local_prompt(claude: bool, compact: bool = False) -> str:
+def build_local_prompt(claude: bool, compact: bool = False, routed: bool = False) -> str:
+    if compact and routed:
+        return LOCAL_PROMPT_ROUTED + (ROUTED_CLAUDE_PROMPT if claude else "")
     base = LOCAL_PROMPT_COMPACT if compact else LOCAL_PROMPT
     return base + (LOCAL_CLAUDE_PROMPT if claude else "")
 
