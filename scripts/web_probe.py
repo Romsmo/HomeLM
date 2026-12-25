@@ -4,8 +4,8 @@
     docker compose exec -T backend python - < scripts/web_probe.py           # freie Dienste
     docker compose exec -T backend python - haiku sonnet < scripts/web_probe.py  # dazu Websuche
 
-Jede Websuche verbraucht etwas vom Claude-Abo (nicht vom Tageszähler). Es fragt nur nach öffentlichen
-Orten, vom Haus meldet es nur, ob ein Ort hinterlegt ist.
+Jede Websuche verbraucht etwas vom Claude-Abo (nicht vom Tageszähler). Gefragt wird nur nach
+öffentlichen Orten, vom Haus meldet es nur, ob ein Ort hinterlegt ist.
 """
 
 import asyncio
@@ -79,8 +79,8 @@ async def main() -> None:
             ("result", "Bayern"),
             ("next", "BVB"),
             ("rank", "Schalke"),
-            ("table", "bl1"),
-            ("round", "bl1"),
+            ("table", ""),
+            ("round", ""),
         ):
             await show(f"Bundesliga {kind} {team}", games.answer(kind, team, now))
         await show("Nachrichten", _status(client, settings.news_url))
