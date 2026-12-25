@@ -13,6 +13,7 @@ import pytest
 from cat.agent.context import recent_exchanges
 from cat.assistant import weather_talk
 from cat.claude.text import build_prompt, looks_like_refusal
+from cat.devices.discovery import GroupTerm
 from cat.intents.claims import claims_action
 from cat.intents.text import awning_terms
 from cat.quick.stage import who_answers
@@ -747,3 +748,31 @@ async def test_cold_without_a_room_asks_for_it(env: Env) -> None:
     assert "Heizung im Raum Bad" in await env.say("Im Bad")
     await env.say("Ja")
     assert env.house.sent == [("heiz", "21")]
+
+
+@pytest.mark.parametrize(
+    ("text", "sent"),
+    [
+        ("Schaltet die Yamaha aus", [("amp", "off")]),
+        ("Mach die Yamaha an", [("amp", "on")]),
+        ("Mach die Yamaha lauter", [("amp_vol", "35")]),
+        ("Mach die Yamaha viel leiser", [("amp_vol", "20")]),
+        ("Stell die Yamaha auf 40 Prozent", [("amp_vol", "40")]),
+        ("Stell die Yamaha auf 90 Prozent", []),
+    ],
+)
+async def test_an_amplifier_is_one_thing(env: Env, text: str, sent: list[tuple[str, str]]) -> None:
+    """Am 25.12. gefunden: "Yamaha aus" wollte auch Lautstärke und Stummschaltung ausschalten."""
+    room = "Wohnzimmer"
+    amp = [
+        spec("amp", "Yamaha Betrieb", "switch", room),
+        spec("amp_vol", "Yamaha Lautstärke", "dimmer", room),
+        spec("amp_mute", "Yamaha Stumm schalten", "switch", room),
+    ]
+    env.state.devices.set_discovered([*DEVICES, *EXTRA, *amp])
+    env.state.devices.set_groups([GroupTerm("Yamaha", [s.item for s in amp])])
+    env.house.states |= {"amp": "ON", "amp_vol": "30", "amp_mute": "OFF"}
+    await env.state.devices.refresh_all()
+    told = await env.say(text)
+    assert not env.asked_model, told
+    assert env.house.sent == sent

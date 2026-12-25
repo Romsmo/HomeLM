@@ -80,6 +80,8 @@ _MUCH = frozenset("viel deutlich".split())
 _LONELY = frozenset("deckenlicht deckenlampe hauptlicht".split())  # "das Licht" eines Raums
 _REFER = frozenset("es sie ihn das die auch und dort da".split())
 LAST_S = 120.0  # "Licht aus" gleich nach "Flurlicht an" meint das Flurlicht
+LOUD_STEP, LOUD_MAX = 5.0, 50  # Prozent, wie beim Musik-Player
+_POWER = frozenset("betrieb power strom netz standby".split())
 MAX_ROOM_LIGHTS = 6
 MAX_OPTIONS = 5
 
@@ -180,6 +182,8 @@ class HouseParser:
 
     def command(self, text: str, room: str | None) -> SetAsk | WhichAsk | SayAsk | None:
         plain = simplify(strip_lead(text))
+        if loud := self._louder(text, plain):
+            return loud
         if negated_or_reported(text) or intent_kind(text) != "act" and intent_kind(plain) != "act":
             if not _only_wish(plain) or is_question(text) or negated_or_reported(text):
                 return None
@@ -212,10 +216,32 @@ class HouseParser:
             specs = [s for s in specs if s not in without]
         return self.fit(specs, command, unit)
 
+    def _louder(self, text: str, plain: str) -> SetAsk | None:
+        """ "Mach die Yamaha lauter", wenn sie ohne Cats Musik läuft: ihre Lautstärke in openHAB."""
+        words = [w for w in _tokens(plain) if w not in _NOISE | _VERBS]
+        way = [w for w in words if w in ("lauter", "leiser")]
+        name = [w for w in words if w not in way and w not in _LITTLE | _MUCH | {"ein"}]
+        if len(way) != 1 or not name or is_question(text) or negated_or_reported(text):
+            return None
+        volume = _volume_of(self.find(name, None) or self._devices.group_for(" ".join(name)))
+        if volume is None:
+            return None
+        size = LOUD_STEP * (2 if set(words) & _MUCH else 1)
+        return SetAsk([volume], [f"{'+' if way[0] == 'lauter' else '-'}{size:g}"])
+
     def fit(self, specs: list[DeviceSpec], command: str, unit: str) -> SetAsk | SayAsk | None:
         """Der Befehl für diese Geräte, None im Zweifel."""
         if any(s.effective_risk == "high" or not is_controllable(s.type) for s in specs):
             return None
+        if volume := _volume_of(specs):  # eine Anlage: Betrieb, Lautstärke, Stumm
+            if command in ("on", "off"):  # "Yamaha aus" heißt nicht "stumm aus, Lautstärke null"
+                specs = [s for s in specs if _POWER & set(tokenize(s.name))]
+                if not specs:
+                    return None
+            elif unit == "prozent" and command[0] not in "+-":
+                if float(command) > LOUD_MAX:
+                    return SayAsk(f"Lauter als {LOUD_MAX} Prozent stelle ich die Anlage nicht.")
+                specs = [volume]
         if unit == "farbe" and len(specs) > 1:
             specs = [s for s in specs if s.color]  # "Mach das Licht im Bad blau": die es können
         if unit == "farbe" and any(not s.color for s in specs):
@@ -721,6 +747,16 @@ def _is_on(info: DeviceInfo) -> bool | None:
     if info.state is None or not info.online:
         return None
     return compare(info.state, "==", "an")
+
+
+def _volume_of(specs: list[DeviceSpec]) -> DeviceSpec | None:
+    """Der Lautstärkeregler, wenn die Geräte zusammen eine Musikanlage sind."""
+    if len(specs) < 2:
+        return None
+    found = [
+        s for s in specs if s.type == "dimmer" and {"lautstaerke", "volume"} & set(tokenize(s.name))
+    ]
+    return found[0] if len(found) == 1 else None
 
 
 def _is_light(spec: DeviceSpec) -> bool:
