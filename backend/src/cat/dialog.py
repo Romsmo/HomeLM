@@ -63,7 +63,9 @@ async def _fillers(
         pass
     claude = bool(settings.claude_url) and (is_explicit_request(text) or needs_claude(text))
     category = category_for(text, device_related=state.devices.mentions_device(text), claude=claude)
-    topic = state.devices.topic_words(text)
+    # Laut nur, was fertig aufgenommen ist: Ein Gerätename müsste erst gesprochen werden, während
+    # das Modell schon rechnet.
+    topic = None if on_filler else state.devices.topic_words(text)
     for attempt in range(3):
         phrase = state.fillers.pick(category if attempt == 0 else "think", topic)
         if phrase:
