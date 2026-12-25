@@ -837,6 +837,7 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 - Geprüft an einem echten openHAB 4.2.2 mit HTTP-Binding in der Bauumgebung, Apple-Seite nachgebaut. Dabei gefunden: openHAB schreibt "&" unverschlüsselt in die Adresse.
 - Widget und Seite fügt der Nutzer in der Oberfläche ein, dafür braucht es die Rechte eines Administrators.
 - Auf dem Server seit 24.12.2026, 19:58 Uhr (295284c): Player und Cat laufen, das Thing in openHAB ist online. Sicherung `~/homelm-backup-20261224-195659`, Image `homelm-backend:rollback-20261224-195659`. Noch offen: Ton auf dem Yamaha, Suche mit dem echten Apple-Konto, Speicher beim Abspielen.
+- Widget und Seite sind in der Main UI eingerichtet und funktionieren (Nutzer, 25.12.2026).
 
 **Rollback:** Cat: `CAT_MUSIC_URL` leeren und neu starten. Player: siehe `music-player/README.md`.
 
