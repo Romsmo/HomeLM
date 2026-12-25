@@ -81,7 +81,7 @@ async def main(url: str, *models: str) -> None:
             )
             state = AppState(settings)
             _, tools = build_responder(state).prefix()  # type: ignore[union-attr]
-            extra = "ROUTED_CLAUDE_PROMPT" if "ROUTED" in name else "LOCAL_CLAUDE_PROMPT"
+            extra = "LOCAL_CLAUDE_PROMPT" if name.endswith("COMPACT") else "ROUTED_CLAUDE_PROMPT"
             system = getattr(prompt, name) + getattr(prompt, extra)
             provider = OllamaProvider(model, url, num_ctx=4096, num_thread=5, keep_alive="30m")
             lead = f"[{SPOKEN_HINT}\n\n{room_hint('Wohnzimmer')}"

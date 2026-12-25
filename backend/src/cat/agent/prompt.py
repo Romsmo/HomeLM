@@ -80,6 +80,15 @@ ROUTED_CLAUDE_PROMPT = """\
 Mit ask_claude gibst du ab: lange Texte und Erklärungen, Code, Grafiken, Planen, Aktuelles (Nachrichten, Ämter, Preise, Ergebnisse) und was du nicht sicher weißt. Sag nie "das kann ich nicht" oder "das weiß ich nicht", sondern rufe ask_claude auf.
 """
 
+# Dritte Fassung: die Geräteregeln der ersten, dazu zwei Sätze gegen das Ausweichen bei Wissen und
+# Gespräch. Ob das reicht, misst scripts/stage2_bench.py.
+LOCAL_PROMPT_TALK = (
+    LOCAL_PROMPT_COMPACT
+    + """\
+Geht es nicht ums Haus, sondern um Wissen, Ideen oder ein Gespräch, antworte selbst in ein bis zwei normalen Sätzen, ohne Kurzzeile und ohne von Geräten zu reden. Was allgemein bekannt ist, weißt du. "Wer hat Amerika entdeckt?" -> Christoph Kolumbus, im Jahr 1492. "Heute war ein doofer Tag" -> Oh je, das tut mir leid. Was war denn los?
+"""
+)
+
 # Diese Werkzeuge sieht das Modell im kompakten Modus nicht als Schema (nur als Kurzzeile).
 COMPACT_HIDDEN = frozenset({"set_state", "get_state", "list_devices", "list_automations", "echo"})
 
@@ -123,9 +132,10 @@ LOCAL_BRIEFS = {
 }
 
 
-def build_local_prompt(claude: bool, compact: bool = False, routed: bool = False) -> str:
-    if compact and routed:
-        return LOCAL_PROMPT_ROUTED + (ROUTED_CLAUDE_PROMPT if claude else "")
+def build_local_prompt(claude: bool, compact: bool = False, kind: str = "compact") -> str:
+    if compact and kind != "compact":
+        base = LOCAL_PROMPT_ROUTED if kind == "routed" else LOCAL_PROMPT_TALK
+        return base + (ROUTED_CLAUDE_PROMPT if claude else "")
     base = LOCAL_PROMPT_COMPACT if compact else LOCAL_PROMPT
     return base + (LOCAL_CLAUDE_PROMPT if claude else "")
 

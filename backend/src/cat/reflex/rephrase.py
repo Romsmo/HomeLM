@@ -60,6 +60,7 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (rf"^(?:mich|uns) (?:bitte |mal )?(?P<x>{_TIME} .+?) (?P<y>(?:an|daran) .+?) erinnern$", r"Erinnere mich \g<x> \g<y>"),
         (r"^(?:haben wir|ist|steht) (?:noch |schon )?(?P<x>[\w-]+) (?:noch |schon )?auf (?:der|meiner|unserer) (?:einkaufs ?)?liste$", r"Steht \g<x> auf der Einkaufsliste"),
         # Klang und Wiedergabe
+        (r"^(?:man versteht|ich verstehe?|wir verstehen) dich (?:ja |hier |so )*(?:kaum|schlecht|nicht (?:gut|richtig))(?:,? (?:sprich|rede) .*deutlicher)?$", "Sprich deutlicher"),
         (r"^(?:klang|ton|equalizer) (?:zurucksetzen|normal|auf normal)$", "Bass normal"),
         (r"^(?:spul\w*|spring\w*) (?:vor|weiter)$|^(?:das )?nachste$|^uberspring\w*$", "Nächstes Lied"),
         (r"^(?:das )?(?:vorige|letzte|vorherige)$", "Voriges Lied"),

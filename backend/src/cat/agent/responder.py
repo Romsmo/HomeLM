@@ -202,7 +202,7 @@ def _build_routed(
         provider=provider,
         registry=local_registry,
         system_prompt=lambda: build_local_prompt(
-            claude is not None, settings.local_compact, settings.local_prompt == "routed"
+            claude is not None, settings.local_compact, settings.local_prompt
         ),
         # Jeder Schritt kostet auf der CPU Sekunden: lieber früh an Claude übergeben.
         max_steps=min(settings.agent_max_steps, 4),
