@@ -304,7 +304,6 @@ _FIRST: tuple[tuple[re.Pattern[str], str], ...] = tuple(
             r"^(?:spiele?|starte?|offne|lass uns|wollen wir)(?: mit mir| mal)* (?:zwanzig fragen|20 fragen|wer bin ich|akinator|werbung raten|escape room|exit room|song ?quiz)(?: spielen)?$",
             "Ratespiel",
         ),
-        (r"^(?:google|googel|googl)(?: mal| bitte| was| etwas)+$", "Suche im Internet"),
         (r"^(?:wie lautet|was ist)(?: das)? ratsel des tages$", "Gib mir ein Rätsel"),
         (
             r"^(?:spiele?|mache?) (?:schlafgerausche|einschlafgerausche|gerausche zum (?:ein)?schlafen)(?: an)?$",

@@ -18,9 +18,17 @@ Paket `backend/src/cat/web/`. Ab Werk aus (`CAT_WEB=false`), auf dem Server auf 
 
 Keiner dieser Dienste braucht ein Konto oder einen Schlüssel. Das Claude-Abo war schon da.
 
+## Wann Cat googelt
+
+1. **Auf Wunsch**, egal wo er im Satz steht (`web/wish.py`): "Wann ist Ostern, google das mal", "Kannst du im Internet nachschauen, wann ...", "Such mir im Netz ...". "Dann google das" meint die Frage davor (bis 10 Minuten alt). Das geht allen anderen Befehlen vor. "Was ist Google?" oder "Das Internet geht nicht" sind kein Suchwunsch.
+2. **Von selbst, ohne Modell** (`web/curious.py`): klare Faktenfragen nach Personen, Zahlen, Jahren, Orten, Preisen, für die das Lexikon nichts hat, und alles Tagesaktuelle.
+3. **Wenn das Modell aufgibt** oder die Frage abgeben will und sie eine Wissensfrage ist. Aufgaben (Texte, Code, Planen) gehen weiter an Claude ohne Suche.
+
+Nicht gesucht wird bei Gesprächen, Fragen nach dem Warum oder dem Geschmack, bei Geräten, Terminen und Namen aus dem Haushalt und bei abgeschnittenen Sätzen ("Wer hat den"). Dasselbe Ergebnis gilt 20 Minuten und kostet solange keine zweite Suche.
+
 ## Reihenfolge und Grenzen
 
-- Das Internet kommt in Stufe 1 **zuletzt**: Geräte, Listen, Rechnen, Musik und alles andere im Haus gehen vor. Persönliche Fragen ("Wer ist Mama?") werden nie nachgeschlagen.
+- Das Internet kommt in Stufe 1 **zuletzt**, außer auf ausdrücklichen Wunsch: Geräte, Listen, Rechnen, Musik und alles andere im Haus gehen vor. Persönliche Fragen ("Wer ist Mama?") werden nie nachgeschlagen.
 - Findet das Lexikon nichts Passendes oder ist das Internet weg, antwortet wie bisher das lokale Modell.
 - Eine Websuche zählt als eine Frage im Tageslimit von Claude (`CAT_CLAUDE_DAILY_LIMIT`). Ist es verbraucht, versucht Cat das Lexikon und sagt sonst, dass die Suche gerade nicht geht.
 - Verkehr und Wege: Cat hat keinen Routenplaner. Entfernungen sind Luftlinie, Fahrzeiten grob geschätzt, und das sagt Cat auch.

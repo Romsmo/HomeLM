@@ -367,11 +367,17 @@ class RoutedResponder:
         if reason := self._budget.blocked():
             yield self._refusal(escalation, reason)
             return
+        self._state.turn_stage = "claude"
         question = next((m.text for m in reversed(history) if m.role == "user"), "")
+        if escalation.reason != "explicit" and (
+            found := await self._from_web(question, escalation)
+        ):
+            for part in chunk(found):
+                yield part
+            return
         if not refers_back(question):
             history = current_conversation(history)
         settings = self._state.settings
-        self._state.turn_stage = "claude"
         if escalation.reason != "explicit":
             parts = [p async for p in self._from_memory(question, spoken)]
             if parts:
@@ -423,6 +429,18 @@ class RoutedResponder:
             yield part
         if not spoken:
             yield FOOTER_PREFIX
+
+    async def _from_web(self, question: str, escalation: Escalation) -> str | None:
+        """Kennt das lokale Modell eine Tatsache nicht, sucht Cat im Internet, statt Claude aus dem
+        Gedächtnis antworten zu lassen. None bei allem, was nicht ins Internet gehört."""
+        if needs_claude(question) or refers_back(question) or escalation.reason == "stuck":
+            return None
+        if found := await self._state.web.find(question):
+            return found
+        # "Und wie alt ist sie?" hat das Modell vielleicht zu einer ganzen Frage ergänzt.
+        if escalation.reason == "model" and escalation.question:
+            return await self._state.web.find(escalation.question)
+        return None
 
     async def _supervise(
         self,

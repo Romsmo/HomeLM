@@ -150,7 +150,6 @@ def test_catalogue_is_well_formed() -> None:
         "Mach das Flurlicht an und erklär mir die Relativitätstheorie",
         "Stell die Waschmaschine auf 60 Grad",
         "Wir brauchen mehr Zeit",
-        "Wie weit ist der Mond weg",
         "Wie wird man Pilot",
         "Ich will nicht dass du das Licht ausmachst",
         "Mach das Flurlicht an wenn es dunkel wird",

@@ -158,6 +158,13 @@ class Reflex:
             )
             if parts:
                 return await self._several(parts, channel, room)
+        # "Google das", "Schau im Internet, wann ...": Das ist eindeutig und geht allem vor.
+        if (
+            state.quick.on("internet")
+            and not state.assistant.asking(channel)
+            and (told := await state.web.wished(turn, progress))
+        ):
+            return Answer(self._ask(channel, told), "web")
         if state.quick.enabled and (clear := before(turn.text)) != turn.text:
             log.info("Vorab umgeschrieben: %r -> %r", text, clear)
             text, turn = clear, Turn(clear, channel, room)

@@ -1034,3 +1034,9 @@ Auftrag des Nutzers (mit Chat-Protokoll vom 20.10.): (1) Stimmen werden nicht au
 **Ursache:** Der Zerteiler hielt den Punkt in "2. Oktober" für ein Satzende und schickte "am 2." allein zur Stimme. Jahreszahlen liefen als "eintausendneunhundert...".
 
 **Gebaut:** `voice/spoken.py` für alle Wege (feste Antworten, Modell, Claude, Websuche, Durchsagen): Datum mit Beugung, Jahre, Uhrzeiten, Bereiche, Spielstände, Geld, Einheiten, Abkürzungen, Brüche, Telefonnummern, "1 Minute" als "eine Minute". Der Text im Chat bleibt, wie er war.
+
+## Phase 46: Von selbst nachschlagen (2026-12-25)
+
+**Auftrag:** "Er soll fragen nach dingen die er nicht kennt an die Ki geben und dann entscheiden (wenns anders geht auch ohne ki) dass er dann googelt", der Suchwunsch soll "irgendwo in der Anfrage kommen". Das Tageslimit bleibt bei 25.
+
+**Gebaut:** `web/curious.py` (klare Faktenfragen gleich in die Suche), `web/wish.py` (Suchwunsch überall im Satz, "Dann google das"), Übergabe aus dem Modell an die Suche statt an Claudes Gedächtnis. Regeln: `docs/web.md`.

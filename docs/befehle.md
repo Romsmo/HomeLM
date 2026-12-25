@@ -2,7 +2,7 @@
 
 Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catalogue.yaml`. Bitte nicht von Hand ändern.
 
-104 Funktionen mit 452 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
+105 Funktionen mit 457 Beispielsätzen. Verstanden werden viel mehr Formulierungen als die gezeigten, die Tests (`backend/tests/test_reflex.py`) sprechen aber genau diese Sätze durch.
 
 **Woher:** Amazon veröffentlicht keine vollständige Liste. Die Funktionen sind aus öffentlichen Übersichten der deutschen Alexa-Befehle und aus der Satzsammlung von Home Assistant zusammengetragen, die Sätze selbst formuliert (Quellen: `docs/reflex.md`).
 
@@ -199,7 +199,7 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Personen und Begriffe nachschlagen | Wer war Albert Einstein?<br>Was weißt du über Albert Einstein?<br>Was bedeutet Empathie?<br>Was ist die Definition von paradox? | sofort, braucht Internet (Wikipedia) | Alexa |
 | Alter, Höhe, Länge, Einwohner, Hauptstädte | Wie alt ist Angela Merkel?<br>Wie hoch ist der Eiffelturm?<br>Wie hoch ist der Mount Everest?<br>Wie viele Einwohner hat Deutschland?<br>Was ist die Hauptstadt von Kolumbien? | sofort, braucht Internet (Wikidata) | Alexa |
 | Formeln und Zahlensysteme | Wie lautet die erste binomische Formel?<br>Wie lautet der Satz des Pythagoras?<br>Warum ist der Himmel blau?<br>Was ist 42 in binär?<br>Was ist 255 in hexadezimal? | sofort | Alexa |
-| Freie Fragen, Übersetzen, Rezepte | Was heißt Guten Morgen auf Spanisch?<br>Wie macht man Pfannkuchen?<br>Wer hat die Glühbirne erfunden? | Modell oder Claude | Alexa |
+| Freie Fragen, Übersetzen, Rezepte | Was heißt Guten Morgen auf Spanisch?<br>Wie macht man Pfannkuchen? | Modell oder Claude | Alexa |
 
 ## Internet und Standort
 
@@ -208,7 +208,8 @@ Diese Datei schreibt `scripts/command_docs.py` aus `backend/src/cat/reflex/catal
 | Wissen, wo das Haus steht | Wo bin ich?<br>Wo wohne ich?<br>Was ist mein Standort?<br>In welcher Stadt sind wir? | sofort | Alexa |
 | Den Wohnort ansagen | Ich wohne in Hamburg<br>Mein Standort ist Leipzig | sofort, braucht Internet (Open-Meteo) | Cat |
 | Entfernungen und Fahrzeit (geschätzt) | Wie weit ist es nach Berlin?<br>Wie weit ist Paris entfernt?<br>Wie weit ist es von Hamburg nach München?<br>Wie lange fahre ich nach Leipzig? | sofort, braucht Internet (Open-Meteo) | Alexa |
-| Im Internet suchen und zusammenfassen | Google mal, wann es schneit<br>Such im Internet nach neuen Elektroautos<br>Schau im Internet nach dem höchsten Turm Europas<br>Google Apfelkuchen | sofort, braucht Internet und Claude. Dauert länger, weil Claude sucht und liest. Zählt im Tageslimit. | Alexa |
+| Im Internet suchen und zusammenfassen | Google mal, wann es schneit<br>Wann ist die nächste Sonnenfinsternis, google das mal<br>Kannst du im Internet nachschauen, wie alt Papageien werden?<br>Such im Internet nach neuen Elektroautos<br>Schau im Internet nach dem höchsten Turm Europas<br>Google Apfelkuchen | sofort, braucht Internet und Claude. Dauert länger, weil Claude sucht und liest. Zählt im Tageslimit. | Alexa |
+| Von selbst nachschlagen, wenn Cat eine Tatsache nicht kennt | Wer hat die Glühbirne erfunden?<br>Wie viele Zähne hat ein Hai?<br>Wann erscheint GTA 6?<br>In welchem Jahr war Tschernobyl? | sofort, braucht Internet und Claude. Fragt erst das Lexikon. Zählt nur dann im Tageslimit, wenn dort nichts steht. | Alexa |
 | Verkehr, Börse, Kino, Fernsehen, Öffnungszeiten, Orte in der Nähe | Wie ist der Verkehr zur Arbeit?<br>Wo gibt es heute Stau?<br>Wie steht der DAX?<br>Welche Filme laufen im Kino?<br>Was kommt heute im Fernsehen?<br>Wann hat der Baumarkt geöffnet?<br>Welches Restaurant ist in der Nähe?<br>Wann fährt der nächste Bus? | sofort, braucht Internet und Claude. Läuft über die Websuche. | Alexa |
 | Bundesliga | Wie hat Bayern gespielt?<br>Wann spielt Werder Bremen als nächstes?<br>Auf welchem Platz steht Borussia Dortmund?<br>Wie ist die Tabelle in der Bundesliga? | sofort, braucht Internet (OpenLigaDB) | Alexa |
 | Pollenflug | Wie ist der Pollenflug heute?<br>Fliegen gerade Pollen? | sofort, braucht Internet (Open-Meteo), nur in der Saison | Alexa |

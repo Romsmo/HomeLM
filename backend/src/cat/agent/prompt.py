@@ -93,7 +93,7 @@ Geht es nicht ums Haus, sondern um Wissen, Ideen oder ein Gespräch, antworte se
 COMPACT_HIDDEN = frozenset({"set_state", "get_state", "list_devices", "list_automations", "echo"})
 
 LOCAL_CLAUDE_PROMPT = """\
-Schwieriges (Wissen, Erklärungen, lange Texte, Code, Grafiken, HTML, Diagramme, Planen) gibst du mit ask_claude ab. Sag nie "das kann ich nicht".
+Schwieriges (Wissen, Erklärungen, lange Texte, Code, Grafiken, HTML, Diagramme, Planen) gibst du mit ask_claude ab. Tatsachen, die du nicht sicher weißt (Namen, Zahlen, Ereignisse, Orte, Produkte), rätst du nie: Mit ask_claude wird im Internet nachgesehen. Sag nie "das kann ich nicht".
 """
 
 # Das kleine lokale Modell bekommt wenige, knapp beschriebene Werkzeuge: Jedes kostet Prompt-Token,

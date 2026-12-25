@@ -22,6 +22,10 @@ class WebError(Exception):
     """Dienst nicht erreichbar oder unbrauchbare Antwort."""
 
 
+class Braking(WebError):
+    """Der Dienst ist da, will aber gerade nicht so oft gefragt werden."""
+
+
 class Fetcher:
     def __init__(self, client: httpx.AsyncClient) -> None:
         self._client = client
@@ -46,7 +50,7 @@ class Fetcher:
                 raw, wait = await self._get(full)
             if raw is None:
                 log.warning("%s bremst, wieder in %.0f s", httpx.URL(url).host, wait)
-                raise WebError(f"{httpx.URL(url).host} braucht eine kurze Pause")
+                raise Braking(f"{httpx.URL(url).host} braucht eine kurze Pause")
             data = json.loads(raw)
         except (httpx.HTTPError, ValueError) as exc:
             # Ohne Parameter: Die Frage des Nutzers gehört nicht ins Log.

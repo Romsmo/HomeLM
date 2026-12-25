@@ -11,6 +11,7 @@ from cat.config import Settings
 from cat.plugins.weather import WeatherPlugin
 from cat.web import football, knowledge, search
 from cat.web.places import Home, distance_km
+from cat.web.wish import wish
 from tests.test_quick import Env
 from tests.test_reflex import FakeBridge, make
 
@@ -51,7 +52,15 @@ async def test_off_by_default_and_then_nothing_leaves_the_house(env: Env) -> Non
         "Wer ist der Chef von Papa?",
         "Was heißt danke auf Spanisch?",
         "Wie alt ist meine Schwester?",
-        "Wie weit ist der Mond weg?",
+        "Wer hat angerufen?",
+        "Wo liegt die Fernbedienung?",
+        "Wer hat das Licht angelassen?",
+        "Wer hat den",
+        "Was ist passiert?",
+        "Das Internet geht nicht",
+        "Ich habe das im Internet gesucht",
+        "Warum ist das Internet so langsam?",
+        "Heute war ein langer Tag im Büro",
         "Wie weit bist du?",
         "Wie geht es Oma?",
     ],
@@ -140,9 +149,8 @@ def test_shorten_reads_like_speech() -> None:
 async def test_lexicon_answers_only_what_was_asked(env: Env) -> None:
     out = await env.say("Wer war Albert Einstein?")
     assert out.startswith("Albert Einstein war ein theoretischer Physiker.") and "1879" not in out
-    env.provider.calls.clear()
-    await env.say("Wer war Albert Schweitzer?")  # die Suche findet nur Einstein
-    assert env.asked_model
+    await env.say("Wer war Albert Schweitzer?")  # das Lexikon findet nur Einstein
+    assert "Albert Schweitzer" in bridge(env).calls[0][0]
 
 
 async def test_facts(env: Env) -> None:
@@ -203,6 +211,67 @@ async def test_place_only_goes_along_when_it_matters(env: Env) -> None:
     await env.say("Wie steht der DAX?")
     await env.say("Welches Restaurant ist in der Nähe?")
     assert ["Köln" in prompt for prompt, _ in bridge(env).calls] == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("text", "query"),
+    [
+        (
+            "Wann ist die nächste Sonnenfinsternis, google das mal",
+            "Wann ist die nächste Sonnenfinsternis",
+        ),
+        (
+            "Wann ist die nächste Sonnenfinsternis google das mal",
+            "Wann ist die nächste Sonnenfinsternis",
+        ),
+        (
+            "Kannst du im Internet nachschauen, wann der Baumarkt öffnet?",
+            "wann der Baumarkt öffnet",
+        ),
+        ("Such mir im Netz ein Rezept für Pfannkuchen", "ein Rezept für Pfannkuchen"),
+        ("Kannst du das Wetter in Rom googeln?", "Wetter in Rom"),
+        ("Ich will wissen, wie alt Merkel ist, schau mal im Internet", "wie alt Merkel ist"),
+    ],
+)
+async def test_the_wish_may_stand_anywhere(env: Env, text: str, query: str) -> None:
+    await env.say(text)
+    assert bridge(env).calls[0][0].endswith(f"Anfrage: {query}") and not env.asked_model
+
+
+def test_talking_about_google_is_no_wish() -> None:
+    for text in ("Was ist Google?", "Wem gehört Google?", "Google ist doof", "Google das nicht"):
+        assert wish(text) is None
+
+
+async def test_then_google_that(env: Env) -> None:
+    await env.say("Wie koche ich Nudeln?")
+    assert env.asked_model
+    await env.say("Dann google das")
+    assert bridge(env).calls[0][0].endswith("Anfrage: Wie koche ich Nudeln?")
+
+
+async def test_facts_are_looked_up_without_asking(env: Env) -> None:
+    for text in ("Wer hat die WM 2022 gewonnen?", "Wie viele Zähne hat ein Hai?"):
+        assert "Quelle: x.de" in (await env.say(text) or "") and not env.asked_model
+    await env.say("Wie viele Zähne hat ein Hai?")  # steht noch da, kostet keine zweite Suche
+    assert len(bridge(env).calls) == 2 == env.budget.used_today
+
+
+async def test_names_from_the_house_never_leave_it(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(env.state.people.store, "all", lambda: [SimpleNamespace(name="Lena")])
+    await env.say("Wie alt wird Lena im Sommer?")
+    assert await env.state.web.find("Wann ist Lenas Geburtstag?") is None
+    assert bridge(env).calls == []
+
+
+async def test_when_the_model_gives_up(env: Env) -> None:
+    assert "Es schneit" in (await env.state.web.find("Wie entsteht Wind?") or "")
+    for text in ("Ich bin traurig", "Was soll ich kochen?", "Mach das Flurlicht an"):
+        assert await env.state.web.find(text) is None
 
 
 async def test_search_asks_what_for(env: Env) -> None:

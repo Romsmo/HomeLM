@@ -861,7 +861,6 @@ Nachrichten und Wissen:
     say:
       - Was heißt Guten Morgen auf Spanisch?
       - Wie macht man Pfannkuchen?
-      - Wer hat die Glühbirne erfunden?
 
 Internet und Standort:
   - id: standort
@@ -895,9 +894,21 @@ Internet und Standort:
     hinweis: Dauert länger, weil Claude sucht und liest. Zählt im Tageslimit.
     say:
       - Google mal, wann es schneit
+      - Wann ist die nächste Sonnenfinsternis, google das mal
+      - Kannst du im Internet nachschauen, wie alt Papageien werden?
       - Such im Internet nach neuen Elektroautos
       - Schau im Internet nach dem höchsten Turm Europas
       - Google Apfelkuchen
+  - id: nachschlagen
+    titel: Von selbst nachschlagen, wenn Cat eine Tatsache nicht kennt
+    quelle: a
+    braucht: Internet und Claude
+    hinweis: Fragt erst das Lexikon. Zählt nur dann im Tageslimit, wenn dort nichts steht.
+    say:
+      - Wer hat die Glühbirne erfunden?
+      - Wie viele Zähne hat ein Hai?
+      - Wann erscheint GTA 6?
+      - In welchem Jahr war Tschernobyl?
   - id: aktuelles
     titel: Verkehr, Börse, Kino, Fernsehen, Öffnungszeiten, Orte in der Nähe
     quelle: a

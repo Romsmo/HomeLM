@@ -7,6 +7,7 @@ kein Gedächtnis des Haushalts: Was auf einer fremden Seite steht, kann so nicht
 
 import asyncio
 import re
+import time
 from dataclasses import dataclass
 
 from cat.audit import AuditLog
@@ -14,6 +15,8 @@ from cat.claude.bridge import ClaudeBridge
 from cat.claude.budget import ClaudeBudget
 
 TIMEOUT_S = 75.0
+KEEP_S = 1200.0  # so lange gilt ein Suchergebnis
+MAX_KEPT = 50
 MAX_QUERY = 300
 
 SYSTEM = """\
@@ -28,24 +31,6 @@ vorgelesen: kein Markdown, keine Aufzählung, keine Links, keine Einleitung wie 
 """
 
 # --- Erkennung ---
-
-_NET = r"(?:im (?:internet|netz|web)|online|bei google|auf google|mit google|bei wikipedia)"
-_FILL = r"(?:(?:mir|mal|bitte|doch|kurz|schnell|eben|nach|uns) )*"
-_EXPLICIT = tuple(
-    re.compile(p)
-    for p in (
-        rf"^(?:google|googel|googl|googele|gugel|gugle|recherchiere?) {_FILL}(?P<x>.+)$",
-        rf"^(?:suche?|schaue?|gucke?|sieh|sehe?|finde?|frage?) {_FILL}{_NET}(?:,| )+{_FILL}(?P<x>.+)$",
-        rf"^(?:suche?|schaue?|gucke?|finde?) {_FILL}(?P<x>.+?) {_NET}(?: nach| heraus| raus)?$",
-        rf"^(?:was sagt|was steht) (?:google|das internet|das netz|{_NET}) (?:zu|zum|zur|uber) (?P<x>.+)$",
-        r"^(?:mache? |starte? )?(?:eine )?(?:web|internet|google)[ -]?suche (?:nach|zu|uber) (?P<x>.+)$",
-    )
-)
-_ONLY = re.compile(
-    rf"^(?:google|googel|googl) (?:mal|bitte|was|etwas|etwas fur mich)$|^(?:suche?|schaue?|gucke?) {_FILL}{_NET}(?: nach)?$|"
-    r"^(?:kannst|konntest) du (?:auch )?(?:googeln|im internet (?:suchen|nachschauen|nachsehen))$|"
-    r"^(?:mache? |starte? )?(?:eine )?(?:web|internet|google)[ -]?suche$"
-)
 
 # Was sich täglich ändert. Das lokale Modell kann es nicht wissen und würde raten.
 _CURRENT = re.compile(
@@ -69,19 +54,6 @@ _LOCAL = re.compile(
     r"wo (?:ist|gibt|finde)|baustellen?|hier|benzinpreise?|spritpreise?|dieselpreis|unwetterwarnung(?:en)?|burgermeister\w*|filme?|heute (?:auf|zu))\b"
 )
 _SHOP = re.compile(r"^(?:hat|haben|wann|wie lange)\b.*\b(?:auf|zu|offen|geoffnet)$")
-
-
-def wanted_search(plain: str) -> tuple[int, int] | None:
-    """Anfang und Ende der Suchanfrage, wenn ausdrücklich gesucht werden soll."""
-    for pattern in _EXPLICIT:
-        if found := pattern.match(plain):
-            return found.start("x"), found.end("x")
-    return None
-
-
-def only_search(plain: str) -> bool:
-    """ "Google mal": Wonach fehlt noch."""
-    return bool(_ONLY.match(plain))
 
 
 def is_current(plain: str) -> bool:
@@ -123,6 +95,7 @@ class WebSearch:
     def __init__(self, audit: AuditLog, model: str) -> None:
         self._audit = audit
         self._model = model
+        self._kept: dict[tuple[str, str], tuple[float, Found]] = {}
         self.claude: tuple[ClaudeBridge, ClaudeBudget] | None = None
 
     def unavailable(self) -> str | None:
@@ -132,6 +105,10 @@ class WebSearch:
 
     async def ask(self, question: str, when: str, place: str = "") -> Found:
         """Zählt als eine Frage im Tageslimit von Claude."""
+        key = (" ".join(question.lower().split()), place)
+        kept = self._kept.get(key)
+        if kept and time.monotonic() - kept[0] < KEEP_S:
+            return kept[1]  # Eben erst gesucht: spart Zeit und eine Frage vom Tageslimit
         if (reason := self.unavailable()) or self.claude is None:
             return Found(False, reason or "")
         bridge, budget = self.claude
@@ -166,7 +143,12 @@ class WebSearch:
             f"{text[:200]} (Quelle: {source or '-'}, {result.duration_s:.1f} s)",
             True,
         )
-        return Found(bool(text), text, source)
+        found = Found(bool(text), text, source)
+        if found.ok:
+            if len(self._kept) >= MAX_KEPT:
+                self._kept.clear()
+            self._kept[key] = (time.monotonic(), found)
+        return found
 
     async def _note(self, question: str, place: str, result: str, ok: bool) -> None:
         params = {"question": question[:MAX_QUERY], "with_place": bool(place)}

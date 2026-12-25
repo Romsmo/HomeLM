@@ -377,3 +377,43 @@ async def test_start_waits_for_the_local_model(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(RoutedResponder, "warm", warm)
     await RoutedResponder.warm_at_start(object.__new__(RoutedResponder), retry_s=0)
     assert answers == []
+
+
+class SearchingClaude(FakeClaude):
+    """Kann auch im Internet suchen, merkt sich die Suchen getrennt."""
+
+    def __init__(self) -> None:
+        super().__init__(ok("Aus dem Gedächtnis."))
+        self.searches: list[str] = []
+
+    async def ask(self, prompt: str, system: str, memory: bool = True, **more: Any) -> ClaudeResult:
+        if not more.get("web"):
+            return await super().ask(prompt, system, memory)
+        assert not memory
+        self.searches.append(prompt)
+        return ClaudeResult(True, text="Durch Luftdruck.\nQuelle: dwd.de", turns=2)
+
+
+async def test_facts_the_model_does_not_know_are_searched(make) -> None:  # type: ignore[no-untyped-def]
+    claude = SearchingClaude()
+    env = make([TextDelta("Das weiß ich leider nicht.")], claude=claude)
+    env.state.web.enabled = True
+    assert await env.ask("Wie entsteht Wind?") == "Durch Luftdruck. Quelle: dwd.de."
+    assert len(claude.searches) == 1 and claude.prompts == [] and env.budget.used_today == 1
+
+
+async def test_the_model_may_complete_a_follow_up(make) -> None:  # type: ignore[no-untyped-def]
+    claude = SearchingClaude()
+    call = ToolCall("1", "ask_claude", {"question": "Wie alt ist Angela Merkel?"})
+    env = make([call], claude=claude)
+    env.state.web.enabled = True
+    await env.ask("Und wie alt ist sie?")
+    assert "Angela Merkel" in claude.searches[0]
+
+
+async def test_tasks_still_go_to_claude_itself(make) -> None:  # type: ignore[no-untyped-def]
+    claude = SearchingClaude()
+    env = make([TextDelta("Das kann ich leider nicht.")], claude=claude)
+    env.state.web.enabled = True
+    await env.ask("Schreib mir ein Gedicht über den Winter")
+    assert claude.searches == [] and len(claude.prompts) == 1

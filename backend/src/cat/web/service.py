@@ -6,15 +6,18 @@ Zahlen aus Wikidata und Artikel aus Wikipedia. Findet keiner etwas, kommt None z
 
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 from cat.assistant import timeparse as tp
 from cat.assistant.turn import Done, Turn
+from cat.assistant.words import flat
 from cat.people.parse import parse_yes_no
 from cat.plugins.weather import WeatherPlugin, WeatherUnavailable
-from cat.web import football, knowledge, places, pollen, search
-from cat.web.fetch import Fetcher, WebError
+from cat.web import curious, football, knowledge, places, pollen, search
+from cat.web.fetch import Braking, Fetcher, WebError
+from cat.web.wish import wish
 
 if TYPE_CHECKING:
     from cat.state import AppState
@@ -76,6 +79,7 @@ _PLAIN_WORDS = frozenset(
 MAX_TOPIC_WORDS = 5
 
 SAME_PLACE_KM = 20.0
+BEFORE_S = 600.0
 
 
 class WebService:
@@ -109,9 +113,36 @@ class WebService:
         if done := await self._search(turn, text, plain, progress):
             return done
         try:
-            return await self._know(text, plain)
+            if done := await self._know(text, plain):
+                return done
+        except Braking:
+            pass  # die Websuche geht trotzdem
         except WebError:
-            return None  # ohne Lexikon weiß das lokale Modell vielleicht etwas
+            return None  # kein Internet: Das lokale Modell weiß es vielleicht
+        if curious.surely(plain) and self._public(text, plain):
+            return await self._look_up(text, plain, False, progress)
+        return None
+
+    async def find(self, question: str) -> str | None:
+        """Das Modell gibt die Frage auf. None, wenn sie nicht ins Internet gehört."""
+        plain = " ".join(flat(question).split())
+        if (
+            not self.enabled
+            or not curious.worth_a_search(plain)
+            or not self._public(question, plain)
+        ):
+            return None
+        done = await self._look_up(question, plain, False, None)
+        return done.text if done else None
+
+    def _public(self, text: str, plain: str) -> bool:
+        """Kein Gerät und niemand aus dem Haus: Darüber steht nichts im Internet, und es soll das
+        Haus nicht verlassen."""
+        if self._state.devices.mentions_device(text):
+            return False
+        family = {w for p in self._state.people.store.all() for w in flat(p.name).split()}
+        words = set(plain.split())
+        return family.isdisjoint(words | {w.removesuffix("s") for w in words})  # "Lenas"
 
     # --- Ort ---
 
@@ -225,20 +256,34 @@ class WebService:
     async def _search(
         self, turn: Turn, text: str, plain: str, progress: Progress | None
     ) -> Done | None:
-        if search.only_search(plain):
-
-            async def more(answer: Turn) -> Done | None:
-                return await self._look_up(answer.text, answer.plain, True, None)
-
-            return Done("Ja. Wonach soll ich suchen?", "ask", more)
-        if found := search.wanted_search(plain):
-            query = text[found[0] : found[1]]
-            return await self._look_up(query, plain, True, progress)
         if search.is_current(plain) or football.wants(plain):
             if self._state.devices.mentions_device(text):
                 return None
             return await self._look_up(text, plain, False, progress)
         return None
+
+    async def wished(self, turn: Turn, progress: Progress | None = None) -> Done | None:
+        """Der Nutzer will ausdrücklich, dass Cat googelt. Das geht vor allem anderen."""
+        query = wish(turn.text) if self.enabled else None
+        if query is None:
+            return None
+        if query := query or self._asked_before(turn.text):
+            return await self._look_up(query, flat(query), True, progress)
+
+        async def more(answer: Turn) -> Done | None:
+            return await self._look_up(answer.text, answer.plain, True, None)
+
+        return Done("Ja. Wonach soll ich suchen?", "ask", more)
+
+    def _asked_before(self, text: str) -> str:
+        """ "Dann google das" meint die Frage davor, wenn sie noch nicht lange her ist."""
+        for said in reversed(self._state.chat):
+            if said.role != "user" or text.lower() in said.text.lower():
+                continue
+            if time.time() - said.ts > BEFORE_S or len(said.text) > MAX_CHARS:
+                return ""
+            return wish(said.text) or said.text
+        return ""
 
     async def _look_up(
         self, query: str, plain: str, explicit: bool, progress: Progress | None
