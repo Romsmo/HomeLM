@@ -5,7 +5,7 @@ Audio (16 kHz PCM) -> Silero-VAD -> faster-whisper -> Dialog (gelernter Kurzbefe
 ```
 
 - **VAD:** Silero (ONNX-Modell aus faster-whisper, ohne torch). Erkennt Sprachbeginn und Ende nach einer Pause (`CAT_VAD_SILENCE_S`, Standard 1,5 s), 0,4 s Vorlauf, Geräusche unter 0,3 s werden verworfen, längste Äußerung 20 s.
-- **STT:** Parakeet hört zuerst, Whisper nur zur Gegenprobe (siehe "Schnell vom letzten Wort zum ersten Ton"). Whisper: faster-whisper (CTranslate2, int8, CPU), Modell `CAT_STT_MODEL` (`base` oder `small`). Raum- und Gerätenamen aus der Allowlist gehen als Hinweistext mit ("Küche" statt "Kiche"). Stille ergibt keinen Text (Whisper-Standardsätze werden verworfen).
+- **STT:** Parakeet hört zu, Whisper springt nur ein, wenn Parakeet ausfällt (siehe "Schnell vom letzten Wort zum ersten Ton"). Whisper: faster-whisper (CTranslate2, int8, CPU), Modell `CAT_STT_MODEL` (`base` oder `small`). Raum- und Gerätenamen aus der Allowlist gehen als Hinweistext mit ("Küche" statt "Kiche"). Stille ergibt keinen Text (Whisper-Standardsätze werden verworfen).
 - **Dialog:** derselbe wie im Chat (gelernte Kurzbefehle zuerst, dann Agent), mit der Vorgabe "1 bis 2 Sätze, kein Markdown". Frage und Antwort erscheinen auch im Chat, und der Cat-Kern in der Mitte zeigt hört zu / denkt nach / spricht.
 - **TTS:** Supertonic 3, Stimme "Mann 2" (siehe unten). Piper mit `de_DE-thorsten-medium` ist der Ersatz. Die Antwort wird **satzweise** erzeugt und sofort gesendet, schon während das LLM noch schreibt. Markdown, Emojis und Einheiten (`°C`, `%`) werden zu sprechbarem Text.
 - **Priorität:** Rechenthreads laufen mit `nice 10`, damit Nextcloud, Trafficnetwork und openHAB Vorrang haben. Modelle werden beim Start geladen und bleiben warm.
@@ -71,14 +71,14 @@ Cat wartet `CAT_VAD_SILENCE_S`, bis ein Satz als beendet gilt. Die Texterkennung
 
 **Satzende.** Die Erkennung beginnt nach 0,25 s Stille. Ist der Text ein vollständiger Befehl ("Licht im Flur aus") und schweigt der Sprecher noch, antwortet Cat sofort und wartet die Pause nicht ab. Bei anderen Sätzen, die die erste Stufe versteht, genügen 0,7 s, bei fertigen Fragen 0,8 s. Bei "Stell einen Timer" oder "Mach das Licht an" wartet Cat weiter, denn oft kommt noch etwas.
 
-**Schnelle Spracherkennung** (`voice/fast_stt.py`). Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0, über das schon vorhandene `sherpa-onnx`) hört zuerst. Kommt nichts oder kein Deutsch heraus, hört Whisper zur Gegenprobe noch einmal hin. Whisper liegt nur dann im Speicher und wird nach 10 Minuten wieder entladen (spart rund 600 MB): Bei jedem unverstandenen Satz nachzuhören hätte in der Messung nur 1 von 114 Sätzen gerettet.
+**Schnelle Spracherkennung** (`voice/fast_stt.py`). Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0, über das schon vorhandene `sherpa-onnx`) hört zu. Whisper springt nur ein, wenn Parakeet fehlt oder ausfällt, und wird nach 10 Minuten wieder entladen. Eine Gegenprobe bei leerem oder fremdem Text gibt es nicht mehr: Sie rettete 1 von 114 Sätzen, lud aber bei jedem Geräusch rund 600 MB in den knappen Speicher.
 
 Gemessen am 25.12.2026 auf dem Heimserver, 38 Sätze in je drei künstlichen Stimmen mit Rauschen und Hall, 3 Threads (`scripts/stt_bench2.py`):
 
 | | typische Dauer | falsche Wörter | Sätze ganz richtig |
 |---|---|---|---|
 | Whisper small, 30-s-Fenster (bisher) | 1,94 s | 15,3 % | 74 von 114 |
-| Whisper small, 10-s-Fenster (jetzt, zur Gegenprobe) | 0,59 s | 15,5 % | 76 von 114 |
+| Whisper small, 10-s-Fenster (jetzt nur als Ersatz) | 0,59 s | 15,5 % | 76 von 114 |
 | Parakeet | 0,18 s | 17,8 % | 67 von 114 |
 | Parakeet mit deutschem Vorspann (jetzt) | 0,40 s | 10,7 % | 79 von 114 |
 

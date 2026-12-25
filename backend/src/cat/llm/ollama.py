@@ -113,11 +113,11 @@ class OllamaProvider:
 
     async def warm(
         self, system: str, tools: list[ToolSchema], messages: list[Message] | None = None
-    ) -> None:
+    ) -> bool:
         """Lädt das Modell und verarbeitet Systemprompt und Werkzeuge vor (ein Token Ausgabe).
 
         Ollama behält den bekannten Anfang einer Anfrage. Wer das vor der ersten echten Frage
-        erledigt, spart ihr auf der CPU rund eine Minute. Fehler sind hier egal."""
+        erledigt, spart ihr auf der CPU rund eine Minute. False, wenn Ollama nicht antwortet."""
         body = {
             "model": self._model,
             "messages": [
@@ -132,9 +132,10 @@ class OllamaProvider:
         }
         try:
             async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as http:
-                await http.post(self._url, json=body)
+                return (await http.post(self._url, json=body)).is_success
         except httpx.HTTPError as exc:
             log.info("Vorwärmen des lokalen Modells nicht möglich: %s", type(exc).__name__)
+            return False
 
 
 def _http_error(status: int, body: bytes, model: str) -> LLMError:

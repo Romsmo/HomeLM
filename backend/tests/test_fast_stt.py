@@ -31,21 +31,13 @@ async def _rate(text: str) -> int:
     return UNDERSTOOD if text in ("Licht aus.", "Lauter.") else UNCLEAR
 
 
-@pytest.mark.parametrize(
-    ("fast", "expected", "checks"),
-    [
-        ("Licht aus.", "Licht aus.", 0),
-        ("Lower.", "Lauter.", 1),
-        ("", "Lauter.", 1),
-        ("Wer bist du?", "Wer bist du?", 0),
-    ],
-)
-async def test_only_doubtful_text_is_checked(fast: str, expected: str, checks: int) -> None:
-    careful = Heard("Lauter.")
+@pytest.mark.parametrize("fast", ["Licht aus.", "", "What is it."])
+async def test_whisper_is_not_loaded_for_noise_or_foreign_words(fast: str) -> None:
+    careful = Heard("Lauter.", broken=True)  # Laden würde hier auffallen
     stt = CheckedStt(Heard(fast), careful)
     await stt.load()
-    assert await stt.transcribe(b"", "", _rate) == expected
-    assert careful.calls == checks
+    assert await stt.transcribe(b"", "", _rate) == fast
+    assert careful.calls == 0
 
 
 async def test_whisper_works_alone_when_the_fast_model_is_missing() -> None:
@@ -66,11 +58,16 @@ async def test_whisper_is_only_in_memory_when_needed(monkeypatch: pytest.MonkeyP
         async def unload(self) -> None:
             self.loaded -= 1
 
+    class Failing(Heard):
+        async def transcribe(self, pcm: bytes, prompt: str = "") -> str:
+            raise RuntimeError("Parakeet fällt aus")
+
     careful = Careful("Lauter.")
-    stt = CheckedStt(Heard("Lower."), careful)
+    stt = CheckedStt(Failing(""), careful)
     await stt.load()
     assert careful.loaded == 0
     assert await stt.transcribe(b"", "", _rate) == "Lauter."
+    stt._fast = Heard("")  # läuft wieder
     await stt.keep_warm()
     assert careful.loaded == 1  # eben erst gebraucht
     monkeypatch.setattr("cat.voice.fast_stt.UNLOAD_AFTER_S", -1.0)
@@ -114,15 +111,6 @@ async def test_what_the_first_stage_trusts(tmp_path: Path, text: str, enough: bo
     assert not env.house.sent
 
 
-async def test_free_speech_keeps_the_better_text() -> None:
-    stt = CheckedStt(Heard("Was ist die Hauptstadt?"), Heard("Was ißt die Hauptstadt?"))
-    await stt.load()
-    assert await stt.transcribe(b"", "", _rate) == "Was ist die Hauptstadt?"
-    foreign = CheckedStt(Heard("What is it."), Heard("Was ist es?"))
-    await foreign.load()
-    assert await foreign.transcribe(b"", "", _rate) == "Was ist es?"
-
-
 @pytest.mark.parametrize(
     ("heard", "meant"),
     [
@@ -134,6 +122,8 @@ async def test_free_speech_keeps_the_better_text() -> None:
         ("Stell ein Thema auf 12 Minuten.", "Stell einen Timer auf 12 Minuten."),
         ("Thema stoppen.", "Timer stoppen."),
         (". Lauter.", "Lauter."),
+        ("Lower.", "Lauter."),
+        ("Yeah.", "Ja."),
         ("Schalte das Deckendicht Roman an.", "Schalte das Deckenlicht Roman an."),
         ("Schalte die Jammer aus.", "Schalte die Yamaha aus."),
     ],

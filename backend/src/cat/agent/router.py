@@ -164,12 +164,21 @@ class RoutedResponder:
         # Aufseher-Modus (claude/supervisor.py): wird nach dem Bau gesetzt (er braucht den Router).
         self.supervisor: Supervisor | None = None
 
-    async def warm(self, idle_s: float = 240.0) -> None:
+    async def warm(self, idle_s: float = 240.0) -> bool:
         """Modell vorladen, wenn es länger ruhte (z. B. beim Öffnen der Oberfläche)."""
         if time.monotonic() - self._last_use < idle_s and self._last_use:
-            return
+            return True
         self._last_use = time.monotonic()
-        await self._agent.warm()
+        return await self._agent.warm()
+
+    async def warm_at_start(self, retry_s: float = 10.0) -> None:
+        """Nach dem Hochfahren des Servers ist Ollama oft später da als Cat: weiter versuchen,
+        längstens rund 10 Minuten."""
+        for _ in range(60):
+            if await self.warm(idle_s=0):
+                return
+            await asyncio.sleep(retry_s)
+        log.warning("Das lokale Modell war beim Start nicht erreichbar")
 
     def prefix(self) -> tuple[str, list[ToolSchema]]:
         """Für Nebenaufgaben (llm/shared.py). Sie verdrängen das vorgelesene Gespräch."""

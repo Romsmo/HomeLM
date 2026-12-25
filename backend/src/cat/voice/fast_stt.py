@@ -15,7 +15,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from cat.voice.audio import SAMPLE_RATE, pcm16_to_float32
-from cat.voice.heard import foreign, tidy
+from cat.voice.heard import tidy
 from cat.voice.models import fetch_model
 from cat.voice.stt import lower_priority
 
@@ -106,8 +106,9 @@ class ParakeetStt:
 
 
 class CheckedStt:
-    """Erst schnell. Whisper hört nur nach, wenn nichts oder kein Deutsch herauskam, und liegt nur
-    dann im Speicher: In der Messung rettete er 1 von 114 Sätzen, kostet aber 600 MB."""
+    """Parakeet hört zu. Whisper springt nur ein, wenn Parakeet fehlt oder ausfällt, und liegt nur
+    dann im Speicher: Als Gegenprobe rettete er 1 von 114 Sätzen, lud dafür aber bei jedem
+    Geräusch mehrere Sekunden lang 600 MB, die der Server nicht übrig hat."""
 
     def __init__(self, fast: Recognizer, careful: Recognizer) -> None:
         self._fast = fast
@@ -136,25 +137,18 @@ class CheckedStt:
             return "" if load_only else tidy(await self._careful.transcribe(pcm, prompt))
 
     async def transcribe(self, pcm: bytes, prompt: str = "", rate: Rate | None = None) -> str:
-        fast = ""
         if self._ready:
             try:
                 fast = tidy(await self._fast.transcribe(pcm))
-                rating = await rate(fast) if fast and rate else UNCLEAR
-                if fast and (rating == UNDERSTOOD or not foreign(fast)):
-                    return fast
+                if fast and rate is not None:
+                    await rate(fast)  # der Aufrufer merkt sich, ob er den Text versteht
+                return fast
             except Exception:
                 log.exception("Schnelle Spracherkennung fehlgeschlagen, Whisper übernimmt")
-        try:
-            careful = await self._check(pcm, prompt)
-        except Exception:
-            if not self._ready:
-                raise
-            log.exception("Gegenprobe mit Whisper nicht möglich")
-            return fast
+        careful = await self._check(pcm, prompt)
         if careful and rate is not None:
             await rate(careful)
-        return careful or fast
+        return careful
 
     async def keep_warm(self) -> None:
         """Einmal kurz rechnen: Der Server lagert sonst aus, was länger niemand braucht, und der

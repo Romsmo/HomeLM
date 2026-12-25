@@ -238,7 +238,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await asyncio.to_thread(state.export_learned)
         reflect_task = _start_reflection(state)
         await state.skills.start()
-        warm = getattr(state.responder, "warm", None)  # lokales Modell vorladen
+        warm = getattr(state.responder, "warm_at_start", None)  # lokales Modell vorladen
         warm_task = asyncio.create_task(warm()) if warm else None
         try:
             yield

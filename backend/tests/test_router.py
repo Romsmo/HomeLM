@@ -365,3 +365,15 @@ async def test_the_next_question_starts_with_what_was_prepared(tmp_path: Path) -
     assert history[: len(before)] == before and len(history) == len(before)
     assert question["content"].startswith(last["content"].rstrip())
     assert question["content"].endswith("Was ist die Hauptstadt von Australien?")
+
+
+async def test_start_waits_for_the_local_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nach dem Hochfahren des Servers ist Ollama oft später bereit als Cat."""
+    answers = [False, False, True]
+
+    async def warm(self: object, idle_s: float = 0) -> bool:
+        return answers.pop(0)
+
+    monkeypatch.setattr(RoutedResponder, "warm", warm)
+    await RoutedResponder.warm_at_start(object.__new__(RoutedResponder), retry_s=0)
+    assert answers == []

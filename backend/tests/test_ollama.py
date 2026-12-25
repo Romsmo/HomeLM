@@ -147,4 +147,4 @@ async def test_warm_up_sends_prompt_with_one_token_and_ignores_errors() -> None:
     def down(_: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("aus")
 
-    await provider(down).warm("SYS", [])  # wirft nicht
+    assert await provider(down).warm("SYS", []) is False  # wirft nicht

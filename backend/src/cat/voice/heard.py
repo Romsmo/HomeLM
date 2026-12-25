@@ -15,6 +15,8 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     for pattern, fixed in (
         (r"^[\s.,!?]+", ""),
         (r"^leise[.!]?$", "Leiser."),
+        (r"^lower[.!]?$", "Lauter."),
+        (r"^(?:yeah|yah)[.!]?$", "Ja."),
         (r"^wie spät es\b", "Wie spät ist es"),
         (r"\bweg mich (?=.*\b(?:um|in|morgen|früh)\b)", "Weck mich "),
         # Rollo
@@ -42,19 +44,9 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     )
 )  # fmt: skip
 
-# Woran man merkt, dass die Erkennung in eine andere Sprache geraten ist
-_FOREIGN = re.compile(
-    r"[^\x00-\u024f\u2010-\u203f\u20ac°]|\b(?:the|yeah|yes|it|is|my|of|and|what|lower|please|you|this|nine|with)\b",
-    re.I,
-)
-
 
 def tidy(text: str) -> str:
     text = text.strip()
     for pattern, fixed in _RULES:
         text = pattern.sub(lambda m, f=fixed: m.expand(f), text)
     return text[:1].upper() + text[1:]
-
-
-def foreign(text: str) -> bool:
-    return bool(_FOREIGN.search(text))
